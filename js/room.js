@@ -69,14 +69,14 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMe
     chairGroup.position.set(cx, 0, chairZ);
 
     const seatH = 0.44;
-    const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.022, 0.36), mats.deskTop);
+    const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.022, 0.36), mats.chairTop);
     seatMesh.position.set(0, seatH, 0);
     seatMesh.castShadow = true;
     seatMesh.receiveShadow = true;
     seatMesh.userData.seatId = seatId;
     chairGroup.add(seatMesh);
 
-    const backMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.20, 0.022), mats.deskTop);
+    const backMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.20, 0.022), mats.chairTop);
     backMesh.position.set(0, seatH + 0.24, 0.17);
     backMesh.castShadow = true;
     backMesh.userData.seatId = seatId;
@@ -85,12 +85,12 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMe
     const cLegGeo = new THREE.BoxGeometry(0.022, seatH, 0.022);
     for (const clx of [-0.16, 0.16]) {
       for (const clz of [-0.14, 0.14]) {
-        const cLeg = new THREE.Mesh(cLegGeo, mats.deskMetal);
+        const cLeg = new THREE.Mesh(cLegGeo, mats.chairMetal);
         cLeg.position.set(clx, seatH / 2, clz);
         cLeg.castShadow = true;
         chairGroup.add(cLeg);
       }
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.02), mats.deskMetal);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.02), mats.chairMetal);
       post.position.set(clx, seatH + 0.17, 0.17);
       chairGroup.add(post);
     }
@@ -190,13 +190,13 @@ function createTeacherArea(mats, seats, chairMeshes) {
   const chairGroup = new THREE.Group();
   chairGroup.position.set(-0.08, 0, chairZ);
 
-  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.42), mats.deskTop);
+  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.42), mats.chairTop);
   cSeat.position.set(0, seatH, 0);
   cSeat.castShadow = true;
   cSeat.userData.seatId = 'seat-teacher';
   chairGroup.add(cSeat);
 
-  const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.03), mats.deskTop);
+  const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.03), mats.chairTop);
   cBack.position.set(0, seatH + 0.26, -0.20);
   cBack.castShadow = true;
   cBack.userData.seatId = 'seat-teacher';
@@ -204,7 +204,7 @@ function createTeacherArea(mats, seats, chairMeshes) {
 
   for (const clx of [-0.18, 0.18]) {
     for (const clz of [-0.17, 0.17]) {
-      const cLeg = new THREE.Mesh(new THREE.BoxGeometry(0.024, seatH, 0.024), mats.deskMetal);
+      const cLeg = new THREE.Mesh(new THREE.BoxGeometry(0.024, seatH, 0.024), mats.chairMetal);
       cLeg.position.set(clx, seatH / 2, clz);
       chairGroup.add(cLeg);
     }

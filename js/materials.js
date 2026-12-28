@@ -438,6 +438,21 @@ export function createMaterials(maxAnisotropy = 4) {
       envMapIntensity: 0.9
     }),
 
+    chairTop: new THREE.MeshStandardMaterial({
+      color: 0x62686e,
+      roughnessMap: deskTex.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.08,
+      envMapIntensity: 0.85
+    }),
+
+    chairMetal: new THREE.MeshStandardMaterial({
+      color: 0x4b5056,
+      metalness: 0.55,
+      roughness: 0.4,
+      envMapIntensity: 0.85
+    }),
+
     aluminum: new THREE.MeshStandardMaterial({
       color: 0xc9cfd4,
       metalness: 0.78,

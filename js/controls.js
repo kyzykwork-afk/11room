@@ -108,10 +108,25 @@ export function initControls(
     const preset = PRESETS[name];
     if (!preset) return;
 
-    activeSeat = null;
     setTargetFov(DEFAULT_FOV);
-    updateBadge(DEFAULT_BADGE);
-    startTransition(preset.position, preset.target, false);
+
+    if (name === 'teacher' || name === 'desk') {
+      const lookDir = preset.target.clone().sub(preset.position).normalize();
+      const shortTarget = preset.position.clone().addScaledVector(lookDir, 0.25);
+
+      activeSeat = {
+        id: name === 'teacher' ? 'seat-teacher' : 'seat-r3-c4',
+        label: name === 'teacher' ? 'Стіл учителя' : 'Ряд 3, місце 4',
+        position: { x: preset.position.x, y: preset.position.y - 0.74, z: preset.position.z },
+        lookAt: { x: preset.target.x, y: preset.target.y, z: preset.target.z }
+      };
+      updateBadge(`11room · ${activeSeat.label}`);
+      startTransition(preset.position, shortTarget, true);
+    } else {
+      activeSeat = null;
+      updateBadge(DEFAULT_BADGE);
+      startTransition(preset.position, preset.target, false);
+    }
 
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.preset === name);
