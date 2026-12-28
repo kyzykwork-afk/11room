@@ -42,7 +42,14 @@ const DEFAULT_BADGE = '11room · Кабінет біології та еколо
 export function initControls(
   camera,
   domElement,
-  { seats = [], chairMeshes = [], chalkboardMesh = null, projectionScreenMesh = null } = {}
+  {
+    seats = [],
+    chairMeshes = [],
+    switchMeshes = [],
+    toggleLightZone = null,
+    chalkboardMesh = null,
+    projectionScreenMesh = null
+  } = {}
 ) {
   const controls = new OrbitControls(camera, domElement);
   controls.enableDamping = true;
@@ -62,7 +69,7 @@ export function initControls(
 
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
-  const allHoverTargets = [...chairMeshes, ...boardTargets];
+  const allHoverTargets = [...chairMeshes, ...switchMeshes, ...boardTargets];
 
   let activeSeat = null;
   let transition = null;
@@ -253,7 +260,7 @@ export function initControls(
     const hits = raycaster.intersectObjects(allHoverTargets, false);
     if (hits.length) {
       const obj = hits[0].object;
-      if (obj.userData.seatId || (activeSeat && boardTargets.includes(obj))) {
+      if (obj.userData.seatId || obj.userData.lightZone || (activeSeat && boardTargets.includes(obj))) {
         domElement.style.cursor = 'pointer';
         return;
       }
@@ -271,6 +278,21 @@ export function initControls(
 
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
+
+    // Клік по вимикачу світла (передня / задня зона)
+    if (switchMeshes.length && toggleLightZone) {
+      const switchHits = raycaster.intersectObjects(switchMeshes, false);
+      if (switchHits.length) {
+        const zone = switchHits[0].object.userData.lightZone;
+        const state = toggleLightZone(zone);
+        if (state) {
+          const f = state.front ? 'вкл' : 'викл';
+          const b = state.back ? 'вкл' : 'викл';
+          updateBadge(`11room · Світло: перед ${f}, зад ${b}`);
+        }
+        return;
+      }
+    }
 
     // Якщо сидимо й клікнули на екран або дошку — наближаємо/віддаляємо з місця
     if (activeSeat && boardTargets.length) {

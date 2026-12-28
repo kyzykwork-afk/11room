@@ -156,33 +156,61 @@ function createTeacherArea(mats, seats, chairMeshes) {
   pedestal.castShadow = true;
   group.add(pedestal);
 
-  // Монітор + клавіатура (екраном ДО вчителя, тобто ВІД учнів)
+  // Монітор + 2 квадратні динаміки (ліворуч на столі в полі зору вчителя, не перекривають огляд кабінету)
   const monitorGroup = new THREE.Group();
-  monitorGroup.position.set(-0.28, h, 0.12);
-  monitorGroup.rotation.y = Math.PI + 0.22;
+  monitorGroup.position.set(-0.44, h, 0.08);
+  monitorGroup.rotation.y = Math.PI + 0.42;
 
-  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.015, 0.16), mats.monitorBody);
-  standBase.position.set(0, 0.0075, 0);
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.14), mats.monitorBody);
+  standBase.position.set(0, 0.007, 0);
   monitorGroup.add(standBase);
 
-  const standNeck = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.03), mats.monitorBody);
-  standNeck.position.set(0, 0.07, -0.04);
+  const standNeck = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.11, 0.028), mats.monitorBody);
+  standNeck.position.set(0, 0.065, -0.035);
   monitorGroup.add(standNeck);
 
-  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.32, 0.025), mats.monitorBody);
-  monitor.position.set(0, 0.24, -0.02);
+  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.30, 0.024), mats.monitorBody);
+  monitor.position.set(0, 0.23, -0.018);
   monitor.castShadow = true;
   monitorGroup.add(monitor);
 
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.49, 0.29), mats.monitorScreen);
-  screen.position.set(0, 0.24, -0.006);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.27), mats.monitorScreen);
+  screen.position.set(0, 0.23, -0.005);
   monitorGroup.add(screen);
+
+  // Два маленьких квадратних динаміки по боках від монітора
+  const speakerGeo = new THREE.BoxGeometry(0.085, 0.095, 0.085);
+  const speakerGrillGeo = new THREE.CircleGeometry(0.028, 12);
+  for (const sx of [-0.32, 0.32]) {
+    const speaker = new THREE.Mesh(speakerGeo, mats.monitorBody);
+    speaker.position.set(sx, 0.0475, 0.01);
+    speaker.castShadow = true;
+    monitorGroup.add(speaker);
+
+    const grill = new THREE.Mesh(speakerGrillGeo, mats.deskMetal);
+    grill.position.set(sx, 0.052, 0.054);
+    monitorGroup.add(grill);
+  }
 
   group.add(monitorGroup);
 
-  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.14), mats.monitorBody);
-  keyboard.position.set(-0.18, h + 0.006, -0.08);
+  // Клавіатура та комп'ютерна миша перед вчителем
+  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.13), mats.monitorBody);
+  keyboard.position.set(-0.14, h + 0.006, -0.14);
+  keyboard.rotation.y = 0.15;
   group.add(keyboard);
+
+  const mouseGroup = new THREE.Group();
+  mouseGroup.position.set(0.11, h, -0.12);
+  mouseGroup.rotation.y = 0.15;
+  const mouseBody = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.022, 0.095), mats.monitorBody);
+  mouseBody.position.set(0, 0.011, 0);
+  mouseBody.castShadow = true;
+  mouseGroup.add(mouseBody);
+  const mouseWheel = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.018), mats.deskMetal);
+  mouseWheel.position.set(0, 0.022, -0.024);
+  mouseGroup.add(mouseWheel);
+  group.add(mouseGroup);
 
   // Стілець вчителя (обличчям до учнів, +Z)
   const chairZ = -0.54;
@@ -552,19 +580,50 @@ export function buildRoom(scene, maxAnisotropy = 4) {
 
   scene.add(screenGroup);
 
-  // --- 6. Стельові LED-світильники та проєктор ---
+  // --- 6. Стельові LED-світильники (передня та задня зони) та проєктор ---
+  const frontLedMat = mats.ledDiffuser.clone();
+  const backLedMat = mats.ledDiffuser.clone();
+
   for (const lx of [-1.55, 1.55]) {
     for (const lz of [-2.2, 0.0, 2.2]) {
       const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 1.25), mats.doorWhite);
       fixture.position.set(lx, roomH - 0.02, lz);
       scene.add(fixture);
 
-      const diffuser = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 1.20), mats.ledDiffuser);
+      const isFront = lz < 0;
+      const diffuser = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.15, 1.20),
+        isFront ? frontLedMat : backLedMat
+      );
       diffuser.rotation.x = Math.PI / 2;
       diffuser.position.set(lx, roomH - 0.041, lz);
       scene.add(diffuser);
     }
   }
+
+  // Двоклавішний вимикач світла праворуч від вхідних дверей (X = +3.1, Z = -1.82)
+  const switchGroup = new THREE.Group();
+  switchGroup.position.set(3.092, 1.18, -1.82);
+  switchGroup.rotation.y = -Math.PI / 2;
+
+  const switchPlate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.095, 0.014), mats.doorWhite);
+  switchGroup.add(switchPlate);
+
+  const keyGeo = new THREE.BoxGeometry(0.038, 0.064, 0.012);
+  const frontSwitchKey = new THREE.Mesh(keyGeo, mats.standFrame);
+  frontSwitchKey.position.set(-0.024, 0, 0.008);
+  frontSwitchKey.rotation.x = -0.14;
+  frontSwitchKey.userData.lightZone = 'front';
+  switchGroup.add(frontSwitchKey);
+
+  const backSwitchKey = new THREE.Mesh(keyGeo, mats.standFrame);
+  backSwitchKey.position.set(0.024, 0, 0.008);
+  backSwitchKey.rotation.x = -0.14;
+  backSwitchKey.userData.lightZone = 'back';
+  switchGroup.add(backSwitchKey);
+
+  scene.add(switchGroup);
+  const switchMeshes = [frontSwitchKey, backSwitchKey];
 
   // Стельовий проєктор (спрямований на екран на тринозі)
   const projGroup = new THREE.Group();
@@ -668,14 +727,67 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   mainLight.shadow.normalBias = 0.02;
   scene.add(mainLight);
 
-  // Прохолодне заповнююче денне світло з лівих вікон (без тіней)
-  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.55);
+  // Світло передньої та задньої зон стелі (для двоклавішного вимикача)
+  const frontZoneLight = new THREE.PointLight(0xfff9f0, 1.6, 7.5, 1.4);
+  frontZoneLight.position.set(0, 2.65, -2.2);
+  scene.add(frontZoneLight);
+
+  const backZoneLight = new THREE.PointLight(0xfff9f0, 1.8, 8.5, 1.4);
+  backZoneLight.position.set(0, 2.65, 1.1);
+  scene.add(backZoneLight);
+
+  // Прохолодне заповнююче денне світло з лівих вікон (завжди активне природне освітлення)
+  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.62);
   windowFillLight.position.set(-4.5, 2.2, 0);
   scene.add(windowFillLight);
+
+  const lightState = { front: true, back: true };
+
+  function applyLighting() {
+    const fOn = lightState.front;
+    const bOn = lightState.back;
+
+    frontLedMat.emissiveIntensity = fOn ? 1.25 : 0.0;
+    frontLedMat.color.setHex(fOn ? 0xffffff : 0xcbd1d6);
+
+    backLedMat.emissiveIntensity = bOn ? 1.25 : 0.0;
+    backLedMat.color.setHex(bOn ? 0xffffff : 0xcbd1d6);
+
+    frontSwitchKey.rotation.x = fOn ? -0.14 : 0.14;
+    backSwitchKey.rotation.x = bOn ? -0.14 : 0.14;
+
+    frontZoneLight.intensity = fOn ? 1.6 : 0.0;
+    backZoneLight.intensity = bOn ? 1.8 : 0.0;
+
+    // Якщо обидві клавіші вимкнені — залишається лише природне денне світло з вікон
+    if (!fOn && !bOn) {
+      mainLight.intensity = 0.0;
+      hemiLight.intensity = 0.24;
+      windowFillLight.intensity = 0.85;
+    } else if (fOn && bOn) {
+      mainLight.intensity = 1.35;
+      hemiLight.intensity = 0.55;
+      windowFillLight.intensity = 0.62;
+    } else {
+      mainLight.intensity = 0.55;
+      hemiLight.intensity = 0.38;
+      windowFillLight.intensity = 0.72;
+    }
+  }
+
+  function toggleLightZone(zone) {
+    if (zone !== 'front' && zone !== 'back') return null;
+    lightState[zone] = !lightState[zone];
+    applyLighting();
+    return { ...lightState };
+  }
 
   return {
     seats,
     chairMeshes,
+    switchMeshes,
+    toggleLightZone,
+    lightState,
     stands,
     chalkboardMesh,
     projectionScreenMesh,

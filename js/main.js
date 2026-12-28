@@ -61,6 +61,8 @@ try {
   controlsState = initControls(camera, renderer.domElement, {
     seats: roomData.seats,
     chairMeshes: roomData.chairMeshes,
+    switchMeshes: roomData.switchMeshes,
+    toggleLightZone: roomData.toggleLightZone,
     chalkboardMesh: roomData.chalkboardMesh,
     projectionScreenMesh: roomData.projectionScreenMesh
   });
