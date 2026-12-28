@@ -14,7 +14,7 @@ function addContactShadow(parent, material, x, z, width, depth) {
 /**
  * Створює подвійну учнівську парту та два стільці.
  */
-function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
+function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMeshes) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
 
@@ -61,6 +61,9 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
   // Два учнівські стільці
   const chairOffsets = [-0.29, 0.29];
   chairOffsets.forEach((cx, idx) => {
+    const col = colStart + idx;
+    const seatId = `seat-r${row}-c${col}`;
+
     const chairGroup = new THREE.Group();
     const chairZ = 0.42;
     chairGroup.position.set(cx, 0, chairZ);
@@ -70,11 +73,13 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
     seatMesh.position.set(0, seatH, 0);
     seatMesh.castShadow = true;
     seatMesh.receiveShadow = true;
+    seatMesh.userData.seatId = seatId;
     chairGroup.add(seatMesh);
 
     const backMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.20, 0.022), mats.deskTop);
     backMesh.position.set(0, seatH + 0.24, 0.17);
     backMesh.castShadow = true;
+    backMesh.userData.seatId = seatId;
     chairGroup.add(backMesh);
 
     const cLegGeo = new THREE.BoxGeometry(0.022, seatH, 0.022);
@@ -90,10 +95,9 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
       chairGroup.add(post);
     }
 
+    chairMeshes.push(seatMesh, backMesh);
     group.add(chairGroup);
 
-    const col = colStart + idx;
-    const seatId = `seat-r${row}-c${col}`;
     seats.push({
       id: seatId,
       label: `Ряд ${row}, місце ${col}`,
@@ -102,7 +106,7 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
       col,
       deskId,
       position: { x: x + cx, y: seatH, z: z + chairZ },
-      lookAt: { x: 0.0, y: 1.55, z: -3.9 }
+      lookAt: { x: -0.35, y: 1.45, z: -3.5 }
     });
   });
 
@@ -112,10 +116,10 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
 /**
  * Створює стіл учителя, стілець, монітор і клавіатуру.
  */
-function createTeacherArea(mats, seats) {
+function createTeacherArea(mats, seats, chairMeshes) {
   const group = new THREE.Group();
   const tx = -2.15;
-  const tz = -2.85;
+  const tz = -2.15; // Впритул до першої парти лівого ряду (Z = -1.55 - 0.25 = -1.80)
   group.position.set(tx, 0, tz);
 
   const w = 1.35;
@@ -152,28 +156,32 @@ function createTeacherArea(mats, seats) {
   pedestal.castShadow = true;
   group.add(pedestal);
 
-  // Монітор + клавіатура
+  // Монітор + клавіатура (екраном ДО вчителя, тобто ВІД учнів)
+  const monitorGroup = new THREE.Group();
+  monitorGroup.position.set(-0.28, h, 0.12);
+  monitorGroup.rotation.y = Math.PI + 0.22;
+
   const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.015, 0.16), mats.monitorBody);
-  standBase.position.set(0.25, h + 0.0075, -0.10);
-  group.add(standBase);
+  standBase.position.set(0, 0.0075, 0);
+  monitorGroup.add(standBase);
 
   const standNeck = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.03), mats.monitorBody);
-  standNeck.position.set(0.25, h + 0.07, -0.14);
-  group.add(standNeck);
+  standNeck.position.set(0, 0.07, -0.04);
+  monitorGroup.add(standNeck);
 
   const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.32, 0.025), mats.monitorBody);
-  monitor.position.set(0.25, h + 0.24, -0.12);
-  monitor.rotation.y = -0.18;
+  monitor.position.set(0, 0.24, -0.02);
   monitor.castShadow = true;
-  group.add(monitor);
+  monitorGroup.add(monitor);
 
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.49, 0.29), mats.monitorScreen);
-  screen.position.set(0.25, h + 0.24, -0.106);
-  screen.rotation.y = -0.18;
-  group.add(screen);
+  screen.position.set(0, 0.24, -0.006);
+  monitorGroup.add(screen);
+
+  group.add(monitorGroup);
 
   const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.14), mats.monitorBody);
-  keyboard.position.set(0.20, h + 0.006, 0.10);
+  keyboard.position.set(-0.18, h + 0.006, -0.08);
   group.add(keyboard);
 
   // Стілець вчителя (обличчям до учнів, +Z)
@@ -185,11 +193,13 @@ function createTeacherArea(mats, seats) {
   const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.42), mats.deskTop);
   cSeat.position.set(0, seatH, 0);
   cSeat.castShadow = true;
+  cSeat.userData.seatId = 'seat-teacher';
   chairGroup.add(cSeat);
 
   const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.03), mats.deskTop);
   cBack.position.set(0, seatH + 0.26, -0.20);
   cBack.castShadow = true;
+  cBack.userData.seatId = 'seat-teacher';
   chairGroup.add(cBack);
 
   for (const clx of [-0.18, 0.18]) {
@@ -199,6 +209,7 @@ function createTeacherArea(mats, seats) {
       chairGroup.add(cLeg);
     }
   }
+  chairMeshes.push(cSeat, cBack);
   group.add(chairGroup);
 
   seats.push({
@@ -489,18 +500,23 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   screenGroup.position.set(screenX, 0, screenZ);
   addContactShadow(screenGroup, mats.contactShadow, 0, 0, 0.95, 0.95);
 
-  // Стійка і тринога
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 2.38, 10), mats.aluminum);
-  pole.position.set(0, 1.19, -0.03);
+  // Стійка і тринога (ніжки дивляться вниз від хомута на стійці до підлоги)
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 2.25, 10), mats.aluminum);
+  pole.position.set(0, 1.25, -0.03);
   pole.castShadow = true;
   screenGroup.add(pole);
 
+  const collarPos = new THREE.Vector3(0, 0.46, -0.03);
+  const upVec = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < 3; i++) {
     const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.68, 8), mats.aluminum);
-    leg.position.set(Math.sin(angle) * 0.22, 0.24, Math.cos(angle) * 0.22 - 0.03);
-    leg.rotation.z = -Math.sin(angle) * 0.72;
-    leg.rotation.x = Math.cos(angle) * 0.72;
+    const footPos = new THREE.Vector3(Math.sin(angle) * 0.42, 0.01, Math.cos(angle) * 0.42 - 0.03);
+    const dir = footPos.clone().sub(collarPos);
+    const legLen = dir.length();
+
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, legLen, 8), mats.aluminum);
+    leg.position.copy(collarPos).addScaledVector(dir, 0.5);
+    leg.quaternion.setFromUnitVectors(upVec, dir.normalize());
     leg.castShadow = true;
     screenGroup.add(leg);
   }
@@ -585,16 +601,17 @@ export function buildRoom(scene, maxAnisotropy = 4) {
 
   // --- 7. Меблі: стіл учителя та 15 учнівських парт (30 місць) ---
   const seats = [];
-  scene.add(createTeacherArea(mats, seats));
+  const chairMeshes = [];
+  scene.add(createTeacherArea(mats, seats, chairMeshes));
 
   const rowZs = [-1.55, -0.45, 0.65, 1.75, 2.85];
   rowZs.forEach((rz, rIdx) => {
     const rowNum = rIdx + 1;
     // Лівий ряд (біля вікон)
-    scene.add(createStudentDeskUnit(mats, -2.15, rz, rowNum, 1, `desk-r${rowNum}-1`, seats));
+    scene.add(createStudentDeskUnit(mats, -2.15, rz, rowNum, 1, `desk-r${rowNum}-1`, seats, chairMeshes));
     // Правий блок (2 парти поруч ближче до правої стіни, широкий центральний прохід)
-    scene.add(createStudentDeskUnit(mats, 0.68, rz, rowNum, 3, `desk-r${rowNum}-2`, seats));
-    scene.add(createStudentDeskUnit(mats, 1.85, rz, rowNum, 5, `desk-r${rowNum}-3`, seats));
+    scene.add(createStudentDeskUnit(mats, 0.68, rz, rowNum, 3, `desk-r${rowNum}-2`, seats, chairMeshes));
+    scene.add(createStudentDeskUnit(mats, 1.85, rz, rowNum, 5, `desk-r${rowNum}-3`, seats, chairMeshes));
   });
 
   // --- 8. Стенди-заглушки (15 рамок + 1 малий плакат = 16 елементів) ---
@@ -658,6 +675,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
 
   return {
     seats,
+    chairMeshes,
     stands,
     chalkboardMesh,
     projectionScreenMesh,

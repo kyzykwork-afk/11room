@@ -10,7 +10,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
 
 const camera = new THREE.PerspectiveCamera(
-  58,
+  62,
   window.innerWidth / window.innerHeight,
   0.1,
   60
@@ -58,7 +58,10 @@ try {
     },
     maxAnisotropy
   );
-  controlsState = initControls(camera, renderer.domElement);
+  controlsState = initControls(camera, renderer.domElement, {
+    seats: roomData.seats,
+    chairMeshes: roomData.chairMeshes
+  });
   avatarsState = initAvatars(scene);
   networkState = initNetwork();
 
