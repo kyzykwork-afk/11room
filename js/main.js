@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=2';
-import { initControls } from './controls.js?v=2';
-import { initBoard } from './board.js?v=2';
-import { initAvatars } from './avatars.js?v=2';
-import { initNetwork } from './network.js?v=2';
+import { buildRoom } from './room.js?v=3';
+import { initControls } from './controls.js?v=3';
+import { initBoard } from './board.js?v=3';
+import { initAvatars } from './avatars.js?v=3';
+import { initNetwork } from './network.js?v=3';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -63,7 +63,11 @@ try {
     seats: roomData.seats,
     chairMeshes: roomData.chairMeshes,
     switchMeshes: roomData.switchMeshes,
-    toggleLightZone: roomData.toggleLightZone,
+    toggleLightZone: (zone) => {
+      const next = roomData.toggleLightZone?.(zone);
+      renderer.shadowMap.needsUpdate = true;
+      return next;
+    },
     chalkboardMesh: roomData.chalkboardMesh,
     projectionScreenMesh: roomData.projectionScreenMesh
   });

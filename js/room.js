@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=2';
+import { createMaterials, createStandMaterial } from './materials.js?v=3';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -723,7 +723,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   const hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x7c5f47, 0.55);
   scene.add(hemiLight);
 
-  // Основне світло зі стелі й вікон із замороженою статичною картою тіней
+  // Основне світло (зі стелі при ввімкнених лампах або від лівих вікон при вимкнених)
   const mainLight = new THREE.DirectionalLight(0xfff6ea, 1.35);
   mainLight.position.set(1.8, 2.75, 1.5);
   mainLight.castShadow = true;
@@ -747,8 +747,16 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   backZoneLight.position.set(0, 2.65, 1.1);
   scene.add(backZoneLight);
 
-  // Прохолодне заповнююче денне світло з лівих вікон (завжди активне природне освітлення)
-  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.62);
+  // Природне денне світло з двох лівих вікон (X = -3.1, Z = -2.45 та +2.45)
+  const windowFrontLight = new THREE.PointLight(0xdceeff, 1.1, 8.5, 1.25);
+  windowFrontLight.position.set(-2.72, 1.82, -2.45);
+  scene.add(windowFrontLight);
+
+  const windowBackLight = new THREE.PointLight(0xdceeff, 1.1, 8.5, 1.25);
+  windowBackLight.position.set(-2.72, 1.82, 2.45);
+  scene.add(windowBackLight);
+
+  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.55);
   windowFillLight.position.set(-4.5, 2.2, 0);
   scene.add(windowFillLight);
 
@@ -759,30 +767,51 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     const bOn = lightState.back;
 
     frontLedMat.emissiveIntensity = fOn ? 1.25 : 0.0;
-    frontLedMat.color.setHex(fOn ? 0xffffff : 0xcbd1d6);
+    frontLedMat.color.setHex(fOn ? 0xffffff : 0xc2c8ce);
 
     backLedMat.emissiveIntensity = bOn ? 1.25 : 0.0;
-    backLedMat.color.setHex(bOn ? 0xffffff : 0xcbd1d6);
+    backLedMat.color.setHex(bOn ? 0xffffff : 0xc2c8ce);
 
-    frontSwitchKey.rotation.x = fOn ? -0.14 : 0.14;
-    backSwitchKey.rotation.x = bOn ? -0.14 : 0.14;
+    frontSwitchKey.rotation.x = fOn ? -0.16 : 0.16;
+    backSwitchKey.rotation.x = bOn ? -0.16 : 0.16;
 
     frontZoneLight.intensity = fOn ? 1.6 : 0.0;
     backZoneLight.intensity = bOn ? 1.8 : 0.0;
 
-    // Якщо обидві клавіші вимкнені — залишається лише природне денне світло з вікон
     if (!fOn && !bOn) {
-      mainLight.intensity = 0.0;
-      hemiLight.intensity = 0.24;
-      windowFillLight.intensity = 0.85;
+      // Лише природне денне світло з лівих вікон (м'який градієнт від вікон углиб класу)
+      mainLight.color.setHex(0xdceeff);
+      mainLight.position.set(-3.4, 2.35, 0.15);
+      mainLight.intensity = 1.05;
+      hemiLight.color.setHex(0xd8ecff);
+      hemiLight.intensity = 0.36;
+      windowFrontLight.intensity = 2.4;
+      windowBackLight.intensity = 2.4;
+      windowFillLight.intensity = 0.45;
+      mats.blinds.emissiveIntensity = 0.58;
+      mats.windowGlass.emissiveIntensity = 0.95;
     } else if (fOn && bOn) {
+      mainLight.color.setHex(0xfff6ea);
+      mainLight.position.set(1.8, 2.75, 1.5);
       mainLight.intensity = 1.35;
+      hemiLight.color.setHex(0xf4f8ff);
       hemiLight.intensity = 0.55;
-      windowFillLight.intensity = 0.62;
+      windowFrontLight.intensity = 1.1;
+      windowBackLight.intensity = 1.1;
+      windowFillLight.intensity = 0.55;
+      mats.blinds.emissiveIntensity = 0.38;
+      mats.windowGlass.emissiveIntensity = 0.75;
     } else {
-      mainLight.intensity = 0.55;
-      hemiLight.intensity = 0.38;
-      windowFillLight.intensity = 0.72;
+      mainLight.color.setHex(0xf2f6ff);
+      mainLight.position.set(-1.5, 2.6, fOn ? -1.4 : 1.4);
+      mainLight.intensity = 0.9;
+      hemiLight.color.setHex(0xe6f1ff);
+      hemiLight.intensity = 0.44;
+      windowFrontLight.intensity = 1.8;
+      windowBackLight.intensity = 1.8;
+      windowFillLight.intensity = 0.5;
+      mats.blinds.emissiveIntensity = 0.48;
+      mats.windowGlass.emissiveIntensity = 0.85;
     }
   }
 
