@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=3';
+import { createMaterials, createStandMaterial } from './materials.js?v=4';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -194,11 +194,21 @@ function createTeacherArea(mats, seats, chairMeshes) {
 
   group.add(monitorGroup);
 
-  // Клавіатура та комп'ютерна миша під правою рукою вчителя (-X, коліщатком вперед)
-  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.13), mats.monitorBody);
-  keyboard.position.set(-0.10, h + 0.006, -0.17);
-  keyboard.rotation.y = -0.15;
-  group.add(keyboard);
+  // Клавіатура з деталізованими клавішами та комп'ютерна миша під правою рукою вчителя
+  const kbGroup = new THREE.Group();
+  kbGroup.position.set(-0.10, h, -0.17);
+  kbGroup.rotation.y = Math.PI - 0.15;
+
+  const kbBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.14), mats.monitorBody);
+  kbBody.position.set(0, 0.006, 0);
+  kbBody.castShadow = true;
+  kbGroup.add(kbBody);
+
+  const kbFace = new THREE.Mesh(new THREE.PlaneGeometry(0.365, 0.128), mats.keyboardTop);
+  kbFace.rotation.x = -Math.PI / 2;
+  kbFace.position.set(0, 0.0126, 0);
+  kbGroup.add(kbFace);
+  group.add(kbGroup);
 
   const mouseGroup = new THREE.Group();
   mouseGroup.position.set(-0.37, h, -0.16);
@@ -207,10 +217,27 @@ function createTeacherArea(mats, seats, chairMeshes) {
   mouseBody.position.set(0, 0.011, 0);
   mouseBody.castShadow = true;
   mouseGroup.add(mouseBody);
+  const mouseSeam = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.002, 0.003), mats.deskMetal);
+  mouseSeam.position.set(0, 0.0225, -0.012);
+  mouseGroup.add(mouseSeam);
   const mouseWheel = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.018), mats.deskMetal);
   mouseWheel.position.set(0, 0.022, -0.024);
   mouseGroup.add(mouseWheel);
   group.add(mouseGroup);
+
+  // Класний журнал та ручка праворуч на столі вчителя
+  const journalCoverMat = new THREE.MeshStandardMaterial({ color: 0x265b73, roughness: 0.55 });
+  const journal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.016, 0.30), journalCoverMat);
+  journal.position.set(0.36, h + 0.008, -0.06);
+  journal.rotation.y = 0.08;
+  journal.castShadow = true;
+  group.add(journal);
+
+  const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.14, 6), mats.aluminum);
+  pen.rotation.z = Math.PI / 2;
+  pen.rotation.y = 0.35;
+  pen.position.set(0.22, h + 0.005, -0.14);
+  group.add(pen);
 
   // Стілець вчителя (обличчям до учнів, +Z)
   const chairZ = -0.54;
@@ -438,6 +465,33 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   pbRight.position.set(roomW / 2 - pbT / 2, pbH / 2, 0);
   scene.add(pbRight);
 
+  // Білий стельовий карниз (багет) по периметру
+  const cmH = 0.04;
+  const cmT = 0.025;
+  const cmFront = new THREE.Mesh(new THREE.BoxGeometry(roomW, cmH, cmT), mats.doorWhite);
+  cmFront.position.set(0, roomH - cmH / 2, -roomL / 2 + cmT / 2);
+  scene.add(cmFront);
+
+  const cmBack = new THREE.Mesh(new THREE.BoxGeometry(roomW, cmH, cmT), mats.doorWhite);
+  cmBack.position.set(0, roomH - cmH / 2, roomL / 2 - cmT / 2);
+  scene.add(cmBack);
+
+  const cmLeft = new THREE.Mesh(new THREE.BoxGeometry(cmT, cmH, roomL), mats.doorWhite);
+  cmLeft.position.set(-roomW / 2 + cmT / 2, roomH - cmH / 2, 0);
+  scene.add(cmLeft);
+
+  const cmRight = new THREE.Mesh(new THREE.BoxGeometry(cmT, cmH, roomL), mats.doorWhite);
+  cmRight.position.set(roomW / 2 - cmT / 2, roomH - cmH / 2, 0);
+  scene.add(cmRight);
+
+  // Датчик / купольна камера на стелі (як на фото кабінету)
+  const sensorBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.025, 12), mats.doorWhite);
+  sensorBase.position.set(0.35, roomH - 0.012, -0.35);
+  scene.add(sensorBase);
+  const sensorDome = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 8), mats.monitorBody);
+  sensorDome.position.set(0.35, roomH - 0.032, -0.35);
+  scene.add(sensorDome);
+
   // Виступ стіни (передній лівий кут: 1.6 м × 0.35 м)
   const protW = 1.6;
   const protD = 0.35;
@@ -505,6 +559,30 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   );
   chalkTray.position.set(boardX, boardY - boardH / 2 - 0.025, boardZ + 0.035);
   scene.add(chalkTray);
+
+  // Крейда та губка на полиці дошки
+  const chalkMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.95 });
+  for (const cx of [0.85, 0.94]) {
+    const chalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.06, 6), chalkMat);
+    chalk.rotation.z = Math.PI / 2;
+    chalk.position.set(cx, boardY - boardH / 2 - 0.004, boardZ + 0.055);
+    scene.add(chalk);
+  }
+  const eraser = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.045), mats.monitorBody);
+  eraser.position.set(1.22, boardY - boardH / 2 + 0.002, boardZ + 0.052);
+  scene.add(eraser);
+
+  // Кольорові магніти у нижньому правому куті дошки (як у кабінеті №11)
+  const magnetColors = [0xd9534f, 0xf0ad4e, 0x337ab7];
+  magnetColors.forEach((col, idx) => {
+    const magnet = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.014, 0.008, 10),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
+    );
+    magnet.rotation.x = Math.PI / 2;
+    magnet.position.set(1.52 + idx * 0.055, boardY - boardH / 2 + 0.14, boardZ + 0.026);
+    scene.add(magnet);
+  });
 
   const chalkboardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,

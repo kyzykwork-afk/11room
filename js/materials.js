@@ -94,10 +94,11 @@ function createWoodFloorTextures(anisotropy) {
 }
 
 /**
- * Генерує текстури фактурних шпалер для стін із легким AO-градієнтом біля підлоги та стелі.
+ * Генерує текстури фактурних вінілових шпалер (теплий сіро-бежевий відтінок як у кабінеті №11)
+ * із рельєфним зерном і легким AO-градієнтом біля підлоги та стелі.
  */
 function createWallTextures(anisotropy) {
-  const size = 256;
+  const size = 512;
   const colorCanvas = document.createElement('canvas');
   const bumpCanvas = document.createElement('canvas');
   colorCanvas.width = bumpCanvas.width = size;
@@ -106,8 +107,8 @@ function createWallTextures(anisotropy) {
   const cCtx = colorCanvas.getContext('2d');
   const bCtx = bumpCanvas.getContext('2d');
 
-  // Базовий світло-сіро-бежевий тон
-  cCtx.fillStyle = '#ccc7be';
+  // Базовий теплий сіро-бежевий тон реальних шпалер
+  cCtx.fillStyle = '#c6bfb3';
   cCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
@@ -119,33 +120,139 @@ function createWallTextures(anisotropy) {
     return (seed - 1) / 2147483646;
   };
 
-  // Дрібне зерно вінілових шпалер
-  for (let i = 0; i < 3200; i++) {
+  // М'які плямисті волокна вінілових шпалер
+  for (let i = 0; i < 2400; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const alpha = 0.03 + rand() * 0.04;
-    cCtx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(80,75,68,${alpha})`;
-    cCtx.fillRect(x, y, 2, 2);
+    const w = 2 + rand() * 5;
+    const h = 1 + rand() * 3;
+    const alpha = 0.04 + rand() * 0.06;
+    cCtx.fillStyle = rand() > 0.48
+      ? `rgba(232, 226, 216, ${alpha})`
+      : `rgba(128, 120, 108, ${alpha})`;
+    cCtx.fillRect(x, y, w, h);
 
-    const bv = Math.floor(110 + rand() * 40);
+    const bv = Math.floor(96 + rand() * 64);
     bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     bCtx.fillRect(x, y, 2, 2);
   }
 
+  // Тонкі вертикальні волокнисті штрихи рельєфу
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 4 + rand() * 10;
+    cCtx.fillStyle = rand() > 0.5 ? 'rgba(110, 102, 92, 0.05)' : 'rgba(240, 236, 228, 0.05)';
+    cCtx.fillRect(x, y, 1, len);
+  }
+
   // Тонке вертикальне затемнення біля стелі та підлоги (AO)
   const aoGrad = cCtx.createLinearGradient(0, 0, 0, size);
-  aoGrad.addColorStop(0, 'rgba(60, 56, 50, 0.14)');
-  aoGrad.addColorStop(0.08, 'rgba(60, 56, 50, 0.0)');
-  aoGrad.addColorStop(0.90, 'rgba(60, 56, 50, 0.0)');
-  aoGrad.addColorStop(1, 'rgba(60, 56, 50, 0.18)');
+  aoGrad.addColorStop(0, 'rgba(55, 50, 44, 0.14)');
+  aoGrad.addColorStop(0.07, 'rgba(55, 50, 44, 0.0)');
+  aoGrad.addColorStop(0.92, 'rgba(55, 50, 44, 0.0)');
+  aoGrad.addColorStop(1, 'rgba(55, 50, 44, 0.18)');
   cCtx.fillStyle = aoGrad;
   cCtx.fillRect(0, 0, size, size);
 
-  const map = makeTexture(colorCanvas, { isColor: true, repeatX: 2, repeatY: 1, anisotropy });
+  const map = makeTexture(colorCanvas, { isColor: true, repeatX: 5, repeatY: 1, anisotropy });
   map.wrapT = THREE.ClampToEdgeWrapping;
-  const bumpMap = makeTexture(bumpCanvas, { isColor: false, repeatX: 4, repeatY: 2, anisotropy });
+  const bumpMap = makeTexture(bumpCanvas, { isColor: false, repeatX: 6, repeatY: 2, anisotropy });
 
   return { map, bumpMap };
+}
+
+/**
+ * Генерує деталізовану текстуру клавіатури з клавішами, пробілом, стрілками та цифровим блоком.
+ */
+function createKeyboardTextures(anisotropy) {
+  const w = 512;
+  const h = 192;
+  const cCanvas = document.createElement('canvas');
+  const bCanvas = document.createElement('canvas');
+  cCanvas.width = bCanvas.width = w;
+  cCanvas.height = bCanvas.height = h;
+
+  const cCtx = cCanvas.getContext('2d');
+  const bCtx = bCanvas.getContext('2d');
+
+  // Корпус клавіатури
+  cCtx.fillStyle = '#1b1e22';
+  cCtx.fillRect(0, 0, w, h);
+  bCtx.fillStyle = '#303030';
+  bCtx.fillRect(0, 0, w, h);
+
+  const drawKey = (x, y, kw, kh) => {
+    cCtx.fillStyle = '#343940';
+    cCtx.fillRect(x, y, kw, kh);
+    cCtx.fillStyle = 'rgba(255,255,255,0.14)';
+    cCtx.fillRect(x + 2, y + 2, kw - 4, 2);
+    cCtx.fillStyle = 'rgba(215,222,230,0.45)';
+    cCtx.fillRect(x + 4, y + 6, Math.min(8, kw - 8), 2);
+
+    bCtx.fillStyle = '#d8d8d8';
+    bCtx.fillRect(x, y, kw, kh);
+  };
+
+  // Основний блок клавіш (5 рядів)
+  const startX = 14;
+  const rowY = [16, 48, 78, 108, 138];
+  const rowH = [22, 24, 24, 24, 26];
+
+  // Функціональний ряд (Esc + F1..F12)
+  drawKey(startX, rowY[0], 22, rowH[0]);
+  for (let i = 0; i < 12; i++) {
+    const gap = Math.floor(i / 4) * 8;
+    drawKey(startX + 34 + i * 24 + gap, rowY[0], 20, rowH[0]);
+  }
+
+  // Цифровий і літерні ряди
+  for (let r = 1; r <= 3; r++) {
+    let x = startX;
+    const count = r === 1 ? 14 : r === 2 ? 13 : 12;
+    for (let c = 0; c < count; c++) {
+      let kw = 22;
+      if (r === 1 && c === count - 1) kw = 36; // Backspace
+      if (r === 2 && c === 0) kw = 32; // Tab
+      if (r === 3 && c === 0) kw = 38; // Caps
+      if (r === 3 && c === count - 1) kw = 42; // Enter
+      drawKey(x, rowY[r], kw, rowH[r]);
+      x += kw + 4;
+    }
+  }
+
+  // Нижній ряд з довгим пробілом
+  drawKey(startX, rowY[4], 30, rowH[4]);
+  drawKey(startX + 34, rowY[4], 26, rowH[4]);
+  drawKey(startX + 64, rowY[4], 26, rowH[4]);
+  drawKey(startX + 94, rowY[4], 138, rowH[4]); // Spacebar
+  drawKey(startX + 236, rowY[4], 26, rowH[4]);
+  drawKey(startX + 266, rowY[4], 26, rowH[4]);
+  drawKey(startX + 296, rowY[4], 34, rowH[4]);
+
+  // Стрілки
+  drawKey(386, rowY[3], 22, rowH[3]);
+  drawKey(360, rowY[4], 22, rowH[4]);
+  drawKey(386, rowY[4], 22, rowH[4]);
+  drawKey(412, rowY[4], 22, rowH[4]);
+
+  // Цифровий блок (Numpad)
+  for (let r = 1; r <= 4; r++) {
+    for (let c = 0; c < 3; c++) {
+      drawKey(444 + c * 20, rowY[r], 16, rowH[r]);
+    }
+  }
+
+  // Індикатори Caps/Num Lock
+  cCtx.fillStyle = '#4caf50';
+  cCtx.fillRect(450, 22, 6, 4);
+  cCtx.fillStyle = '#78909c';
+  cCtx.fillRect(462, 22, 6, 4);
+
+  return {
+    map: makeTexture(cCanvas, { isColor: true, repeatX: 1, repeatY: 1, anisotropy }),
+    bumpMap: makeTexture(bCanvas, { isColor: false, repeatX: 1, repeatY: 1, anisotropy })
+  };
 }
 
 /**
@@ -376,6 +483,7 @@ export function createMaterials(maxAnisotropy = 4) {
   const wallTex = createWallTextures(anisotropy);
   const ceilingMap = createCeilingTexture(anisotropy);
   const deskTex = createDeskTopTextures(anisotropy);
+  const keyboardTex = createKeyboardTextures(anisotropy);
   const blindsMap = createBlindsTexture(anisotropy);
   const screenBump = createScreenFabricBump(anisotropy);
   const contactShadowMap = createContactShadowTexture();
@@ -403,10 +511,19 @@ export function createMaterials(maxAnisotropy = 4) {
     wall: new THREE.MeshStandardMaterial({
       map: wallTex.map,
       bumpMap: wallTex.bumpMap,
-      bumpScale: 0.004,
+      bumpScale: 0.012,
       roughness: 0.92,
       metalness: 0.0,
       envMapIntensity: 0.45
+    }),
+
+    keyboardTop: new THREE.MeshStandardMaterial({
+      map: keyboardTex.map,
+      bumpMap: keyboardTex.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.55,
+      metalness: 0.08,
+      envMapIntensity: 0.5
     }),
 
     ceiling: new THREE.MeshStandardMaterial({
