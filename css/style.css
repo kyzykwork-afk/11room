@@ -99,6 +99,10 @@ canvas {
   backdrop-filter: blur(8px);
 }
 
+.hud-zoom {
+  flex-wrap: nowrap;
+}
+
 .hud-zoom-btn {
   min-width: 38px;
   padding: 7px 10px;

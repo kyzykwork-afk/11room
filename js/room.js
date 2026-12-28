@@ -156,10 +156,10 @@ function createTeacherArea(mats, seats, chairMeshes) {
   pedestal.castShadow = true;
   group.add(pedestal);
 
-  // Монітор + 2 квадратні динаміки (ліворуч на столі в полі зору вчителя, не перекривають огляд кабінету)
+  // Монітор + 2 квадратні динаміки (розвернуті під кутом ДО вчителя, не перекривають огляд кабінету)
   const monitorGroup = new THREE.Group();
-  monitorGroup.position.set(-0.44, h, 0.08);
-  monitorGroup.rotation.y = Math.PI + 0.42;
+  monitorGroup.position.set(-0.34, h, 0.16);
+  monitorGroup.rotation.y = Math.PI - 0.44;
 
   const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.14), mats.monitorBody);
   standBase.position.set(0, 0.007, 0);
@@ -179,30 +179,30 @@ function createTeacherArea(mats, seats, chairMeshes) {
   monitorGroup.add(screen);
 
   // Два маленьких квадратних динаміки по боках від монітора
-  const speakerGeo = new THREE.BoxGeometry(0.085, 0.095, 0.085);
-  const speakerGrillGeo = new THREE.CircleGeometry(0.028, 12);
-  for (const sx of [-0.32, 0.32]) {
+  const speakerGeo = new THREE.BoxGeometry(0.08, 0.09, 0.08);
+  const speakerGrillGeo = new THREE.CircleGeometry(0.026, 12);
+  for (const sx of [-0.29, 0.29]) {
     const speaker = new THREE.Mesh(speakerGeo, mats.monitorBody);
-    speaker.position.set(sx, 0.0475, 0.01);
+    speaker.position.set(sx, 0.045, 0.01);
     speaker.castShadow = true;
     monitorGroup.add(speaker);
 
     const grill = new THREE.Mesh(speakerGrillGeo, mats.deskMetal);
-    grill.position.set(sx, 0.052, 0.054);
+    grill.position.set(sx, 0.05, 0.051);
     monitorGroup.add(grill);
   }
 
   group.add(monitorGroup);
 
-  // Клавіатура та комп'ютерна миша перед вчителем
+  // Клавіатура та комп'ютерна миша під правою рукою вчителя (-X, коліщатком вперед)
   const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.13), mats.monitorBody);
-  keyboard.position.set(-0.14, h + 0.006, -0.14);
-  keyboard.rotation.y = 0.15;
+  keyboard.position.set(-0.10, h + 0.006, -0.17);
+  keyboard.rotation.y = -0.15;
   group.add(keyboard);
 
   const mouseGroup = new THREE.Group();
-  mouseGroup.position.set(0.11, h, -0.12);
-  mouseGroup.rotation.y = 0.15;
+  mouseGroup.position.set(-0.37, h, -0.16);
+  mouseGroup.rotation.y = Math.PI - 0.15;
   const mouseBody = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.022, 0.095), mats.monitorBody);
   mouseBody.position.set(0, 0.011, 0);
   mouseBody.castShadow = true;
@@ -606,19 +606,29 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   switchGroup.position.set(3.092, 1.18, -1.82);
   switchGroup.rotation.y = -Math.PI / 2;
 
-  const switchPlate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.095, 0.014), mats.doorWhite);
-  switchGroup.add(switchPlate);
+  const switchFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.105, 0.012), mats.deskEdge);
+  switchGroup.add(switchFrame);
 
-  const keyGeo = new THREE.BoxGeometry(0.038, 0.064, 0.012);
-  const frontSwitchKey = new THREE.Mesh(keyGeo, mats.standFrame);
-  frontSwitchKey.position.set(-0.024, 0, 0.008);
-  frontSwitchKey.rotation.x = -0.14;
+  const switchRecess = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.08, 0.014), mats.chairMetal);
+  switchGroup.add(switchRecess);
+
+  const switchKeyMat = new THREE.MeshStandardMaterial({
+    color: 0xd8dde2,
+    roughness: 0.72,
+    metalness: 0.05,
+    envMapIntensity: 0.35
+  });
+
+  const keyGeo = new THREE.BoxGeometry(0.044, 0.068, 0.014);
+  const frontSwitchKey = new THREE.Mesh(keyGeo, switchKeyMat);
+  frontSwitchKey.position.set(-0.025, 0, 0.008);
+  frontSwitchKey.rotation.x = -0.16;
   frontSwitchKey.userData.lightZone = 'front';
   switchGroup.add(frontSwitchKey);
 
-  const backSwitchKey = new THREE.Mesh(keyGeo, mats.standFrame);
-  backSwitchKey.position.set(0.024, 0, 0.008);
-  backSwitchKey.rotation.x = -0.14;
+  const backSwitchKey = new THREE.Mesh(keyGeo, switchKeyMat);
+  backSwitchKey.position.set(0.025, 0, 0.008);
+  backSwitchKey.rotation.x = -0.16;
   backSwitchKey.userData.lightZone = 'back';
   switchGroup.add(backSwitchKey);
 
