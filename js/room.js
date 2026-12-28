@@ -251,7 +251,7 @@ function createTeacherArea(mats, seats, chairMeshes) {
     lookAt: { x: 0.4, y: 1.0, z: 1.2 }
   });
 
-  return group;
+  return { group, teacherMonitorScreenMesh: screen };
 }
 
 /**
@@ -671,7 +671,8 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   // --- 7. Меблі: стіл учителя та 15 учнівських парт (30 місць) ---
   const seats = [];
   const chairMeshes = [];
-  scene.add(createTeacherArea(mats, seats, chairMeshes));
+  const teacherArea = createTeacherArea(mats, seats, chairMeshes);
+  scene.add(teacherArea.group);
 
   const rowZs = [-1.55, -0.45, 0.65, 1.75, 2.85];
   rowZs.forEach((rz, rIdx) => {
@@ -801,6 +802,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     stands,
     chalkboardMesh,
     projectionScreenMesh,
+    teacherMonitorScreenMesh: teacherArea.teacherMonitorScreenMesh,
     materials: mats
   };
 }

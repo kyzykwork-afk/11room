@@ -54,7 +54,8 @@ try {
   boardState = initBoard(
     {
       chalkboardMesh: roomData.chalkboardMesh,
-      projectionScreenMesh: roomData.projectionScreenMesh
+      projectionScreenMesh: roomData.projectionScreenMesh,
+      teacherMonitorScreenMesh: roomData.teacherMonitorScreenMesh
     },
     maxAnisotropy
   );
