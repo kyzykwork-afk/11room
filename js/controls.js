@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+const DEFAULT_FOV = 62;
+const MIN_FOV = 20;
+const MAX_FOV = 70;
+
 const PRESETS = {
   overview: {
     position: new THREE.Vector3(2.55, 2.25, 3.65),
@@ -23,13 +27,23 @@ const PRESETS = {
 const DEFAULT_BADGE = '11room · Кабінет біології та екології №11';
 
 /**
- * Ініціалізує вільне керування камерою (Orbit + Pan + WASD/стрілки) та посадку на стільці кліком.
+ * Ініціалізує вільне керування камерою (Orbit + Pan + WASD),
+ * посадку на стільці кліком та оптичне масштабування (FOV) для перегляду екрана й дошки з місця.
  *
  * @param {THREE.PerspectiveCamera} camera
  * @param {HTMLElement} domElement
- * @param {{ seats?: Array, chairMeshes?: Array }} options
+ * @param {{
+ *   seats?: Array,
+ *   chairMeshes?: Array,
+ *   chalkboardMesh?: THREE.Mesh,
+ *   projectionScreenMesh?: THREE.Mesh
+ * }} options
  */
-export function initControls(camera, domElement, { seats = [], chairMeshes = [] } = {}) {
+export function initControls(
+  camera,
+  domElement,
+  { seats = [], chairMeshes = [], chalkboardMesh = null, projectionScreenMesh = null } = {}
+) {
   const controls = new OrbitControls(camera, domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -42,10 +56,19 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
   controls.minPolarAngle = 0.12;
 
   const badgeEl = document.querySelector('.hud-badge');
+  const zoomResetBtn = document.getElementById('zoom-reset');
+  const zoomInBtn = document.getElementById('zoom-in');
+  const zoomOutBtn = document.getElementById('zoom-out');
+
   const seatMap = new Map(seats.map((s) => [s.id, s]));
+  const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
+  const allHoverTargets = [...chairMeshes, ...boardTargets];
 
   let activeSeat = null;
   let transition = null;
+  let targetFov = DEFAULT_FOV;
+  let pinchStartDist = null;
+  let pinchStartFov = DEFAULT_FOV;
 
   const keys = new Set();
   const raycaster = new THREE.Raycaster();
@@ -56,10 +79,24 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
     if (badgeEl) badgeEl.textContent = text;
   }
 
+  function updateZoomLabel() {
+    if (!zoomResetBtn) return;
+    const zoomFactor = DEFAULT_FOV / targetFov;
+    zoomResetBtn.textContent = Math.abs(zoomFactor - 1) < 0.06
+      ? '1×'
+      : `${zoomFactor.toFixed(1)}×`;
+  }
+
+  function setTargetFov(nextFov) {
+    targetFov = THREE.MathUtils.clamp(nextFov, MIN_FOV, MAX_FOV);
+    updateZoomLabel();
+  }
+
   function startTransition(toPos, toTarget, seated = false) {
     controls.minDistance = seated ? 0.05 : 0.5;
     controls.maxDistance = seated ? 0.35 : 10.5;
     controls.enablePan = !seated;
+    controls.enableZoom = !seated;
 
     transition = {
       toPos: toPos.clone(),
@@ -72,6 +109,7 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
     if (!preset) return;
 
     activeSeat = null;
+    setTargetFov(DEFAULT_FOV);
     updateBadge(DEFAULT_BADGE);
     startTransition(preset.position, preset.target, false);
 
@@ -83,6 +121,7 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
   function sitAtSeat(seat) {
     if (!seat) return;
     activeSeat = seat;
+    setTargetFov(DEFAULT_FOV);
 
     const eyeY = seat.position.y + 0.74;
     const eyePos = new THREE.Vector3(seat.position.x, eyeY, seat.position.z);
@@ -103,12 +142,38 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
     });
   }
 
+  function focusBoardPointFromSeat(worldPoint) {
+    if (!activeSeat) return;
+    const eyePos = camera.position.clone();
+    const dir = worldPoint.clone().sub(eyePos).normalize();
+    const nextTarget = eyePos.clone().addScaledVector(dir, 0.25);
+
+    transition = {
+      toPos: eyePos,
+      toTarget: nextTarget
+    };
+
+    // Перемикаємо наближення на екран/дошку (~2.2×) або назад до 1×
+    setTargetFov(targetFov > 42 ? 28 : DEFAULT_FOV);
+  }
+
   // Швидкі ракурси
   document.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
       setPreset(btn.dataset.preset);
     });
   });
+
+  // Кнопки масштабування в HUD
+  if (zoomInBtn) {
+    zoomInBtn.addEventListener('click', () => setTargetFov(targetFov - 12));
+  }
+  if (zoomOutBtn) {
+    zoomOutBtn.addEventListener('click', () => setTargetFov(targetFov + 12));
+  }
+  if (zoomResetBtn) {
+    zoomResetBtn.addEventListener('click', () => setTargetFov(DEFAULT_FOV));
+  }
 
   // Кнопка приховування/показу HUD
   const hudEl = document.getElementById('hud');
@@ -121,7 +186,40 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
     });
   }
 
-  // Клік / тап по стільцю для посадки
+  // Колесо миші: оптичний зум, коли користувач сидить на місці
+  domElement.addEventListener('wheel', (e) => {
+    if (!activeSeat) return;
+    e.preventDefault();
+    setTargetFov(targetFov + e.deltaY * 0.035);
+  }, { passive: false });
+
+  // Сенсорний pinch-to-zoom (2 пальці) для смартфонів, коли користувач сидить на місці
+  domElement.addEventListener('touchstart', (e) => {
+    if (!activeSeat || e.touches.length !== 2) {
+      pinchStartDist = null;
+      return;
+    }
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDist = Math.hypot(dx, dy);
+    pinchStartFov = targetFov;
+  }, { passive: true });
+
+  domElement.addEventListener('touchmove', (e) => {
+    if (!activeSeat || e.touches.length !== 2 || !pinchStartDist) return;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 10) {
+      setTargetFov(pinchStartFov * (pinchStartDist / dist));
+    }
+  }, { passive: true });
+
+  domElement.addEventListener('touchend', () => {
+    pinchStartDist = null;
+  });
+
+  // Клік / тап по стільцю або по екрану/дошці (коли сидимо)
   function updatePointer(e) {
     const rect = domElement.getBoundingClientRect();
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -134,28 +232,48 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
   });
 
   domElement.addEventListener('pointermove', (e) => {
-    if (!chairMeshes.length) return;
+    if (!allHoverTargets.length) return;
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(chairMeshes, false);
-    domElement.style.cursor = hits.length ? 'pointer' : 'grab';
+    const hits = raycaster.intersectObjects(allHoverTargets, false);
+    if (hits.length) {
+      const obj = hits[0].object;
+      if (obj.userData.seatId || (activeSeat && boardTargets.includes(obj))) {
+        domElement.style.cursor = 'pointer';
+        return;
+      }
+    }
+    domElement.style.cursor = 'grab';
   });
 
   domElement.addEventListener('pointerup', (e) => {
-    if (!pointerDownPos || !chairMeshes.length) return;
+    if (!pointerDownPos) return;
     const dx = e.clientX - pointerDownPos.x;
     const dy = e.clientY - pointerDownPos.y;
     pointerDownPos = null;
 
-    if (Math.hypot(dx, dy) > 6) return; // Це був драг/обертання, не клік
+    if (Math.hypot(dx, dy) > 6) return;
 
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(chairMeshes, false);
-    if (hits.length) {
-      const seatId = hits[0].object.userData.seatId;
-      const seat = seatMap.get(seatId);
-      if (seat) sitAtSeat(seat);
+
+    // Якщо сидимо й клікнули на екран або дошку — наближаємо/віддаляємо з місця
+    if (activeSeat && boardTargets.length) {
+      const boardHits = raycaster.intersectObjects(boardTargets, false);
+      if (boardHits.length) {
+        focusBoardPointFromSeat(boardHits[0].point);
+        return;
+      }
+    }
+
+    // Клік по будь-якому стільцю
+    if (chairMeshes.length) {
+      const chairHits = raycaster.intersectObjects(chairMeshes, false);
+      if (chairHits.length) {
+        const seatId = chairHits[0].object.userData.seatId;
+        const seat = seatMap.get(seatId);
+        if (seat) sitAtSeat(seat);
+      }
     }
   });
 
@@ -177,18 +295,36 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
   camera.position.copy(PRESETS.overview.position);
   controls.target.copy(PRESETS.overview.target);
   controls.update();
+  updateZoomLabel();
 
   return {
     controls,
     setPreset,
     sitAtSeat,
+    setTargetFov,
     update(delta) {
+      // Плавне оптичне масштабування (FOV)
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        const ft = 1 - Math.exp(-10 * delta);
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, ft);
+        camera.updateProjectionMatrix();
+      } else if (camera.fov !== targetFov) {
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
+      }
+
+      // Пропорційна чутливість обертання при наближенні
+      controls.rotateSpeed = 0.75 * (camera.fov / DEFAULT_FOV);
+
       // Плавний переліт до ракурсу або місця
       if (transition) {
         const t = 1 - Math.exp(-8 * delta);
         camera.position.lerp(transition.toPos, t);
         controls.target.lerp(transition.toTarget, t);
-        if (camera.position.distanceTo(transition.toPos) < 0.015) {
+        if (
+          camera.position.distanceTo(transition.toPos) < 0.015 &&
+          controls.target.distanceTo(transition.toTarget) < 0.015
+        ) {
           camera.position.copy(transition.toPos);
           controls.target.copy(transition.toTarget);
           transition = null;
@@ -209,6 +345,8 @@ export function initControls(camera, domElement, { seats = [], chairMeshes = [] 
           controls.minDistance = 0.5;
           controls.maxDistance = 10.5;
           controls.enablePan = true;
+          controls.enableZoom = true;
+          setTargetFov(DEFAULT_FOV);
           updateBadge(DEFAULT_BADGE);
         }
         transition = null;

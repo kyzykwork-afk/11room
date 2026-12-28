@@ -60,7 +60,9 @@ try {
   );
   controlsState = initControls(camera, renderer.domElement, {
     seats: roomData.seats,
-    chairMeshes: roomData.chairMeshes
+    chairMeshes: roomData.chairMeshes,
+    chalkboardMesh: roomData.chalkboardMesh,
+    projectionScreenMesh: roomData.projectionScreenMesh
   });
   avatarsState = initAvatars(scene);
   networkState = initNetwork();

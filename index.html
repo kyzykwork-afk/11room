@@ -22,11 +22,19 @@
       <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
     </div>
 
-    <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси камери">
-      <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
-      <button class="hud-btn" type="button" data-preset="board">Екран і дошка</button>
-      <button class="hud-btn" type="button" data-preset="desk">Від парти</button>
-      <button class="hud-btn" type="button" data-preset="teacher">Від учителя</button>
+    <div class="hud-bottom-wrap">
+      <div class="hud-zoom" role="group" aria-label="Масштабування">
+        <button id="zoom-out" class="hud-btn hud-zoom-btn" type="button" title="Віддалити">−</button>
+        <button id="zoom-reset" class="hud-btn hud-zoom-btn" type="button" title="Скинути масштаб">1×</button>
+        <button id="zoom-in" class="hud-btn hud-zoom-btn" type="button" title="Наблизити">＋</button>
+      </div>
+
+      <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси камери">
+        <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
+        <button class="hud-btn" type="button" data-preset="board">Екран і дошка</button>
+        <button class="hud-btn" type="button" data-preset="desk">Від парти</button>
+        <button class="hud-btn" type="button" data-preset="teacher">Від учителя</button>
+      </div>
     </div>
   </div>
 

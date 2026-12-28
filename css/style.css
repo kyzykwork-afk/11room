@@ -45,7 +45,8 @@ canvas {
 
 .hud-badge,
 .hud-toggle,
-.hud-bottom {
+.hud-bottom,
+.hud-zoom {
   pointer-events: auto;
 }
 
@@ -74,8 +75,19 @@ canvas {
   backdrop-filter: blur(6px);
 }
 
-.hud-bottom {
+.hud-bottom-wrap {
   align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.hud-bottom,
+.hud-zoom {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -85,8 +97,12 @@ canvas {
   background: rgba(18, 28, 24, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(8px);
-  max-width: 100%;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.hud-zoom-btn {
+  min-width: 38px;
+  padding: 7px 10px;
+  font-weight: 600;
 }
 
 .hud-btn {
@@ -112,7 +128,7 @@ canvas {
 }
 
 #hud.is-collapsed .hud-badge,
-#hud.is-collapsed .hud-bottom {
+#hud.is-collapsed .hud-bottom-wrap {
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px);
