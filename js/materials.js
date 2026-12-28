@@ -14,6 +14,9 @@ function makeTexture(canvas, {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
   return tex;
@@ -670,6 +673,9 @@ export function createMaterials(maxAnisotropy = 4) {
       map: contactShadowMap,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
       opacity: 0.32
     })
   };

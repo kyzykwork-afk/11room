@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=4';
+import { createMaterials, createStandMaterial } from './materials.js?v=5';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -7,7 +7,7 @@ import { createMaterials, createStandMaterial } from './materials.js?v=4';
 function addContactShadow(parent, material, x, z, width, depth) {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(x, 0.002, z);
+  shadow.position.set(x, 0.005, z);
   parent.add(shadow);
 }
 
@@ -32,8 +32,8 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMe
   top.receiveShadow = true;
   group.add(top);
 
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(deskW + 0.012, 0.018, deskD + 0.012), mats.deskEdge);
-  edge.position.set(0, deskH - 0.016, 0);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(deskW + 0.012, 0.014, deskD + 0.012), mats.deskEdge);
+  edge.position.set(0, deskH - 0.014, 0);
   group.add(edge);
 
   // Передня царга (екран)
@@ -386,7 +386,7 @@ function createStand(mats, { id, title, width, height, isPortrait = false }) {
 
   const posterMat = createStandMaterial(id, title, isPortrait, mats.anisotropy);
   const poster = new THREE.Mesh(new THREE.PlaneGeometry(width, height), posterMat);
-  poster.position.set(0, 0, 0.029);
+  poster.position.set(0, 0, 0.032);
   group.add(poster);
 
   return { group, poster };
@@ -591,7 +591,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     envMapIntensity: 0.35
   });
   const chalkboardMesh = new THREE.Mesh(new THREE.PlaneGeometry(boardW, boardH), chalkboardMat);
-  chalkboardMesh.position.set(boardX, boardY, boardZ + 0.022);
+  chalkboardMesh.position.set(boardX, boardY, boardZ + 0.026);
   chalkboardMesh.receiveShadow = true;
   scene.add(chalkboardMesh);
 
@@ -653,7 +653,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     new THREE.PlaneGeometry(screenW, screenH),
     projectionScreenMat
   );
-  projectionScreenMesh.position.set(0, screenY, 0.011);
+  projectionScreenMesh.position.set(0, screenY, 0.015);
   screenGroup.add(projectionScreenMesh);
 
   scene.add(screenGroup);
@@ -674,7 +674,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
         isFront ? frontLedMat : backLedMat
       );
       diffuser.rotation.x = Math.PI / 2;
-      diffuser.position.set(lx, roomH - 0.041, lz);
+      diffuser.position.set(lx, roomH - 0.043, lz);
       scene.add(diffuser);
     }
   }
