@@ -32,17 +32,24 @@ canvas {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: env(safe-area-inset-top, 12px) env(safe-area-inset-right, 16px) env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 16px);
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   z-index: 10;
 }
 
-#hud > * {
+.hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-badge,
+.hud-toggle,
+.hud-bottom {
   pointer-events: auto;
 }
 
 .hud-badge {
-  align-self: flex-start;
-  margin: 8px;
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(18, 28, 24, 0.72);
@@ -52,4 +59,81 @@ canvas {
   letter-spacing: 0.01em;
   backdrop-filter: blur(6px);
   border: 1px solid rgba(129, 201, 149, 0.28);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.hud-toggle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 28, 24, 0.72);
+  color: #eef4f0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.hud-bottom {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(18, 28, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  max-width: 100%;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.hud-btn {
+  padding: 7px 12px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f0f5f2;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.hud-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.hud-btn.is-active {
+  background: #2e8b57;
+  color: #ffffff;
+}
+
+#hud.is-collapsed .hud-badge,
+#hud.is-collapsed .hud-bottom {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+
+@media (max-width: 520px) {
+  .hud-badge {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+
+  .hud-bottom {
+    width: 100%;
+    border-radius: 14px;
+    gap: 5px;
+  }
+
+  .hud-btn {
+    flex: 1 1 calc(50% - 6px);
+    padding: 8px 6px;
+    font-size: 12px;
+    text-align: center;
+  }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildRoom } from './room.js';
 import { initControls } from './controls.js';
 import { initBoard } from './board.js';
@@ -9,13 +10,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
 
 const camera = new THREE.PerspectiveCamera(
-  60,
+  58,
   window.innerWidth / window.innerHeight,
   0.1,
-  100
+  60
 );
-camera.position.set(0, 1.7, 4.5);
-camera.lookAt(0, 0.8, 0);
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
@@ -23,14 +22,54 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
+// Image-Based Lighting (IBL) через вбудований RoomEnvironment
+try {
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const roomEnv = new RoomEnvironment();
+  scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+  roomEnv.dispose();
+  pmremGenerator.dispose();
+} catch (err) {
+  console.warn('IBL initialization skipped:', err);
+}
+
+const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+
 // Ініціалізація модулів проєкту
-const roomState = buildRoom(scene);
-const controlsState = initControls(camera, renderer.domElement);
-const boardState = initBoard(scene);
-const avatarsState = initAvatars(scene);
-const networkState = initNetwork();
+let roomData = {};
+let boardState = null;
+let controlsState = null;
+let avatarsState = null;
+let networkState = null;
+
+try {
+  roomData = buildRoom(scene, maxAnisotropy);
+  boardState = initBoard(
+    {
+      chalkboardMesh: roomData.chalkboardMesh,
+      projectionScreenMesh: roomData.projectionScreenMesh
+    },
+    maxAnisotropy
+  );
+  controlsState = initControls(camera, renderer.domElement);
+  avatarsState = initAvatars(scene);
+  networkState = initNetwork();
+
+  // Заморожуємо карту тіней після першого рендера (0 витрат FPS при русі камери)
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+} catch (err) {
+  console.error('11room init error:', err);
+  const badge = document.querySelector('.hud-badge');
+  if (badge) badge.textContent = `Помилка: ${err?.message || err}`;
+}
 
 function onWindowResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -47,10 +86,6 @@ function animate() {
   requestAnimationFrame(animate);
 
   const delta = clock.getDelta();
-
-  if (roomState?.testMesh) {
-    roomState.testMesh.rotation.y += delta * 0.7;
-  }
 
   controlsState?.update?.(delta);
   boardState?.update?.(delta);

@@ -1,34 +1,666 @@
 import * as THREE from 'three';
+import { createMaterials, createStandMaterial } from './materials.js';
 
 /**
- * Модуль 3D-геометрії кабінету №11.
- * На Етапі 1 створює лише базову підлогу, освітлення та тестовий об'єкт для перевірки запуску.
+ * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
+ */
+function addContactShadow(parent, material, x, z, width, depth) {
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(x, 0.002, z);
+  parent.add(shadow);
+}
+
+/**
+ * Створює подвійну учнівську парту та два стільці.
+ */
+function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+
+  const deskW = 1.16;
+  const deskD = 0.50;
+  const deskH = 0.74;
+
+  // Контактна тінь під партою
+  addContactShadow(group, mats.contactShadow, 0, 0.14, deskW + 0.25, deskD + 0.65);
+
+  // Стільниця + окрема крайка (фаска)
+  const top = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.025, deskD), mats.deskTop);
+  top.position.set(0, deskH - 0.0125, 0);
+  top.castShadow = true;
+  top.receiveShadow = true;
+  group.add(top);
+
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(deskW + 0.012, 0.018, deskD + 0.012), mats.deskEdge);
+  edge.position.set(0, deskH - 0.016, 0);
+  group.add(edge);
+
+  // Передня царга (екран)
+  const modesty = new THREE.Mesh(new THREE.BoxGeometry(deskW - 0.12, 0.22, 0.018), mats.deskTop);
+  modesty.position.set(0, deskH - 0.14, -deskD / 2 + 0.04);
+  modesty.castShadow = true;
+  group.add(modesty);
+
+  // Металевий каркас (4 ніжки + перекладини)
+  const legGeo = new THREE.BoxGeometry(0.032, deskH - 0.025, 0.032);
+  const legX = deskW / 2 - 0.06;
+  const legZ = deskD / 2 - 0.06;
+  for (const lx of [-legX, legX]) {
+    for (const lz of [-legZ, legZ]) {
+      const leg = new THREE.Mesh(legGeo, mats.deskMetal);
+      leg.position.set(lx, (deskH - 0.025) / 2, lz);
+      leg.castShadow = true;
+      group.add(leg);
+    }
+    const footBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.025, deskD - 0.06), mats.deskMetal);
+    footBar.position.set(lx, 0.0125, 0);
+    group.add(footBar);
+  }
+
+  // Два учнівські стільці
+  const chairOffsets = [-0.29, 0.29];
+  chairOffsets.forEach((cx, idx) => {
+    const chairGroup = new THREE.Group();
+    const chairZ = 0.42;
+    chairGroup.position.set(cx, 0, chairZ);
+
+    const seatH = 0.44;
+    const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.022, 0.36), mats.deskTop);
+    seatMesh.position.set(0, seatH, 0);
+    seatMesh.castShadow = true;
+    seatMesh.receiveShadow = true;
+    chairGroup.add(seatMesh);
+
+    const backMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.20, 0.022), mats.deskTop);
+    backMesh.position.set(0, seatH + 0.24, 0.17);
+    backMesh.castShadow = true;
+    chairGroup.add(backMesh);
+
+    const cLegGeo = new THREE.BoxGeometry(0.022, seatH, 0.022);
+    for (const clx of [-0.16, 0.16]) {
+      for (const clz of [-0.14, 0.14]) {
+        const cLeg = new THREE.Mesh(cLegGeo, mats.deskMetal);
+        cLeg.position.set(clx, seatH / 2, clz);
+        cLeg.castShadow = true;
+        chairGroup.add(cLeg);
+      }
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.02), mats.deskMetal);
+      post.position.set(clx, seatH + 0.17, 0.17);
+      chairGroup.add(post);
+    }
+
+    group.add(chairGroup);
+
+    const col = colStart + idx;
+    const seatId = `seat-r${row}-c${col}`;
+    seats.push({
+      id: seatId,
+      label: `Ряд ${row}, місце ${col}`,
+      role: 'student',
+      row,
+      col,
+      deskId,
+      position: { x: x + cx, y: seatH, z: z + chairZ },
+      lookAt: { x: 0.0, y: 1.55, z: -3.9 }
+    });
+  });
+
+  return group;
+}
+
+/**
+ * Створює стіл учителя, стілець, монітор і клавіатуру.
+ */
+function createTeacherArea(mats, seats) {
+  const group = new THREE.Group();
+  const tx = -2.15;
+  const tz = -2.85;
+  group.position.set(tx, 0, tz);
+
+  const w = 1.35;
+  const d = 0.68;
+  const h = 0.76;
+
+  addContactShadow(group, mats.contactShadow, 0, -0.1, w + 0.3, d + 0.6);
+
+  // Сіра стільниця
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.032, d), mats.deskTop);
+  top.position.set(0, h - 0.016, 0);
+  top.castShadow = true;
+  top.receiveShadow = true;
+  group.add(top);
+
+  // Бордові передня і бічні панелі (#963632)
+  const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, h - 0.04, 0.025), mats.teacherBurgundy);
+  frontPanel.position.set(0, (h - 0.04) / 2, d / 2 - 0.04);
+  frontPanel.castShadow = true;
+  frontPanel.receiveShadow = true;
+  group.add(frontPanel);
+
+  for (const sx of [-w / 2 + 0.03, w / 2 - 0.03]) {
+    const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.025, h - 0.04, d - 0.06), mats.teacherBurgundy);
+    sidePanel.position.set(sx, (h - 0.04) / 2, 0);
+    sidePanel.castShadow = true;
+    sidePanel.receiveShadow = true;
+    group.add(sidePanel);
+  }
+
+  // Тумба праворуч
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.42, h - 0.06, d - 0.1), mats.teacherBurgundy);
+  pedestal.position.set(w / 2 - 0.25, (h - 0.06) / 2, 0);
+  pedestal.castShadow = true;
+  group.add(pedestal);
+
+  // Монітор + клавіатура
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.015, 0.16), mats.monitorBody);
+  standBase.position.set(0.25, h + 0.0075, -0.10);
+  group.add(standBase);
+
+  const standNeck = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.03), mats.monitorBody);
+  standNeck.position.set(0.25, h + 0.07, -0.14);
+  group.add(standNeck);
+
+  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.32, 0.025), mats.monitorBody);
+  monitor.position.set(0.25, h + 0.24, -0.12);
+  monitor.rotation.y = -0.18;
+  monitor.castShadow = true;
+  group.add(monitor);
+
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.49, 0.29), mats.monitorScreen);
+  screen.position.set(0.25, h + 0.24, -0.106);
+  screen.rotation.y = -0.18;
+  group.add(screen);
+
+  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.14), mats.monitorBody);
+  keyboard.position.set(0.20, h + 0.006, 0.10);
+  group.add(keyboard);
+
+  // Стілець вчителя (обличчям до учнів, +Z)
+  const chairZ = -0.54;
+  const seatH = 0.46;
+  const chairGroup = new THREE.Group();
+  chairGroup.position.set(-0.08, 0, chairZ);
+
+  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.42), mats.deskTop);
+  cSeat.position.set(0, seatH, 0);
+  cSeat.castShadow = true;
+  chairGroup.add(cSeat);
+
+  const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.03), mats.deskTop);
+  cBack.position.set(0, seatH + 0.26, -0.20);
+  cBack.castShadow = true;
+  chairGroup.add(cBack);
+
+  for (const clx of [-0.18, 0.18]) {
+    for (const clz of [-0.17, 0.17]) {
+      const cLeg = new THREE.Mesh(new THREE.BoxGeometry(0.024, seatH, 0.024), mats.deskMetal);
+      cLeg.position.set(clx, seatH / 2, clz);
+      chairGroup.add(cLeg);
+    }
+  }
+  group.add(chairGroup);
+
+  seats.push({
+    id: 'seat-teacher',
+    label: 'Стіл учителя',
+    role: 'teacher',
+    row: 0,
+    col: 0,
+    deskId: 'desk-teacher',
+    position: { x: tx - 0.08, y: seatH, z: tz + chairZ },
+    lookAt: { x: 0.4, y: 1.0, z: 1.2 }
+  });
+
+  return group;
+}
+
+/**
+ * Створює білі фільончасті двері з коробкою та ручкою.
+ */
+function createDoor(mats, width = 0.88, height = 2.06) {
+  const group = new THREE.Group();
+
+  // Коробка (лиштва)
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.06, 0.07), mats.doorWhite);
+  frameTop.position.set(0, height + 0.02, 0);
+  group.add(frameTop);
+
+  for (const sx of [-width / 2 - 0.02, width / 2 + 0.02]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.05, height, 0.07), mats.doorWhite);
+    jamb.position.set(sx, height / 2, 0);
+    group.add(jamb);
+  }
+
+  // Полотно дверей
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.04), mats.doorWhite);
+  leaf.position.set(0, height / 2, 0);
+  leaf.receiveShadow = true;
+  group.add(leaf);
+
+  // Рельєфні фільонки
+  const pTop = new THREE.Mesh(new THREE.BoxGeometry(width - 0.22, 0.78, 0.052), mats.doorWhite);
+  pTop.position.set(0, 1.48, 0);
+  group.add(pTop);
+
+  const pBot = new THREE.Mesh(new THREE.BoxGeometry(width - 0.22, 0.68, 0.052), mats.doorWhite);
+  pBot.position.set(0, 0.56, 0);
+  group.add(pBot);
+
+  // Ручка
+  const handlePlate = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.06), mats.aluminum);
+  handlePlate.position.set(width / 2 - 0.09, 0.98, 0);
+  group.add(handlePlate);
+
+  const handleLever = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.08), mats.aluminum);
+  handleLever.position.set(width / 2 - 0.13, 1.0, 0.02);
+  group.add(handleLever);
+
+  return group;
+}
+
+/**
+ * Створює вікно з вертикальними жалюзі та радіатором опалення під ним.
+ */
+function createWindowAssembly(mats, width = 1.8, height = 1.6) {
+  const group = new THREE.Group();
+
+  // Світиться денне скло за жалюзі
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mats.windowGlass);
+  glass.position.set(0, 1.65, 0.015);
+  group.add(glass);
+
+  // Вертикальні жалюзі
+  const blinds = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.04, height - 0.04), mats.blinds);
+  blinds.position.set(0, 1.65, 0.045);
+  group.add(blinds);
+
+  // Рама та підвіконня
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, 0.035, 0.18), mats.doorWhite);
+  sill.position.set(0, 0.85, 0.08);
+  sill.receiveShadow = true;
+  group.add(sill);
+
+  const topFrame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.05, 0.08), mats.doorWhite);
+  topFrame.position.set(0, 1.65 + height / 2, 0.04);
+  group.add(topFrame);
+
+  // Радіатор опалення під вікном
+  const radW = width * 0.68;
+  const radGroup = new THREE.Group();
+  radGroup.position.set(0, 0.44, 0.07);
+  const sections = 10;
+  const secW = radW / sections;
+  for (let i = 0; i < sections; i++) {
+    const sec = new THREE.Mesh(new THREE.BoxGeometry(secW * 0.72, 0.52, 0.08), mats.enamelWhite);
+    sec.position.set(-radW / 2 + secW * (i + 0.5), 0, 0);
+    sec.castShadow = true;
+    radGroup.add(sec);
+  }
+  group.add(radGroup);
+
+  return group;
+}
+
+/**
+ * Створює стенд-заглушку з об'ємною білою рамкою та процедурною CanvasTexture.
+ */
+function createStand(mats, { id, title, width, height, isPortrait = false }) {
+  const group = new THREE.Group();
+
+  // Легкий відступ від стіни (0.015 м) для об'єму
+  const backing = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.04, height + 0.04, 0.025),
+    mats.standFrame
+  );
+  backing.position.set(0, 0, 0.015);
+  backing.castShadow = true;
+  backing.receiveShadow = true;
+  group.add(backing);
+
+  const posterMat = createStandMaterial(id, title, isPortrait, mats.anisotropy);
+  const poster = new THREE.Mesh(new THREE.PlaneGeometry(width, height), posterMat);
+  poster.position.set(0, 0, 0.029);
+  group.add(poster);
+
+  return { group, poster };
+}
+
+/**
+ * Будує повну 3D-геометрію кабінету біології та екології №11.
  *
  * @param {THREE.Scene} scene
- * @returns {{ testMesh: THREE.Mesh }}
+ * @param {number} maxAnisotropy
+ * @returns {{
+ *   seats: Array,
+ *   stands: Array,
+ *   chalkboardMesh: THREE.Mesh,
+ *   projectionScreenMesh: THREE.Mesh,
+ *   materials: object
+ * }}
  */
-export function buildRoom(scene) {
-  // М'яке розсіяне освітлення + легке направлене світло без важких тіней
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
-  scene.add(ambientLight);
+export function buildRoom(scene, maxAnisotropy = 4) {
+  const mats = createMaterials(maxAnisotropy);
+  const roomW = 6.2; // X: -3.1 .. +3.1
+  const roomL = 8.4; // Z: -4.2 .. +4.2
+  const roomH = 2.9; // Y: 0 .. 2.9
 
-  const dirLight = new THREE.DirectionalLight(0xfff8e7, 0.9);
-  dirLight.position.set(4, 8, 5);
-  scene.add(dirLight);
-
-  // Проста підлога-заглушка
-  const floorGeometry = new THREE.PlaneGeometry(10, 10);
-  const floorMaterial = new THREE.MeshLambertMaterial({ color: 0xc8b89a });
-  const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+  // --- 1. Підлога, плінтуси, стеля, стіни ---
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomL), mats.floor);
   floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
   scene.add(floor);
 
-  // Тестовий low-poly об'єкт для візуальної перевірки сцени
-  const testGeometry = new THREE.IcosahedronGeometry(0.6, 0);
-  const testMaterial = new THREE.MeshLambertMaterial({ color: 0x2e8b57 });
-  const testMesh = new THREE.Mesh(testGeometry, testMaterial);
-  testMesh.position.set(0, 1.0, 0);
-  scene.add(testMesh);
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomL), mats.ceiling);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = roomH;
+  scene.add(ceiling);
 
-  return { testMesh };
+  // Стіни
+  const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomH), mats.wall);
+  frontWall.position.set(0, roomH / 2, -roomL / 2);
+  frontWall.receiveShadow = true;
+  scene.add(frontWall);
+
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomH), mats.wall);
+  backWall.position.set(0, roomH / 2, roomL / 2);
+  backWall.rotation.y = Math.PI;
+  backWall.receiveShadow = true;
+  scene.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(roomL, roomH), mats.wall);
+  leftWall.position.set(-roomW / 2, roomH / 2, 0);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.receiveShadow = true;
+  scene.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(roomL, roomH), mats.wall);
+  rightWall.position.set(roomW / 2, roomH / 2, 0);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.receiveShadow = true;
+  scene.add(rightWall);
+
+  // Коричневі плінтуси
+  const pbH = 0.08;
+  const pbT = 0.025;
+  const pbFront = new THREE.Mesh(new THREE.BoxGeometry(roomW, pbH, pbT), mats.baseboard);
+  pbFront.position.set(0, pbH / 2, -roomL / 2 + pbT / 2);
+  scene.add(pbFront);
+
+  const pbBack = new THREE.Mesh(new THREE.BoxGeometry(roomW, pbH, pbT), mats.baseboard);
+  pbBack.position.set(0, pbH / 2, roomL / 2 - pbT / 2);
+  scene.add(pbBack);
+
+  const pbLeft = new THREE.Mesh(new THREE.BoxGeometry(pbT, pbH, roomL), mats.baseboard);
+  pbLeft.position.set(-roomW / 2 + pbT / 2, pbH / 2, 0);
+  scene.add(pbLeft);
+
+  const pbRight = new THREE.Mesh(new THREE.BoxGeometry(pbT, pbH, roomL), mats.baseboard);
+  pbRight.position.set(roomW / 2 - pbT / 2, pbH / 2, 0);
+  scene.add(pbRight);
+
+  // Виступ стіни (передній лівий кут: 1.6 м × 0.35 м)
+  const protW = 1.6;
+  const protD = 0.35;
+  const protrusion = new THREE.Mesh(new THREE.BoxGeometry(protW, roomH, protD), mats.wall);
+  protrusion.position.set(-roomW / 2 + protW / 2, roomH / 2, -roomL / 2 + protD / 2);
+  protrusion.receiveShadow = true;
+  protrusion.castShadow = true;
+  scene.add(protrusion);
+
+  const pbProt = new THREE.Mesh(new THREE.BoxGeometry(protW + pbT, pbH, protD + pbT), mats.baseboard);
+  pbProt.position.set(-roomW / 2 + protW / 2, pbH / 2, -roomL / 2 + protD / 2);
+  scene.add(pbProt);
+
+  // --- 2. Двері ---
+  // Двері в лаборантську (фронтальна стіна праворуч від дошки)
+  const labDoor = createDoor(mats, 0.85, 2.05);
+  labDoor.position.set(2.45, 0, -4.18);
+  scene.add(labDoor);
+
+  // Вхідні двері (права стіна, після таблиці Менделєєва)
+  const entryDoor = createDoor(mats, 0.92, 2.05);
+  entryDoor.position.set(3.08, 0, -2.45);
+  entryDoor.rotation.y = -Math.PI / 2;
+  scene.add(entryDoor);
+
+  // --- 3. Вікна, радіатори та вертикальні труби ---
+  const frontWindow = createWindowAssembly(mats, 1.8, 1.6);
+  frontWindow.position.set(-3.09, 0, -2.45);
+  frontWindow.rotation.y = Math.PI / 2;
+  scene.add(frontWindow);
+
+  const backWindow = createWindowAssembly(mats, 1.8, 1.6);
+  backWindow.position.set(-3.09, 0, 2.45);
+  backWindow.rotation.y = Math.PI / 2;
+  scene.add(backWindow);
+
+  // Вертикальна біла труба у задньому лівому кутку
+  const pipeGeo = new THREE.CylinderGeometry(0.032, 0.032, roomH, 12);
+  const backLeftPipe = new THREE.Mesh(pipeGeo, mats.enamelWhite);
+  backLeftPipe.position.set(-3.04, roomH / 2, 4.14);
+  scene.add(backLeftPipe);
+
+  // Вертикальна біла труба на правій стіні (між хімічними стендами)
+  const rightPipe = new THREE.Mesh(pipeGeo, mats.enamelWhite);
+  rightPipe.position.set(3.05, roomH / 2, 1.65);
+  scene.add(rightPipe);
+
+  // --- 4. Зелена класна дошка (X = -1.25 .. +1.75) ---
+  const boardW = 3.0;
+  const boardH = 1.15;
+  const boardX = 0.25;
+  const boardY = 1.55;
+  const boardZ = -4.16;
+
+  const boardFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(boardW + 0.08, boardH + 0.08, 0.04),
+    mats.aluminum
+  );
+  boardFrame.position.set(boardX, boardY, boardZ);
+  scene.add(boardFrame);
+
+  const chalkTray = new THREE.Mesh(
+    new THREE.BoxGeometry(boardW + 0.08, 0.03, 0.09),
+    mats.aluminum
+  );
+  chalkTray.position.set(boardX, boardY - boardH / 2 - 0.025, boardZ + 0.035);
+  scene.add(chalkTray);
+
+  const chalkboardMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.9,
+    metalness: 0.02,
+    envMapIntensity: 0.35
+  });
+  const chalkboardMesh = new THREE.Mesh(new THREE.PlaneGeometry(boardW, boardH), chalkboardMat);
+  chalkboardMesh.position.set(boardX, boardY, boardZ + 0.022);
+  chalkboardMesh.receiveShadow = true;
+  scene.add(chalkboardMesh);
+
+  // --- 5. Проєкційний екран на тринозі (перекриває ліву половину дошки) ---
+  const screenW = 1.8;
+  const screenH = 1.35;
+  const screenX = -0.65;
+  const screenY = 1.62;
+  const screenZ = -3.62;
+
+  const screenGroup = new THREE.Group();
+  screenGroup.position.set(screenX, 0, screenZ);
+  addContactShadow(screenGroup, mats.contactShadow, 0, 0, 0.95, 0.95);
+
+  // Стійка і тринога
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 2.38, 10), mats.aluminum);
+  pole.position.set(0, 1.19, -0.03);
+  pole.castShadow = true;
+  screenGroup.add(pole);
+
+  for (let i = 0; i < 3; i++) {
+    const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.68, 8), mats.aluminum);
+    leg.position.set(Math.sin(angle) * 0.22, 0.24, Math.cos(angle) * 0.22 - 0.03);
+    leg.rotation.z = -Math.sin(angle) * 0.72;
+    leg.rotation.x = Math.cos(angle) * 0.72;
+    leg.castShadow = true;
+    screenGroup.add(leg);
+  }
+
+  // Чорна рамка + тубус екрана
+  const screenCase = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.14, 0.06, 0.07), mats.screenBorder);
+  screenCase.position.set(0, screenY + screenH / 2 + 0.05, 0);
+  screenCase.castShadow = true;
+  screenGroup.add(screenCase);
+
+  const screenBacking = new THREE.Mesh(
+    new THREE.BoxGeometry(screenW + 0.08, screenH + 0.08, 0.018),
+    mats.screenBorder
+  );
+  screenBacking.position.set(0, screenY, 0);
+  screenBacking.castShadow = true;
+  screenGroup.add(screenBacking);
+
+  const projectionScreenMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    bumpMap: mats.screenFabricBump,
+    bumpScale: 0.002,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.3
+  });
+  const projectionScreenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(screenW, screenH),
+    projectionScreenMat
+  );
+  projectionScreenMesh.position.set(0, screenY, 0.011);
+  screenGroup.add(projectionScreenMesh);
+
+  scene.add(screenGroup);
+
+  // --- 6. Стельові LED-світильники та проєктор ---
+  for (const lx of [-1.55, 1.55]) {
+    for (const lz of [-2.2, 0.0, 2.2]) {
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 1.25), mats.doorWhite);
+      fixture.position.set(lx, roomH - 0.02, lz);
+      scene.add(fixture);
+
+      const diffuser = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 1.20), mats.ledDiffuser);
+      diffuser.rotation.x = Math.PI / 2;
+      diffuser.position.set(lx, roomH - 0.041, lz);
+      scene.add(diffuser);
+    }
+  }
+
+  // Стельовий проєктор (спрямований на екран на тринозі)
+  const projGroup = new THREE.Group();
+  projGroup.position.set(screenX, 2.58, -1.25);
+
+  const projMount = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 8), mats.aluminum);
+  projMount.position.set(0, 0.17, 0);
+  projGroup.add(projMount);
+
+  const projBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.10, 0.26), mats.projectorBody);
+  projBody.castShadow = true;
+  projGroup.add(projBody);
+
+  const projLens = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.04, 12), mats.projectorLens);
+  projLens.rotation.x = Math.PI / 2;
+  projLens.position.set(0, -0.01, -0.14);
+  projGroup.add(projLens);
+
+  // Дуже легкий напівпрозорий конус світла від проєктора
+  const beamGeo = new THREE.ConeGeometry(0.85, 2.35, 16, 1, true);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xeef6ff,
+    transparent: true,
+    opacity: 0.045,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.set(0, -0.45, -1.25);
+  beam.rotation.x = -Math.PI / 2 + 0.35;
+  projGroup.add(beam);
+
+  scene.add(projGroup);
+
+  // --- 7. Меблі: стіл учителя та 15 учнівських парт (30 місць) ---
+  const seats = [];
+  scene.add(createTeacherArea(mats, seats));
+
+  const rowZs = [-1.55, -0.45, 0.65, 1.75, 2.85];
+  rowZs.forEach((rz, rIdx) => {
+    const rowNum = rIdx + 1;
+    // Лівий ряд (біля вікон)
+    scene.add(createStudentDeskUnit(mats, -2.15, rz, rowNum, 1, `desk-r${rowNum}-1`, seats));
+    // Правий блок (2 парти поруч)
+    scene.add(createStudentDeskUnit(mats, 0.31, rz, rowNum, 3, `desk-r${rowNum}-2`, seats));
+    scene.add(createStudentDeskUnit(mats, 1.48, rz, rowNum, 5, `desk-r${rowNum}-3`, seats));
+  });
+
+  // --- 8. Стенди-заглушки (15 рамок + 1 малий плакат = 16 елементів) ---
+  const standDefs = [
+    // Фронтальна стіна (на виступі, Z = -3.85)
+    { id: 'bio-safety', title: 'Техніка безпеки в кабінеті біології', x: -2.02, y: 1.65, z: -3.85, ry: 0, width: 0.86, height: 0.62 },
+    { id: 'front-leaflet', title: 'Інструктаж / Пам’ятка', x: -2.80, y: 1.62, z: -3.85, ry: 0, width: 0.38, height: 0.54, isPortrait: true },
+
+    // Права стіна (X = +3.1, від переднього кута до заднього)
+    { id: 'chem-periodic', title: 'Періодична система хімічних елементів', x: 3.1, y: 1.65, z: -3.55, ry: -Math.PI / 2, width: 0.95, height: 0.65 },
+    { id: 'chem-molar', title: 'Відносні молекулярні і молярні маси сполук', x: 3.1, y: 1.65, z: -1.25, ry: -Math.PI / 2, width: 0.92, height: 0.66 },
+    { id: 'chem-solubility', title: 'Розчинність кислот, основ та солей у воді', x: 3.1, y: 1.65, z: -0.10, ry: -Math.PI / 2, width: 0.92, height: 0.66 },
+    { id: 'chem-reactions', title: 'Якісні реакції на аніони та катіони', x: 3.1, y: 1.65, z: 0.95, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
+    { id: 'chem-quantities', title: 'Кількісні величини в хімії', x: 3.1, y: 1.65, z: 2.35, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
+    { id: 'chem-safety', title: 'Правила техніки безпеки в кабінеті хімії', x: 3.1, y: 1.65, z: 3.35, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
+
+    // Задня стіна (Z = +4.2, зліва направо дивлячись від дошки: від +X до -X)
+    { id: 'bio-kingdoms', title: 'Царства живої природи', x: 2.20, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-mitosis', title: 'Утворення клітин. Мітоз. Мейоз', x: 1.10, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-bacteria', title: 'Основні форми бактерій', x: 0.0, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-genetics', title: 'Генетика. Закони Г. Менделя', x: -1.10, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-evolution', title: 'Еволюція органічного світу', x: -2.20, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+
+    // Ліва стіна (X = -3.1, між вікнами від заднього до переднього)
+    { id: 'bio-animal-cell', title: 'Будова тваринної клітини', x: -3.1, y: 1.65, z: 0.98, ry: Math.PI / 2, width: 0.76, height: 0.62 },
+    { id: 'bio-carbon-cycle', title: 'Колообіг карбону у природі', x: -3.1, y: 1.65, z: 0.0, ry: Math.PI / 2, width: 0.96, height: 0.62 },
+    { id: 'bio-plant-cell', title: 'Будова рослинної клітини', x: -3.1, y: 1.65, z: -0.98, ry: Math.PI / 2, width: 0.76, height: 0.62 }
+  ];
+
+  const stands = standDefs.map((def) => {
+    const { group, poster } = createStand(mats, def);
+    group.position.set(def.x, def.y, def.z);
+    group.rotation.y = def.ry;
+    scene.add(group);
+    return { id: def.id, title: def.title, mesh: poster };
+  });
+
+  // --- 9. Освітлення сцени ---
+  const hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x7c5f47, 0.55);
+  scene.add(hemiLight);
+
+  // Основне світло зі стелі й вікон із замороженою статичною картою тіней
+  const mainLight = new THREE.DirectionalLight(0xfff6ea, 1.35);
+  mainLight.position.set(1.8, 2.75, 1.5);
+  mainLight.castShadow = true;
+  mainLight.shadow.mapSize.set(1024, 1024);
+  mainLight.shadow.camera.near = 0.5;
+  mainLight.shadow.camera.far = 12;
+  mainLight.shadow.camera.left = -4.5;
+  mainLight.shadow.camera.right = 4.5;
+  mainLight.shadow.camera.top = 4.5;
+  mainLight.shadow.camera.bottom = -4.5;
+  mainLight.shadow.bias = -0.0005;
+  mainLight.shadow.normalBias = 0.02;
+  scene.add(mainLight);
+
+  // Прохолодне заповнююче денне світло з лівих вікон (без тіней)
+  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.55);
+  windowFillLight.position.set(-4.5, 2.2, 0);
+  scene.add(windowFillLight);
+
+  return {
+    seats,
+    stands,
+    chalkboardMesh,
+    projectionScreenMesh,
+    materials: mats
+  };
 }

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./css/style.css">
   <script type="importmap">
     {
@@ -16,7 +17,17 @@
 </head>
 <body>
   <div id="hud" aria-live="polite">
-    <div class="hud-badge">11room · Кабінет біології та екології №11</div>
+    <div class="hud-top">
+      <div class="hud-badge">11room · Кабінет біології та екології №11</div>
+      <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
+    </div>
+
+    <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси камери">
+      <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
+      <button class="hud-btn" type="button" data-preset="board">Екран і дошка</button>
+      <button class="hud-btn" type="button" data-preset="desk">Від парти</button>
+      <button class="hud-btn" type="button" data-preset="teacher">Від учителя</button>
+    </div>
   </div>
 
   <script type="module" src="./js/main.js"></script>
