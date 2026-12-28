@@ -35,17 +35,17 @@ function createWoodFloorTextures(anisotropy) {
   const rCtx = roughCanvas.getContext('2d');
 
   const cols = 4;
-  const rows = 8;
+  const rows = 6;
   const plankW = size / cols;
   const plankH = size / rows;
-  const palette = ['#7c5637', '#875f3e', '#8f6542', '#966b47', '#9d724c'];
+  const palette = ['#87613d', '#916943', '#997049', '#a27850', '#8d6641'];
 
-  // Базове заповнення швів
-  cCtx.fillStyle = '#4a321f';
+  // Тонкі шви між планками ламінату (без грубих темних ліній)
+  cCtx.fillStyle = '#6c4b2e';
   cCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#202020';
+  bCtx.fillStyle = '#555555';
   bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#d9d9d9'; // ~0.85 шорсткість швів
+  rCtx.fillStyle = '#c8c8c8'; // ~0.78 шорсткість швів
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 42;
@@ -63,25 +63,25 @@ function createWoodFloorTextures(anisotropy) {
 
       // Колір дошки
       cCtx.fillStyle = color;
-      cCtx.fillRect(x + 2, y + 2, plankW - 4, plankH - 4);
+      cCtx.fillRect(x + 1, y + 1, plankW - 2, plankH - 2);
 
       // Висота дошки для bump
       bCtx.fillStyle = '#c8c8c8';
-      bCtx.fillRect(x + 2, y + 2, plankW - 4, plankH - 4);
+      bCtx.fillRect(x + 1, y + 1, plankW - 2, plankH - 2);
 
-      // Шорсткість дошки (~0.42–0.52 -> 107–133)
-      const rVal = Math.floor(108 + rand() * 24);
+      // Сатинова шорсткість ламінату (~0.38–0.46)
+      const rVal = Math.floor(96 + rand() * 22);
       rCtx.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
-      rCtx.fillRect(x + 2, y + 2, plankW - 4, plankH - 4);
+      rCtx.fillRect(x + 1, y + 1, plankW - 2, plankH - 2);
 
       // Волокна деревини
-      for (let g = 0; g < 10; g++) {
-        const gy = y + 4 + rand() * (plankH - 8);
-        cCtx.fillStyle = rand() > 0.5 ? 'rgba(60, 35, 18, 0.12)' : 'rgba(220, 180, 130, 0.08)';
-        cCtx.fillRect(x + 2, gy, plankW - 4, 1.5);
+      for (let g = 0; g < 12; g++) {
+        const gy = y + 3 + rand() * (plankH - 6);
+        cCtx.fillStyle = rand() > 0.5 ? 'rgba(65, 40, 20, 0.10)' : 'rgba(230, 190, 140, 0.08)';
+        cCtx.fillRect(x + 1, gy, plankW - 2, 1.5);
 
-        bCtx.fillStyle = 'rgba(150, 150, 150, 0.35)';
-        bCtx.fillRect(x + 2, gy, plankW - 4, 1);
+        bCtx.fillStyle = 'rgba(155, 155, 155, 0.30)';
+        bCtx.fillRect(x + 1, gy, plankW - 2, 1);
       }
     }
   }
@@ -183,7 +183,7 @@ function createDeskTopTextures(anisotropy) {
   cCtx.fillStyle = '#9ea3a7';
   cCtx.fillRect(0, 0, size, size);
 
-  rCtx.fillStyle = '#626262'; // ~0.38
+  rCtx.fillStyle = '#484848'; // ~0.28 напівглянцевий блиск пофарбованої стільниці
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 77;
@@ -192,13 +192,13 @@ function createDeskTopTextures(anisotropy) {
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 1800; i++) {
+  for (let i = 0; i < 2000; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    cCtx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(40,45,50,0.04)';
+    cCtx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(40,45,50,0.045)';
     cCtx.fillRect(x, y, 2, 2);
 
-    const rv = Math.floor(88 + rand() * 24); // 0.34 - 0.44
+    const rv = Math.floor(62 + rand() * 26); // 0.24 - 0.34
     rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
     rCtx.fillRect(x, y, 3, 3);
   }
@@ -420,8 +420,8 @@ export function createMaterials(maxAnisotropy = 4) {
       map: deskTex.map,
       roughnessMap: deskTex.roughnessMap,
       roughness: 1.0,
-      metalness: 0.05,
-      envMapIntensity: 0.85
+      metalness: 0.08,
+      envMapIntensity: 1.0
     }),
 
     deskEdge: new THREE.MeshStandardMaterial({

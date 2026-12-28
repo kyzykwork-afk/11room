@@ -592,36 +592,36 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     const rowNum = rIdx + 1;
     // Лівий ряд (біля вікон)
     scene.add(createStudentDeskUnit(mats, -2.15, rz, rowNum, 1, `desk-r${rowNum}-1`, seats));
-    // Правий блок (2 парти поруч)
-    scene.add(createStudentDeskUnit(mats, 0.31, rz, rowNum, 3, `desk-r${rowNum}-2`, seats));
-    scene.add(createStudentDeskUnit(mats, 1.48, rz, rowNum, 5, `desk-r${rowNum}-3`, seats));
+    // Правий блок (2 парти поруч ближче до правої стіни, широкий центральний прохід)
+    scene.add(createStudentDeskUnit(mats, 0.68, rz, rowNum, 3, `desk-r${rowNum}-2`, seats));
+    scene.add(createStudentDeskUnit(mats, 1.85, rz, rowNum, 5, `desk-r${rowNum}-3`, seats));
   });
 
   // --- 8. Стенди-заглушки (15 рамок + 1 малий плакат = 16 елементів) ---
   const standDefs = [
     // Фронтальна стіна (на виступі, Z = -3.85)
-    { id: 'bio-safety', title: 'Техніка безпеки в кабінеті біології', x: -2.02, y: 1.65, z: -3.85, ry: 0, width: 0.86, height: 0.62 },
-    { id: 'front-leaflet', title: 'Інструктаж / Пам’ятка', x: -2.80, y: 1.62, z: -3.85, ry: 0, width: 0.38, height: 0.54, isPortrait: true },
+    { id: 'bio-safety', title: 'Техніка безпеки в кабінеті біології', x: -2.02, y: 1.90, z: -3.85, ry: 0, width: 0.86, height: 0.62 },
+    { id: 'front-leaflet', title: 'Інструктаж / Пам’ятка', x: -2.80, y: 1.92, z: -3.85, ry: 0, width: 0.38, height: 0.54, isPortrait: true },
 
     // Права стіна (X = +3.1, від переднього кута до заднього)
-    { id: 'chem-periodic', title: 'Періодична система хімічних елементів', x: 3.1, y: 1.65, z: -3.55, ry: -Math.PI / 2, width: 0.95, height: 0.65 },
-    { id: 'chem-molar', title: 'Відносні молекулярні і молярні маси сполук', x: 3.1, y: 1.65, z: -1.25, ry: -Math.PI / 2, width: 0.92, height: 0.66 },
-    { id: 'chem-solubility', title: 'Розчинність кислот, основ та солей у воді', x: 3.1, y: 1.65, z: -0.10, ry: -Math.PI / 2, width: 0.92, height: 0.66 },
-    { id: 'chem-reactions', title: 'Якісні реакції на аніони та катіони', x: 3.1, y: 1.65, z: 0.95, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
-    { id: 'chem-quantities', title: 'Кількісні величини в хімії', x: 3.1, y: 1.65, z: 2.35, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
-    { id: 'chem-safety', title: 'Правила техніки безпеки в кабінеті хімії', x: 3.1, y: 1.65, z: 3.35, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
+    { id: 'chem-periodic', title: 'Періодична система хімічних елементів', x: 3.1, y: 1.92, z: -3.55, ry: -Math.PI / 2, width: 0.95, height: 0.65 },
+    { id: 'chem-molar', title: 'Відносні молекулярні і молярні маси сполук', x: 3.1, y: 1.92, z: -1.25, ry: -Math.PI / 2, width: 0.92, height: 0.66 },
+    { id: 'chem-solubility', title: 'Розчинність кислот, основ та солей у воді', x: 3.1, y: 1.92, z: -0.10, ry: -Math.PI / 2, width: 0.92, height: 0.66 },
+    { id: 'chem-reactions', title: 'Якісні реакції на аніони та катіони', x: 3.1, y: 1.90, z: 0.95, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
+    { id: 'chem-quantities', title: 'Кількісні величини в хімії', x: 3.1, y: 1.90, z: 2.35, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
+    { id: 'chem-safety', title: 'Правила техніки безпеки в кабінеті хімії', x: 3.1, y: 1.90, z: 3.35, ry: -Math.PI / 2, width: 0.56, height: 0.80, isPortrait: true },
 
     // Задня стіна (Z = +4.2, зліва направо дивлячись від дошки: від +X до -X)
-    { id: 'bio-kingdoms', title: 'Царства живої природи', x: 2.20, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
-    { id: 'bio-mitosis', title: 'Утворення клітин. Мітоз. Мейоз', x: 1.10, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
-    { id: 'bio-bacteria', title: 'Основні форми бактерій', x: 0.0, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
-    { id: 'bio-genetics', title: 'Генетика. Закони Г. Менделя', x: -1.10, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
-    { id: 'bio-evolution', title: 'Еволюція органічного світу', x: -2.20, y: 1.65, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-kingdoms', title: 'Царства живої природи', x: 2.20, y: 1.92, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-mitosis', title: 'Утворення клітин. Мітоз. Мейоз', x: 1.10, y: 1.92, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-bacteria', title: 'Основні форми бактерій', x: 0.0, y: 1.92, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-genetics', title: 'Генетика. Закони Г. Менделя', x: -1.10, y: 1.92, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
+    { id: 'bio-evolution', title: 'Еволюція органічного світу', x: -2.20, y: 1.92, z: 4.2, ry: Math.PI, width: 0.88, height: 0.64 },
 
     // Ліва стіна (X = -3.1, між вікнами від заднього до переднього)
-    { id: 'bio-animal-cell', title: 'Будова тваринної клітини', x: -3.1, y: 1.65, z: 0.98, ry: Math.PI / 2, width: 0.76, height: 0.62 },
-    { id: 'bio-carbon-cycle', title: 'Колообіг карбону у природі', x: -3.1, y: 1.65, z: 0.0, ry: Math.PI / 2, width: 0.96, height: 0.62 },
-    { id: 'bio-plant-cell', title: 'Будова рослинної клітини', x: -3.1, y: 1.65, z: -0.98, ry: Math.PI / 2, width: 0.76, height: 0.62 }
+    { id: 'bio-animal-cell', title: 'Будова тваринної клітини', x: -3.1, y: 1.90, z: 0.98, ry: Math.PI / 2, width: 0.76, height: 0.64 },
+    { id: 'bio-carbon-cycle', title: 'Колообіг карбону у природі', x: -3.1, y: 1.92, z: 0.0, ry: Math.PI / 2, width: 0.96, height: 0.64 },
+    { id: 'bio-plant-cell', title: 'Будова рослинної клітини', x: -3.1, y: 1.90, z: -0.98, ry: Math.PI / 2, width: 0.76, height: 0.64 }
   ];
 
   const stands = standDefs.map((def) => {
