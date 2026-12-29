@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=7';
-import { initControls } from './controls.js?v=7';
-import { initBoard } from './board.js?v=7';
-import { initAvatars } from './avatars.js?v=7';
-import { initNetwork } from './network.js?v=7';
+import { buildRoom } from './room.js?v=8';
+import { initControls } from './controls.js?v=8';
+import { initBoard } from './board.js?v=8';
+import { initJournal } from './journal.js?v=8';
+import { initAvatars } from './avatars.js?v=8';
+import { initNetwork } from './network.js?v=8';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -59,11 +60,16 @@ try {
     },
     maxAnisotropy
   );
+  const journalState = initJournal({ boardState });
+
   controlsState = initControls(camera, renderer.domElement, {
     seats: roomData.seats,
     chairMeshes: roomData.chairMeshes,
     standMeshes: roomData.standMeshes,
     switchMeshes: roomData.switchMeshes,
+    journalMeshes: roomData.journalMeshes,
+    onOpenJournal: () => journalState.openModal(),
+    onSeatSelect: (seat) => journalState.recordSeatVisit(seat),
     toggleLightZone: (zone) => {
       const next = roomData.toggleLightZone?.(zone);
       renderer.shadowMap.needsUpdate = true;

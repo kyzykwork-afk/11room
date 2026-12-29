@@ -47,7 +47,10 @@ export function initControls(
     chairMeshes = [],
     standMeshes = [],
     switchMeshes = [],
+    journalMeshes = [],
     toggleLightZone = null,
+    onOpenJournal = null,
+    onSeatSelect = null,
     chalkboardMesh = null,
     projectionScreenMesh = null
   } = {}
@@ -75,7 +78,7 @@ export function initControls(
 
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
-  const allHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...boardTargets];
+  const allHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...boardTargets];
 
   let activeSeat = null;
   let transition = null;
@@ -313,6 +316,7 @@ export function initControls(
         obj.userData.seatId ||
         obj.userData.standId ||
         obj.userData.lightZone ||
+        obj.userData.isJournal ||
         (activeSeat && boardTargets.includes(obj))
       ) {
         domElement.style.cursor = 'pointer';
@@ -332,6 +336,15 @@ export function initControls(
 
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
+
+    // Клік по класному журналу на столі вчителя
+    if (journalMeshes.length && onOpenJournal) {
+      const journalHits = raycaster.intersectObjects(journalMeshes, false);
+      if (journalHits.length) {
+        onOpenJournal();
+        return;
+      }
+    }
 
     // Клік по вимикачу світла (передня / задня зона)
     if (switchMeshes.length && toggleLightZone) {
@@ -372,7 +385,10 @@ export function initControls(
       if (chairHits.length) {
         const seatId = chairHits[0].object.userData.seatId;
         const seat = seatMap.get(seatId);
-        if (seat) sitAtSeat(seat);
+        if (seat) {
+          sitAtSeat(seat);
+          onSeatSelect?.(seat);
+        }
       }
     }
   });

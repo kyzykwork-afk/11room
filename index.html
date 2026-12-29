@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=6">
+  <link rel="stylesheet" href="./css/style.css?v=8">
   <script type="importmap">
     {
       "imports": {
@@ -50,6 +50,61 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=7"></script>
+  <div id="journal-modal" class="stand-modal journal-modal" hidden role="dialog" aria-modal="true" aria-labelledby="journal-modal-title">
+    <div class="stand-modal-card journal-card">
+      <div class="stand-modal-header journal-no-print">
+        <h2 id="journal-modal-title" class="stand-modal-title">Класний журнал · Звіт відвідувань</h2>
+        <button id="journal-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="journal-body">
+        <div class="journal-form journal-no-print">
+          <label class="journal-field">
+            <span>Група / Клас</span>
+            <input id="journal-group" type="text" placeholder="Напр. 11-А">
+          </label>
+          <label class="journal-field">
+            <span>Дата</span>
+            <input id="journal-date" type="text">
+          </label>
+          <label class="journal-field journal-field-wide">
+            <span>Тема уроку (синхронізується з дошкою)</span>
+            <input id="journal-topic" type="text" placeholder="Введіть тему уроку">
+          </label>
+        </div>
+
+        <div class="journal-add-row journal-no-print">
+          <input id="journal-student-name" type="text" placeholder="ПІБ учня для додавання у звіт...">
+          <button id="journal-add-student" class="hud-btn is-active" type="button">Додати</button>
+        </div>
+
+        <div class="journal-report-preview">
+          <div class="journal-report-head">
+            <span>Присутні (<strong id="journal-count">0</strong>)</span>
+          </div>
+          <div class="journal-table-wrap">
+            <table class="journal-table">
+              <thead>
+                <tr>
+                  <th>№</th>
+                  <th>ПІБ</th>
+                  <th>Місце</th>
+                  <th>Час</th>
+                  <th class="journal-no-print"></th>
+                </tr>
+              </thead>
+              <tbody id="journal-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="journal-actions journal-no-print">
+          <button id="journal-download-doc" class="hud-btn is-active" type="button">Завантажити Word (.doc)</button>
+          <button id="journal-print" class="hud-btn" type="button">Друкувати</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=8"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=7';
+import { createMaterials, createStandMaterial } from './materials.js?v=8';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -226,12 +226,20 @@ function createTeacherArea(mats, seats, chairMeshes) {
   group.add(mouseGroup);
 
   // Класний журнал та ручка праворуч на столі вчителя
-  const journalCoverMat = new THREE.MeshStandardMaterial({ color: 0x265b73, roughness: 0.55 });
-  const journal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.016, 0.30), journalCoverMat);
-  journal.position.set(0.36, h + 0.008, -0.06);
+  const journalCoverMat = new THREE.MeshStandardMaterial({ color: 0x265b73, roughness: 0.52 });
+  const journal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.020, 0.30), journalCoverMat);
+  journal.position.set(0.36, h + 0.010, -0.06);
   journal.rotation.y = 0.08;
   journal.castShadow = true;
+  journal.userData.isJournal = true;
   group.add(journal);
+
+  const journalLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.06), mats.standFrame);
+  journalLabel.rotation.x = -Math.PI / 2;
+  journalLabel.rotation.z = 0.08;
+  journalLabel.position.set(0.36, h + 0.021, -0.08);
+  journalLabel.userData.isJournal = true;
+  group.add(journalLabel);
 
   const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.14, 6), mats.aluminum);
   pen.rotation.z = Math.PI / 2;
@@ -278,7 +286,7 @@ function createTeacherArea(mats, seats, chairMeshes) {
     lookAt: { x: 0.4, y: 1.0, z: 1.2 }
   });
 
-  return { group, teacherMonitorScreenMesh: screen };
+  return { group, teacherMonitorScreenMesh: screen, journalMeshes: [journal, journalLabel] };
 }
 
 /**
@@ -918,6 +926,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     chairMeshes,
     standMeshes,
     switchMeshes,
+    journalMeshes: teacherArea.journalMeshes,
     toggleLightZone,
     lightState,
     stands,
