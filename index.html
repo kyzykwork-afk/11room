@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=21">
+  <link rel="stylesheet" href="./css/style.css?v=22">
   <script type="importmap">
     {
       "imports": {
@@ -26,6 +26,7 @@
         </div>
       </div>
       <div class="hud-top-actions">
+        <button id="btn-session-mode" class="hud-toggle" type="button" title="Перемкнути режим кабінету">📚 Навчальна сесія</button>
         <button id="btn-avatar-editor" class="hud-toggle" type="button">Персонаж</button>
         <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false">Демо-учні</button>
         <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
@@ -41,7 +42,7 @@
     <div id="hud-toast" class="hud-toast" hidden></div>
     <div id="hud-hover-tip" class="hud-hover-tip" hidden></div>
 
-    <div id="walk-joystick" class="walk-joystick" hidden aria-label="Джойстик ходьби викладача">
+    <div id="walk-joystick" class="walk-joystick" hidden aria-label="Джойстик ходьби">
       <div id="walk-joystick-knob" class="walk-joystick-knob"></div>
     </div>
 
@@ -56,7 +57,7 @@
         <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
         <button class="hud-btn" type="button" data-preset="board">Екран і дошка</button>
         <button class="hud-btn" type="button" data-preset="desk">Від парти</button>
-        <button class="hud-btn" type="button" data-preset="teacher">Від учителя</button>
+        <button class="hud-btn" type="button" data-preset="teacher">Робоче місце вчителя</button>
         <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">🪑 Моє місце</button>
         <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Підняти руку</button>
         <div id="hud-reactions" class="hud-reactions" hidden role="group" aria-label="Швидкі реакції">
@@ -292,6 +293,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=21"></script>
+  <script type="module" src="./js/main.js?v=22"></script>
 </body>
 </html>

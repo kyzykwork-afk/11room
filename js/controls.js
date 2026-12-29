@@ -177,7 +177,7 @@ export function initControls(
 
       activeSeat = {
         id: name === 'teacher' ? 'seat-teacher' : 'seat-r3-c4',
-        label: name === 'teacher' ? 'Стіл учителя' : 'Ряд 3, місце 4',
+        label: name === 'teacher' ? 'Робоче місце вчителя' : 'Ряд 3, місце 4',
         position: { x: preset.position.x, y: preset.position.y - 0.74, z: preset.position.z },
         lookAt: { x: preset.target.x, y: preset.target.y, z: preset.target.z }
       };
@@ -310,7 +310,7 @@ export function initControls(
     applyWalkCamera();
     onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
     onViewModeChange?.(viewMode, null);
-    updateBadge('11room · Викладач (ходьба по кабінету)');
+    updateBadge('11room · Ходьба по кабінету');
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.classList.remove('is-active');
     });

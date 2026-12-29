@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=21';
-import { initControls } from './controls.js?v=21';
-import { initBoard } from './board.js?v=21';
-import { initJournal } from './journal.js?v=21';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=21';
-import { initNetwork } from './network.js?v=21';
+import { buildRoom } from './room.js?v=22';
+import { initControls } from './controls.js?v=22';
+import { initBoard } from './board.js?v=22';
+import { initJournal } from './journal.js?v=22';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=22';
+import { initNetwork } from './network.js?v=22';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -51,8 +51,15 @@ let avatarsState = null;
 let networkState = null;
 let journalState = null;
 
+const SESSION_MODES = {
+  lesson: { label: '📚 Навчальна сесія' },
+  free: { label: '🟢 Вільний режим' }
+};
+
 let userProfile = null;
 let userSeat = null;
+let lastStudentSeat = null;
+let sessionMode = 'lesson'; // 'lesson' | 'free'
 let userHandRaised = false;
 let demoEnabled = false;
 let speakingUid = null;
@@ -170,6 +177,7 @@ const DEMO_STUDENT_PRESETS = [
   }
 ];
 
+const btnSessionMode = document.getElementById('btn-session-mode');
 const btnAvatarEditor = document.getElementById('btn-avatar-editor');
 const btnDemoStudents = document.getElementById('btn-demo-students');
 const btnHelp = document.getElementById('btn-help');
@@ -275,7 +283,14 @@ function syncBoardAndMonitor() {
 function updateHudControls() {
   const hasAvatar = Boolean(userProfile);
   const isTeacher = userProfile?.role === 'teacher';
+  const isFree = sessionMode === 'free';
+  const canWalk = isTeacher || (isFree && userProfile?.role === 'student');
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
+
+  if (btnSessionMode) {
+    btnSessionMode.textContent = SESSION_MODES[sessionMode].label;
+    btnSessionMode.classList.toggle('is-active', isFree);
+  }
 
   if (btnMySeat) {
     btnMySeat.hidden = !userSeat || isTeacher;
@@ -300,9 +315,11 @@ function updateHudControls() {
   }
 
   if (btnTeacherWalk) {
-    btnTeacherWalk.hidden = !isTeacher;
+    btnTeacherWalk.hidden = !canWalk;
     btnTeacherWalk.classList.toggle('is-active', isWalking);
-    btnTeacherWalk.textContent = isWalking ? '🪑 Сісти за стіл' : '🚶 Ходити по кабінету';
+    btnTeacherWalk.textContent = isWalking
+      ? (isTeacher ? '🪑 Сісти за стіл' : '🪑 Сісти за парту')
+      : '🚶 Ходити по кабінету';
   }
 }
 
@@ -414,6 +431,9 @@ try {
       if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
         return '🔒 Місце викладача недоступне';
       }
+      if (sessionMode === 'lesson' && userProfile?.role === 'student' && userSeat && userSeat.id !== seat.id) {
+        return '🔒 Під час навчальної сесії пересідати заборонено';
+      }
       const occupantUid = occupiedSeats.get(seat.id);
       if (occupantUid && occupantUid !== userProfile?.uid) {
         return '⛔ Це місце вже зайняте';
@@ -431,10 +451,14 @@ try {
       if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
         return { ok: false, reason: 'Місце викладача недоступне' };
       }
+      if (sessionMode === 'lesson' && userProfile?.role === 'student' && userSeat && userSeat.id !== seat.id) {
+        return { ok: false, reason: 'Під час навчальної сесії змінювати місце заборонено' };
+      }
       const occupantUid = occupiedSeats.get(seat.id);
       if (occupantUid && occupantUid !== userProfile?.uid) {
         return { ok: false, reason: 'Це місце вже зайняте' };
       }
+      if (seat.role === 'student') lastStudentSeat = seat;
       applyUserSeat(seat);
       if (userProfile) {
         journalState.recordSeatVisit(seat, userProfile);
@@ -562,6 +586,7 @@ try {
             (s) => s.role === 'student' && !occupiedSeats.has(s.id)
           );
           if (freeStudentSeat) {
+            lastStudentSeat = freeStudentSeat;
             applyUserSeat(freeStudentSeat);
             controlsState.sitAtSeat(freeStudentSeat);
             journalState.recordSeatVisit(freeStudentSeat, profile);
@@ -600,16 +625,41 @@ try {
     const next = controlsState.getViewMode() === 'first' ? 'third' : 'first';
     controlsState.setViewMode(next);
   });
+  btnSessionMode?.addEventListener('click', () => {
+    sessionMode = sessionMode === 'lesson' ? 'free' : 'lesson';
+    if (sessionMode === 'lesson' && userProfile?.role === 'student' && controlsState.isWalkingMode()) {
+      const seat = lastStudentSeat || (roomData.seats || []).find((s) => s.role === 'student' && !occupiedSeats.has(s.id));
+      if (seat) {
+        lastStudentSeat = seat;
+        applyUserSeat(seat);
+        controlsState.sitAtSeat(seat);
+      }
+    }
+    controlsState.showToast(
+      sessionMode === 'free'
+        ? 'Увімкнено Вільний режим: учні можуть ходити і пересідати'
+        : 'Увімкнено Навчальну сесію: місця учнів зафіксовані'
+    );
+    updateHudControls();
+  });
   btnTeacherWalk?.addEventListener('click', () => {
-    if (userProfile?.role !== 'teacher') return;
+    const isTeacher = userProfile?.role === 'teacher';
+    const canWalk = isTeacher || (sessionMode === 'free' && userProfile?.role === 'student');
+    if (!canWalk) return;
+
     if (controlsState.isWalkingMode()) {
-      const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
-      if (teacherSeat) {
-        applyUserSeat(teacherSeat);
-        controlsState.sitAtSeat(teacherSeat);
-        journalState.recordSeatVisit(teacherSeat, userProfile);
+      const targetSeat = isTeacher
+        ? (roomData.seats || []).find((s) => s.role === 'teacher')
+        : (lastStudentSeat || (roomData.seats || []).find((s) => s.role === 'student' && !occupiedSeats.has(s.id)));
+      if (targetSeat) {
+        applyUserSeat(targetSeat);
+        controlsState.sitAtSeat(targetSeat);
+        journalState.recordSeatVisit(targetSeat, userProfile);
       }
     } else {
+      if (userSeat && userSeat.role === 'student') {
+        lastStudentSeat = userSeat;
+      }
       enterTeacherWalking();
     }
     updateHudControls();

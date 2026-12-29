@@ -482,6 +482,7 @@ canvas {
 }
 
 #hud.is-collapsed .hud-top-left,
+#hud.is-collapsed #btn-session-mode,
 #hud.is-collapsed #btn-avatar-editor,
 #hud.is-collapsed #btn-demo-students,
 #hud.is-collapsed #btn-help,

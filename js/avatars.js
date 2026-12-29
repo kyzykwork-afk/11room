@@ -1053,9 +1053,21 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     return true;
   }
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const isStudentInvite = urlParams.get('role') === 'student';
+  if (isStudentInvite) {
+    profile.role = 'student';
+    roleBtns.forEach((btn) => {
+      if (btn.dataset.roleChoice === 'teacher') {
+        btn.hidden = true;
+      }
+    });
+  }
+
   roleBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       // TODO: у майбутньому реальна перевірка ролі вчителя перейде в правила безпеки Firebase
+      if (isStudentInvite && btn.dataset.roleChoice === 'teacher') return;
       profile.role = btn.dataset.roleChoice;
       if (profile.role === 'teacher') {
         profile.ageGroup = 'adult';
