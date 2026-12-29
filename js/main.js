@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=20';
-import { initControls } from './controls.js?v=20';
-import { initBoard } from './board.js?v=20';
-import { initJournal } from './journal.js?v=20';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=20';
-import { initNetwork } from './network.js?v=20';
+import { buildRoom } from './room.js?v=21';
+import { initControls } from './controls.js?v=21';
+import { initBoard } from './board.js?v=21';
+import { initJournal } from './journal.js?v=21';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=21';
+import { initNetwork } from './network.js?v=21';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -278,7 +278,7 @@ function updateHudControls() {
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
 
   if (btnMySeat) {
-    btnMySeat.hidden = !userSeat;
+    btnMySeat.hidden = !userSeat || isTeacher;
   }
 
   if (btnRaiseHand) {
