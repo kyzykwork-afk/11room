@@ -603,3 +603,128 @@ canvas {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.raised-hands-panel {
+  align-self: flex-start;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(18, 28, 24, 0.84);
+  border: 1px solid rgba(255, 213, 79, 0.45);
+  backdrop-filter: blur(8px);
+  max-width: 260px;
+}
+
+.raised-hands-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd54f;
+  letter-spacing: 0.02em;
+}
+
+.raised-hands-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.raised-hand-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #eef5f1;
+  font-size: 12px;
+}
+
+.raised-hand-call {
+  border: none;
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: #2e7d57;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.raised-hand-call.is-speaking {
+  background: #0d4a3a;
+  border: 1px solid #34f5c5;
+  color: #34f5c5;
+}
+
+.walk-joystick {
+  position: fixed;
+  left: 16px;
+  bottom: 86px;
+  z-index: 25;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(18, 28, 24, 0.65);
+  border: 2px solid rgba(129, 201, 149, 0.5);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.walk-joystick-knob {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(129, 201, 149, 0.88);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transform: translate(0, 0);
+}
+
+.hud-reactions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-react-btn {
+  padding: 7px 9px;
+  font-size: 14px;
+}
+
+.help-card {
+  width: min(94vw, 560px);
+}
+
+.help-body {
+  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #e2ede7;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow: auto;
+  max-height: 78vh;
+}
+
+.help-section h3 {
+  font-size: 14px;
+  color: #81c995;
+  margin-bottom: 6px;
+}
+
+.help-section ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

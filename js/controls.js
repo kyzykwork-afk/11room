@@ -143,9 +143,9 @@ export function initControls(
     updateZoomLabel();
   }
 
-  function startTransition(toPos, toTarget, seated = false) {
-    controls.minDistance = seated ? 0.05 : 0.5;
-    controls.maxDistance = seated ? 0.35 : 10.5;
+  function startTransition(toPos, toTarget, seated = false, firstPerson = false) {
+    controls.minDistance = seated ? (firstPerson ? 0.01 : 0.45) : 0.5;
+    controls.maxDistance = seated ? (firstPerson ? 0.02 : 1.55) : 10.5;
     controls.enablePan = !seated;
     controls.enableZoom = !seated;
 
@@ -164,7 +164,7 @@ export function initControls(
 
     if (name === 'teacher' || name === 'desk') {
       const lookDir = preset.target.clone().sub(preset.position).normalize();
-      const shortTarget = preset.position.clone().addScaledVector(lookDir, 0.25);
+      const shortTarget = preset.position.clone().addScaledVector(lookDir, 0.015);
 
       activeSeat = {
         id: name === 'teacher' ? 'seat-teacher' : 'seat-r3-c4',
@@ -176,12 +176,12 @@ export function initControls(
       if (viewMode === 'third') {
         applySeatCamera(activeSeat);
       } else {
-        startTransition(preset.position, shortTarget, true);
+        startTransition(preset.position, shortTarget, true, true);
       }
     } else {
       activeSeat = null;
       updateBadge(DEFAULT_BADGE);
-      startTransition(preset.position, preset.target, false);
+      startTransition(preset.position, preset.target, false, false);
     }
 
     document.querySelectorAll('[data-preset]').forEach((btn) => {
@@ -206,14 +206,10 @@ export function initControls(
       camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
       camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
       camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      const shortTarget = camPos.clone().addScaledVector(
-        new THREE.Vector3(seat.lookAt.x, seat.lookAt.y, seat.lookAt.z).sub(camPos).normalize(),
-        0.3
-      );
-      startTransition(camPos, shortTarget, true);
+      startTransition(camPos, eyePos.clone(), true, false);
     } else {
-      const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.25);
-      startTransition(eyePos, shortTarget, true);
+      const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
+      startTransition(eyePos, shortTarget, true, true);
     }
   }
 
@@ -228,14 +224,60 @@ export function initControls(
       camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
       camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
       camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      const shortTarget = eyePos.clone();
-      startTransition(camPos, shortTarget, true);
-      controls.minDistance = 0.45;
-      controls.maxDistance = 1.6;
+      startTransition(camPos, eyePos.clone(), true, false);
     } else {
-      const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.25);
-      startTransition(eyePos, shortTarget, true);
+      const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
+      startTransition(eyePos, shortTarget, true, true);
     }
+  }
+
+  const walkJoystick = document.getElementById('walk-joystick');
+  const walkJoystickKnob = document.getElementById('walk-joystick-knob');
+  const joyVec = { x: 0, y: 0 };
+  let joyPointerId = null;
+
+  function resetJoystick() {
+    joyPointerId = null;
+    joyVec.x = 0;
+    joyVec.y = 0;
+    if (walkJoystickKnob) {
+      walkJoystickKnob.style.transform = 'translate(0, 0)';
+    }
+  }
+
+  if (walkJoystick) {
+    const maxR = 28;
+    const updateJoy = (clientX, clientY) => {
+      const rect = walkJoystick.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyVec.x = dx / maxR;
+      joyVec.y = dy / maxR;
+      if (walkJoystickKnob) {
+        walkJoystickKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      }
+    };
+
+    walkJoystick.addEventListener('pointerdown', (e) => {
+      joyPointerId = e.pointerId;
+      walkJoystick.setPointerCapture?.(e.pointerId);
+      updateJoy(e.clientX, e.clientY);
+    });
+    walkJoystick.addEventListener('pointermove', (e) => {
+      if (joyPointerId !== e.pointerId) return;
+      updateJoy(e.clientX, e.clientY);
+    });
+    walkJoystick.addEventListener('pointerup', (e) => {
+      if (joyPointerId === e.pointerId) resetJoystick();
+    });
+    walkJoystick.addEventListener('pointercancel', resetJoystick);
   }
 
   function startWalking(spot = { x: -1.12, z: -2.15, lookAt: { x: 0.4, y: 1.4, z: 0.6 } }) {
@@ -248,6 +290,7 @@ export function initControls(
     if (spot.lookAt) {
       walkState.yaw = Math.atan2(spot.lookAt.x - spot.x, spot.lookAt.z - spot.z);
     }
+    if (walkJoystick) walkJoystick.hidden = false;
     setTargetFov(DEFAULT_FOV);
     applyWalkCamera();
     onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
@@ -262,6 +305,8 @@ export function initControls(
     walkState.active = false;
     walkState.targetX = null;
     walkState.targetZ = null;
+    resetJoystick();
+    if (walkJoystick) walkJoystick.hidden = true;
     if (walkMarkerMesh) walkMarkerMesh.visible = false;
   }
 
@@ -668,8 +713,11 @@ export function initControls(
 
       if (walkState.active) {
         let isMoving = false;
+        const hasJoy = Math.hypot(joyVec.x, joyVec.y) > 0.12;
+        const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+        const speed = sprint ? 3.4 : 2.2;
 
-        if (hasMoveKey) {
+        if (hasMoveKey || hasJoy) {
           walkState.targetX = null;
           walkState.targetZ = null;
           if (walkMarkerMesh) walkMarkerMesh.visible = false;
@@ -684,11 +732,15 @@ export function initControls(
           if (keys.has('KeyS') || keys.has('ArrowDown')) moveVec.sub(forward);
           if (keys.has('KeyD') || keys.has('ArrowRight')) moveVec.add(right);
           if (keys.has('KeyA') || keys.has('ArrowLeft')) moveVec.sub(right);
+          if (hasJoy) {
+            moveVec.addScaledVector(forward, -joyVec.y);
+            moveVec.addScaledVector(right, joyVec.x);
+          }
 
           if (moveVec.lengthSq() > 0) {
-            moveVec.normalize().multiplyScalar(2.2 * delta);
+            moveVec.normalize().multiplyScalar(speed * delta);
             isMoving = true;
-            walkState.yaw = Math.atan2(forward.x, forward.z);
+            walkState.yaw = Math.atan2(moveVec.x, moveVec.z);
           }
         } else if (walkState.targetX !== null && walkState.targetZ !== null) {
           const dxT = walkState.targetX - walkState.x;
@@ -699,7 +751,7 @@ export function initControls(
             walkState.targetZ = null;
             if (walkMarkerMesh) walkMarkerMesh.visible = false;
           } else {
-            const step = Math.min(dist, 2.2 * delta);
+            const step = Math.min(dist, speed * delta);
             moveVec.set((dxT / dist) * step, 0, (dzT / dist) * step);
             isMoving = true;
             walkState.yaw = Math.atan2(dxT, dzT);

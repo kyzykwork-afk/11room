@@ -66,14 +66,14 @@ function createNameplateSprite() {
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(0.62, 0.16, 1);
 
-  function draw({ name, role, handRaised, speaking }) {
+  function draw({ name, role, handRaised, speaking, reaction }) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const prefix = handRaised ? '✋ ' : (speaking ? '🎤 ' : '');
+    const prefix = reaction ? `${reaction} ` : (handRaised ? '✋ ' : (speaking ? '🎤 ' : ''));
     const roleTag = role === 'teacher' ? ' · Вчитель' : '';
     const label = `${prefix}${name || 'Учень'}${roleTag}`;
 
-    ctx.font = '700 28px system-ui, -apple-system, sans-serif';
+    ctx.font = '700 28px system-ui, -apple-system, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
     const textW = Math.min(440, ctx.measureText(label).width);
     const pillW = Math.max(150, textW + 44);
     const pillH = 60;
@@ -89,14 +89,16 @@ function createNameplateSprite() {
     ctx.roundRect(x, y, pillW, pillH, 28);
     ctx.fill();
 
-    ctx.lineWidth = speaking ? 5 : 3;
+    ctx.lineWidth = speaking || reaction ? 5 : 3;
     ctx.strokeStyle = speaking
       ? '#34f5c5'
-      : handRaised
-        ? '#ffd54f'
-        : role === 'teacher'
-          ? '#ff8a80'
-          : 'rgba(255, 255, 255, 0.35)';
+      : reaction
+        ? '#81c995'
+        : handRaised
+          ? '#ffd54f'
+          : role === 'teacher'
+            ? '#ff8a80'
+            : 'rgba(255, 255, 255, 0.35)';
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
@@ -629,16 +631,31 @@ export function createAvatar(profile) {
   let currentArmX = 0;
   let pulsePhase = 0;
   let walkPhase = 0;
+  let activeReaction = '';
+  let reactionTimer = null;
+  let nodPhase = 0;
 
   function redrawPlate() {
     nameplate.draw({
       name: p.displayName,
       role: p.role,
       handRaised,
-      speaking
+      speaking,
+      reaction: activeReaction
     });
   }
   redrawPlate();
+
+  function triggerReaction(emoji) {
+    activeReaction = emoji || '';
+    nodPhase = Math.PI * 2;
+    redrawPlate();
+    clearTimeout(reactionTimer);
+    reactionTimer = setTimeout(() => {
+      activeReaction = '';
+      redrawPlate();
+    }, 2500);
+  }
 
   function setSeated(seated, seatObject = null) {
     isSeated = Boolean(seated);
@@ -738,9 +755,17 @@ export function createAvatar(profile) {
       const s = 1 + Math.sin(pulsePhase) * 0.12;
       speakingRing.scale.set(s, s, 1);
     }
+
+    if (nodPhase > 0) {
+      nodPhase = Math.max(0, nodPhase - dt * 10);
+      headGroup.rotation.x = Math.sin(nodPhase) * 0.18;
+    } else if (headGroup.rotation.x !== 0) {
+      headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, 0, t);
+    }
   }
 
   function dispose() {
+    clearTimeout(reactionTimer);
     root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
     });
@@ -760,6 +785,7 @@ export function createAvatar(profile) {
     setWalking,
     setHandRaised,
     setSpeaking,
+    triggerReaction,
     setVisible,
     update,
     dispose

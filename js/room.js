@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=15';
+import { createMaterials, createStandMaterial } from './materials.js?v=16';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.

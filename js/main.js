@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=15';
-import { initControls } from './controls.js?v=15';
-import { initBoard } from './board.js?v=15';
-import { initJournal } from './journal.js?v=15';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=15';
-import { initNetwork } from './network.js?v=15';
+import { buildRoom } from './room.js?v=16';
+import { initControls } from './controls.js?v=16';
+import { initBoard } from './board.js?v=16';
+import { initJournal } from './journal.js?v=16';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=16';
+import { initNetwork } from './network.js?v=16';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -172,15 +172,42 @@ const DEMO_STUDENT_PRESETS = [
 
 const btnAvatarEditor = document.getElementById('btn-avatar-editor');
 const btnDemoStudents = document.getElementById('btn-demo-students');
+const btnHelp = document.getElementById('btn-help');
+const helpModal = document.getElementById('help-modal');
+const helpModalClose = document.getElementById('help-modal-close');
+const btnMySeat = document.getElementById('btn-my-seat');
 const btnRaiseHand = document.getElementById('btn-raise-hand');
+const hudReactions = document.getElementById('hud-reactions');
 const btnCameraView = document.getElementById('btn-camera-view');
 const btnTeacherWalk = document.getElementById('btn-teacher-walk');
 const speakingBadge = document.getElementById('speaking-badge');
 const speakingNameEl = document.getElementById('speaking-name');
 const speakingMuteBtn = document.getElementById('speaking-mute-btn');
+const raisedHandsPanel = document.getElementById('raised-hands-panel');
+const raisedHandsList = document.getElementById('raised-hands-list');
+
+function toggleSpeakForStudent(uid) {
+  if (userProfile?.role !== 'teacher') return;
+  if (!uid || uid === userProfile.uid) return;
+  const target = avatarsState?.getAvatar(uid);
+  if (!target) return;
+
+  if (speakingUid === uid) {
+    target.setSpeaking(false);
+    speakingUid = null;
+  } else {
+    if (speakingUid) {
+      avatarsState?.getAvatar(speakingUid)?.setSpeaking(false);
+    }
+    target.setSpeaking(true);
+    speakingUid = uid;
+  }
+  syncBoardAndMonitor();
+}
 
 function syncBoardAndMonitor() {
   const raisedHands = [];
+  const raisedHandEntries = [];
   if (userProfile && userHandRaised) {
     raisedHands.push(userProfile.displayName);
   }
@@ -188,6 +215,10 @@ function syncBoardAndMonitor() {
     for (const demo of demoStudents) {
       if (demo.handRaised) {
         raisedHands.push(demo.profile.displayName);
+        raisedHandEntries.push({
+          uid: demo.profile.uid,
+          name: demo.profile.displayName
+        });
       }
     }
   }
@@ -213,6 +244,32 @@ function syncBoardAndMonitor() {
       speakingBadge.hidden = true;
     }
   }
+
+  // Панель піднятих рук у HUD для швидкого виклику учня вчителем (особливо на смартфоні)
+  if (raisedHandsPanel && raisedHandsList) {
+    const showPanel = userProfile?.role === 'teacher' && raisedHandEntries.length > 0;
+    raisedHandsPanel.hidden = !showPanel;
+    if (showPanel) {
+      raisedHandsList.innerHTML = '';
+      for (const entry of raisedHandEntries) {
+        const row = document.createElement('div');
+        row.className = 'raised-hand-item';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = `✋ ${entry.name}`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isSpeaking = speakingUid === entry.uid;
+        btn.className = `raised-hand-call${isSpeaking ? ' is-speaking' : ''}`;
+        btn.textContent = isSpeaking ? 'В ефірі' : 'Слово';
+        btn.addEventListener('click', () => toggleSpeakForStudent(entry.uid));
+
+        row.append(nameSpan, btn);
+        raisedHandsList.appendChild(row);
+      }
+    }
+  }
 }
 
 function updateHudControls() {
@@ -220,11 +277,19 @@ function updateHudControls() {
   const isTeacher = userProfile?.role === 'teacher';
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
 
+  if (btnMySeat) {
+    btnMySeat.hidden = !userSeat;
+  }
+
   if (btnRaiseHand) {
     btnRaiseHand.hidden = !hasAvatar || isTeacher;
     btnRaiseHand.classList.toggle('is-active', userHandRaised);
     btnRaiseHand.setAttribute('aria-pressed', String(userHandRaised));
     btnRaiseHand.textContent = userHandRaised ? '👇 Опустити руку' : '✋ Підняти руку';
+  }
+
+  if (hudReactions) {
+    hudReactions.hidden = !hasAvatar;
   }
 
   if (btnCameraView) {
@@ -396,24 +461,7 @@ try {
       }
       updateHudControls();
     },
-    onAvatarClick: (uid) => {
-      if (userProfile?.role !== 'teacher') return;
-      if (uid === userProfile.uid) return;
-      const target = avatarsState?.getAvatar(uid);
-      if (!target) return;
-
-      if (speakingUid === uid) {
-        target.setSpeaking(false);
-        speakingUid = null;
-      } else {
-        if (speakingUid) {
-          avatarsState?.getAvatar(speakingUid)?.setSpeaking(false);
-        }
-        target.setSpeaking(true);
-        speakingUid = uid;
-      }
-      syncBoardAndMonitor();
-    },
+    onAvatarClick: (uid) => toggleSpeakForStudent(uid),
     toggleLightZone: (zone) => {
       const next = roomData.toggleLightZone?.(zone);
       renderer.shadowMap.needsUpdate = true;
@@ -537,15 +585,43 @@ try {
     }
     updateHudControls();
   });
+  btnMySeat?.addEventListener('click', () => {
+    if (userSeat) {
+      controlsState.sitAtSeat(userSeat);
+      updateHudControls();
+    }
+  });
+  document.querySelectorAll('[data-react]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!userProfile) return;
+      avatarsState?.getAvatar(userProfile.uid)?.triggerReaction(btn.dataset.react);
+    });
+  });
+  btnHelp?.addEventListener('click', () => {
+    if (helpModal) helpModal.hidden = false;
+  });
+  helpModalClose?.addEventListener('click', () => {
+    if (helpModal) helpModal.hidden = true;
+  });
+  helpModal?.addEventListener('click', (e) => {
+    if (e.target === helpModal) helpModal.hidden = true;
+  });
   speakingMuteBtn?.addEventListener('click', () => clearSpeaking());
 
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyH') return;
+    if (e.key === 'Escape' && helpModal && !helpModal.hidden) {
+      helpModal.hidden = true;
+      return;
+    }
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const avatarModal = document.getElementById('avatar-modal');
     if (avatarModal && !avatarModal.hidden) return;
-    toggleHandRaise();
+    if (e.code === 'KeyH') toggleHandRaise();
+    if (e.code === 'KeyM' && userSeat) {
+      controlsState.sitAtSeat(userSeat);
+      updateHudControls();
+    }
   });
 
   updateHudControls();
