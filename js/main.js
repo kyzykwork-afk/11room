@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=6';
-import { initControls } from './controls.js?v=6';
-import { initBoard } from './board.js?v=6';
-import { initAvatars } from './avatars.js?v=6';
-import { initNetwork } from './network.js?v=6';
+import { buildRoom } from './room.js?v=7';
+import { initControls } from './controls.js?v=7';
+import { initBoard } from './board.js?v=7';
+import { initAvatars } from './avatars.js?v=7';
+import { initNetwork } from './network.js?v=7';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);

@@ -423,11 +423,17 @@ export const READY_STAND_TEXTURES = new Set([
   'bio-genetics',
   'bio-bacteria',
   'bio-mitosis',
-  'bio-kingdoms'
+  'bio-kingdoms',
+  'chem-periodic',
+  'chem-molar',
+  'chem-solubility',
+  'chem-reactions',
+  'chem-quantities',
+  'chem-safety'
 ]);
 
 export function getStandTextureUrl(id) {
-  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=6` : null;
+  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=7` : null;
 }
 
 const standTextureLoader = new THREE.TextureLoader();
