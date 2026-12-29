@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=23';
-import { buildBiologyDecor } from './decor.js?v=23';
+import { createMaterials, createStandMaterial } from './materials.js?v=24';
+import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=24';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -117,7 +117,7 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMe
 /**
  * Створює стіл учителя, стілець, монітор і клавіатуру.
  */
-function createTeacherArea(mats, seats, chairMeshes) {
+function createTeacherArea(mats, seats, chairMeshes, decorMeshes) {
   const group = new THREE.Group();
   const tx = -2.15;
   const tz = -2.15; // Впритул до першої парти лівого ряду (Z = -1.55 - 0.25 = -1.80)
@@ -261,37 +261,10 @@ function createTeacherArea(mats, seats, chairMeshes) {
   book2.castShadow = true;
   group.add(book2);
 
-  // Стилізований шкільний мікроскоп (біля правого кута стола вчителя)
-  const scopeGroup = new THREE.Group();
+  // Реалістичний шкільний мікроскоп за референсом (біля правого кута стола вчителя)
+  const scopeGroup = createMicroscope(mats, decorMeshes);
   scopeGroup.position.set(0.54, h, 0.16);
   scopeGroup.rotation.y = -0.45;
-
-  const scopeBase = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.15), mats.microscopeBody);
-  scopeBase.position.set(0, 0.009, 0);
-  scopeBase.castShadow = true;
-  scopeGroup.add(scopeBase);
-
-  const scopeStage = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.008, 0.09), mats.monitorBody);
-  scopeStage.position.set(0, 0.085, -0.015);
-  scopeGroup.add(scopeStage);
-
-  const scopeArm = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.15, 0.028), mats.microscopeBody);
-  scopeArm.position.set(0, 0.095, 0.045);
-  scopeArm.rotation.x = 0.18;
-  scopeArm.castShadow = true;
-  scopeGroup.add(scopeArm);
-
-  const scopeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.11, 8), mats.aluminum);
-  scopeTube.position.set(0, 0.17, -0.005);
-  scopeTube.rotation.x = -0.35;
-  scopeTube.castShadow = true;
-  scopeGroup.add(scopeTube);
-
-  const scopeEyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.014, 0.025, 8), mats.monitorBody);
-  scopeEyepiece.position.set(0, 0.215, 0.013);
-  scopeEyepiece.rotation.x = -0.35;
-  scopeGroup.add(scopeEyepiece);
-
   group.add(scopeGroup);
 
   // Стілець вчителя (обличчям до учнів, +Z)
@@ -618,29 +591,34 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   entryDoor.rotation.y = -Math.PI / 2;
   scene.add(entryDoor);
 
-  // --- 3. Вікна, радіатори, рослини та вертикальні труби ---
+  // --- 3. Вікна, радіатори, 4 різні рослини на підвіконнях та вертикальні труби ---
+  const roomDecorMeshes = [];
+
   const frontWindow = createWindowAssembly(mats, 1.8, 1.6);
   frontWindow.position.set(-3.09, 0, -2.45);
   frontWindow.rotation.y = Math.PI / 2;
-  for (const px of [-0.56, 0.54]) {
-    const plant = createPottedPlant(mats, px < 0 ? 0.92 : 1.05);
-    plant.position.set(px, 0.868, 0.09);
-    frontWindow.add(plant);
-  }
+  const frontLeftPlant = createWindowPlant('pelargonium', roomDecorMeshes);
+  frontLeftPlant.position.set(-0.56, 0.868, 0.09);
+  frontWindow.add(frontLeftPlant);
+  const frontRightPlant = createWindowPlant('ficus', roomDecorMeshes);
+  frontRightPlant.position.set(0.54, 0.868, 0.09);
+  frontWindow.add(frontRightPlant);
   scene.add(frontWindow);
 
   const backWindow = createWindowAssembly(mats, 1.8, 1.6);
   backWindow.position.set(-3.09, 0, 2.45);
   backWindow.rotation.y = Math.PI / 2;
-  for (const px of [-0.52, 0.56]) {
-    const plant = createPottedPlant(mats, px < 0 ? 1.0 : 0.88);
-    plant.position.set(px, 0.868, 0.09);
-    backWindow.add(plant);
-  }
+  const backLeftPlant = createWindowPlant('chlorophytum', roomDecorMeshes);
+  backLeftPlant.position.set(-0.52, 0.868, 0.09);
+  backWindow.add(backLeftPlant);
+  const backRightPlant = createWindowPlant('orchid', roomDecorMeshes);
+  backRightPlant.position.set(0.56, 0.868, 0.09);
+  backWindow.add(backRightPlant);
   scene.add(backWindow);
 
-  // Підлогова рослина в задньому лівому кутку
-  const cornerPlant = createPottedPlant(mats, 1.85);
+  // Підлоговий фікус у задньому лівому кутку
+  const cornerPlant = createWindowPlant('ficus', roomDecorMeshes);
+  cornerPlant.scale.setScalar(1.65);
   cornerPlant.position.set(-2.76, 0, 3.74);
   scene.add(cornerPlant);
 
@@ -878,7 +856,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     { minX: -2.86, maxX: -1.44, minZ: -2.54, maxZ: -1.76 },
     { minX: -2.50, maxX: -1.96, minZ: -2.96, maxZ: -2.44 }
   ];
-  const teacherArea = createTeacherArea(mats, seats, chairMeshes);
+  const teacherArea = createTeacherArea(mats, seats, chairMeshes, roomDecorMeshes);
   scene.add(teacherArea.group);
 
   const rowZs = [-1.55, -0.45, 0.65, 1.75, 2.85];
@@ -1062,7 +1040,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     standMeshes,
     switchMeshes,
     journalMeshes: teacherArea.journalMeshes,
-    decorMeshes: biologyDecor.decorMeshes,
+    decorMeshes: [...roomDecorMeshes, ...biologyDecor.decorMeshes],
     updateDecor: biologyDecor.update,
     floorMesh: floor,
     walkMarkerMesh,

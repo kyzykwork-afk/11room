@@ -1,306 +1,605 @@
 import * as THREE from 'three';
 
+function tagDecor(root, id, label, list) {
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.userData.decorId = id;
+      obj.userData.decorLabel = label;
+      if (list) list.push(obj);
+    }
+  });
+}
+
 /**
- * Створює Low-Poly скелет людини у повний зріст на медичній підставці.
+ * Створює деталізований шкільний мікроскоп за референсом (U-подібна основа, вигнутий штатив,
+ * тубус з окуляром, револьвер із 3 об'єктивами, предметний столик із затискачами, ручки фокуса, дзеркальце).
  */
-function createHumanSkeleton() {
+export function createMicroscope(mats, decorMeshes = []) {
   const group = new THREE.Group();
 
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0xede6d4, roughness: 0.62, metalness: 0.04 });
-  const darkVoidMat = new THREE.MeshStandardMaterial({ color: 0x22201e, roughness: 0.9 });
+  const bodyMat = mats.microscopeBody || new THREE.MeshStandardMaterial({ color: 0xe4e7ea, roughness: 0.34, metalness: 0.22 });
+  const darkMat = mats.monitorBody || new THREE.MeshStandardMaterial({ color: 0x202428, roughness: 0.45, metalness: 0.25 });
+  const chromeMat = mats.aluminum || new THREE.MeshStandardMaterial({ color: 0xd0d7de, roughness: 0.2, metalness: 0.82 });
+  const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xcbe3f5, roughness: 0.08, metalness: 0.9 });
+
+  // 1. U-подібна основа (дві передні ніжки + задній блок)
+  const rearBase = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.07), bodyMat);
+  rearBase.position.set(0, 0.012, -0.045);
+  rearBase.castShadow = true;
+  group.add(rearBase);
+
+  for (const sx of [-0.042, 0.042]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.020, 0.13), bodyMat);
+    foot.position.set(sx, 0.010, 0.02);
+    foot.rotation.y = sx < 0 ? 0.10 : -0.10;
+    foot.castShadow = true;
+    group.add(foot);
+  }
+
+  // 2. Нижня стійка та дзеркальце з вилкою
+  const lowerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.085, 0.04), bodyMat);
+  lowerPillar.position.set(0, 0.055, -0.045);
+  group.add(lowerPillar);
+
+  const mirrorYoke = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.003, 6, 12, Math.PI), darkMat);
+  mirrorYoke.rotation.z = Math.PI;
+  mirrorYoke.position.set(0, 0.048, 0.018);
+  group.add(mirrorYoke);
+
+  const mirrorDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.005, 12), mirrorMat);
+  mirrorDisc.rotation.x = 0.35;
+  mirrorDisc.position.set(0, 0.044, 0.018);
+  group.add(mirrorDisc);
+
+  // 3. Предметний столик із затискачами
+  const stage = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.012, 0.115), darkMat);
+  stage.position.set(0, 0.105, 0.018);
+  stage.castShadow = true;
+  group.add(stage);
+
+  for (const cx of [-0.032, 0.032]) {
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.003, 0.045), chromeMat);
+    clip.position.set(cx, 0.113, 0.008);
+    clip.rotation.y = cx < 0 ? 0.18 : -0.18;
+    group.add(clip);
+  }
+
+  // 4. Вигнутий C-подібний штатив + ручки фокусування
+  const armArc = new THREE.Mesh(
+    new THREE.TorusGeometry(0.075, 0.018, 8, 14, Math.PI * 0.85),
+    bodyMat
+  );
+  armArc.rotation.y = Math.PI / 2;
+  armArc.rotation.z = -Math.PI * 0.42;
+  armArc.position.set(0, 0.165, -0.028);
+  armArc.castShadow = true;
+  group.add(armArc);
+
+  const upperBlock = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.075, 0.048), bodyMat);
+  upperBlock.position.set(0, 0.225, -0.024);
+  group.add(upperBlock);
+
+  for (const side of [-1, 1]) {
+    const coarseKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 10), darkMat);
+    coarseKnob.rotation.z = Math.PI / 2;
+    coarseKnob.position.set(side * 0.028, 0.232, -0.032);
+    group.add(coarseKnob);
+
+    const fineKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.018, 10), darkMat);
+    fineKnob.rotation.z = Math.PI / 2;
+    fineKnob.position.set(side * 0.030, 0.195, -0.036);
+    group.add(fineKnob);
+  }
+
+  // 5. Тубус, чорний окуляр та револьвер із 3 об'єктивами
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.11, 12), bodyMat);
+  tube.position.set(0, 0.225, 0.022);
+  tube.castShadow = true;
+  group.add(tube);
+
+  const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.055, 10), darkMat);
+  eyepiece.position.set(0, 0.305, 0.022);
+  group.add(eyepiece);
+
+  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 0.018, 12), darkMat);
+  turret.position.set(0, 0.165, 0.022);
+  group.add(turret);
+
+  const objAngles = [0, 2.1, -2.1];
+  const objLengths = [0.036, 0.028, 0.022];
+  objAngles.forEach((ang, idx) => {
+    const obj = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, objLengths[idx], 8), chromeMat);
+    obj.position.set(Math.sin(ang) * 0.016, 0.145, 0.022 + Math.cos(ang) * 0.016);
+    obj.rotation.x = Math.cos(ang) * 0.22;
+    obj.rotation.z = -Math.sin(ang) * 0.22;
+    group.add(obj);
+  });
+
+  tagDecor(group, 'microscope', '🔬 Мікроскоп', decorMeshes);
+  return group;
+}
+
+/**
+ * Створює 4 реалістичні кімнатні квітки за референсами:
+ * 'pelargonium' (пеларгонія), 'ficus' (фікус), 'chlorophytum' (хлорофітум), 'orchid' (орхідея).
+ */
+export function createWindowPlant(kind, decorMeshes = []) {
+  const group = new THREE.Group();
+
+  if (kind === 'pelargonium') {
+    const potMat = new THREE.MeshStandardMaterial({ color: 0x9c553b, roughness: 0.72 });
+    const soilMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e6632, roughness: 0.65, side: THREE.DoubleSide });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3e753b, roughness: 0.7 });
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xe63926, roughness: 0.5 });
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.060, 0.135, 12), potMat);
+    pot.position.y = 0.068;
+    pot.castShadow = true;
+    group.add(pot);
+
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.076, 0.01, 10), soilMat);
+    soil.position.y = 0.132;
+    group.add(soil);
+
+    // Пишна розетка округлих листків пеларгонії
+    const leafGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.004, 10);
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + (i % 2) * 0.2;
+      const r = 0.04 + (i % 3) * 0.025;
+      const y = 0.15 + (i % 3) * 0.028;
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      leaf.rotation.set(Math.sin(ang) * 0.45, ang, -Math.cos(ang) * 0.45);
+      leaf.castShadow = true;
+      group.add(leaf);
+    }
+
+    // 2 пишні червоні суцвіття
+    for (const [fx, fz, fh] of [[-0.025, 0.015, 0.29], [0.035, -0.02, 0.27]]) {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, fh - 0.13, 6), stemMat);
+      stem.position.set(fx * 0.6, 0.13 + (fh - 0.13) / 2, fz * 0.6);
+      stem.rotation.z = -fx * 1.4;
+      stem.rotation.x = fz * 1.4;
+      group.add(stem);
+
+      for (let p = 0; p < 7; p++) {
+        const pa = (p / 7) * Math.PI * 2;
+        const floret = new THREE.Mesh(new THREE.SphereGeometry(0.018, 7, 5), flowerMat);
+        floret.scale.set(1.1, 0.75, 1.1);
+        floret.position.set(
+          fx + Math.cos(pa) * 0.020 * (p === 0 ? 0 : 1),
+          fh + (p === 0 ? 0.014 : 0),
+          fz + Math.sin(pa) * 0.020 * (p === 0 ? 0 : 1)
+        );
+        group.add(floret);
+      }
+    }
+
+    tagDecor(group, 'plant-pelargonium', '🌺 Пеларгонія (кабінетна рослина)', decorMeshes);
+  } else if (kind === 'ficus') {
+    const potMat = new THREE.MeshStandardMaterial({ color: 0xedeff2, roughness: 0.4 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xc9ced4, roughness: 0.35, metalness: 0.35 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2a4d34, roughness: 0.38, metalness: 0.04 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x6b4c35, roughness: 0.85 });
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.074, 0.145, 12), potMat);
+    pot.position.y = 0.072;
+    pot.castShadow = true;
+    group.add(pot);
+
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.083, 0.083, 0.035, 12), rimMat);
+    band.position.y = 0.125;
+    group.add(band);
+
+    // 3 здерев'янілі стебла + широке глянцеве овальне листя фікуса
+    const leafGeo = new THREE.SphereGeometry(0.042, 8, 6);
+    for (const [sx, sz, h] of [[0, 0, 0.34], [-0.025, 0.018, 0.28], [0.024, -0.018, 0.30]]) {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, h - 0.12, 6), stemMat);
+      stem.position.set(sx, 0.12 + (h - 0.12) / 2, sz);
+      group.add(stem);
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + sx * 10;
+        const ly = 0.18 + (i / 5) * (h - 0.18);
+        const leaf = new THREE.Mesh(leafGeo, leafMat);
+        leaf.scale.set(0.72, 0.16, 1.35);
+        leaf.position.set(sx + Math.cos(ang) * 0.042, ly, sz + Math.sin(ang) * 0.042);
+        leaf.rotation.y = -ang + Math.PI / 2;
+        leaf.rotation.x = -0.35;
+        leaf.castShadow = true;
+        group.add(leaf);
+      }
+    }
+
+    tagDecor(group, 'plant-ficus', '🌿 Фікус каучуконосний', decorMeshes);
+  } else if (kind === 'chlorophytum') {
+    const potMat = new THREE.MeshStandardMaterial({ color: 0xb08b60, roughness: 0.85 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b8c36, roughness: 0.52, side: THREE.DoubleSide });
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.062, 0.125, 12), potMat);
+    pot.position.y = 0.062;
+    pot.castShadow = true;
+    group.add(pot);
+
+    // Розетка довгих дугоподібних листків хлорофітума
+    const bladeGeo = new THREE.ConeGeometry(0.016, 0.24, 4);
+    bladeGeo.translate(0, 0.12, 0);
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const tier = i % 3;
+      const tilt = tier === 0 ? 0.35 : tier === 1 ? 0.72 : 1.08;
+      const blade = new THREE.Mesh(bladeGeo, leafMat);
+      blade.scale.set(1.0, 0.8 + (i % 2) * 0.25, 0.25);
+      blade.position.set(Math.cos(ang) * 0.018, 0.12, Math.sin(ang) * 0.018);
+      blade.rotation.y = -ang;
+      blade.rotation.z = -tilt;
+      blade.castShadow = true;
+      group.add(blade);
+    }
+
+    tagDecor(group, 'plant-chlorophytum', '🌱 Хлорофітум', decorMeshes);
+  } else {
+    // Орхідея в прозорому горщику з двома високими квітконосами
+    const potMat = new THREE.MeshStandardMaterial({ color: 0xc5d6c5, transparent: true, opacity: 0.45, roughness: 0.2 });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x4b3525, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c6129, roughness: 0.42 });
+    const stakeMat = new THREE.MeshStandardMaterial({ color: 0x20351f, roughness: 0.7 });
+    const orchidMat = new THREE.MeshStandardMaterial({ color: 0xa020b0, roughness: 0.45, side: THREE.DoubleSide });
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0x6b004e, roughness: 0.4 });
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.125, 12), potMat);
+    pot.position.y = 0.062;
+    group.add(pot);
+
+    const bark = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.052, 0.105, 10), barkMat);
+    bark.position.y = 0.058;
+    group.add(bark);
+
+    // Прикореневе широке листя
+    const baseLeafGeo = new THREE.SphereGeometry(0.045, 7, 5);
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2 + 0.3;
+      const leaf = new THREE.Mesh(baseLeafGeo, leafMat);
+      leaf.scale.set(0.65, 0.14, 1.45);
+      leaf.position.set(Math.cos(ang) * 0.045, 0.135, Math.sin(ang) * 0.045);
+      leaf.rotation.y = -ang + Math.PI / 2;
+      leaf.rotation.x = -0.3;
+      group.add(leaf);
+    }
+
+    // 2 високі квітконоси з фіолетовими квітами орхідеї
+    for (const [sx, sz, h] of [[-0.02, 0.01, 0.38], [0.025, -0.015, 0.34]]) {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0045, h - 0.12, 6), stakeMat);
+      stem.position.set(sx, 0.12 + (h - 0.12) / 2, sz);
+      stem.rotation.z = -sx * 1.1;
+      group.add(stem);
+
+      for (let b = 0; b < 4; b++) {
+        const by = 0.23 + b * 0.04;
+        const bx = sx + (b % 2 === 0 ? -0.016 : 0.016);
+        const blossom = new THREE.Group();
+        blossom.position.set(bx, by, sz + 0.012);
+
+        const petals = new THREE.Mesh(new THREE.CircleGeometry(0.022, 6), orchidMat);
+        blossom.add(petals);
+        const lip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), lipMat);
+        lip.position.set(0, -0.004, 0.004);
+        blossom.add(lip);
+        group.add(blossom);
+      }
+    }
+
+    tagDecor(group, 'plant-orchid', '🌸 Орхідея фаленопсис', decorMeshes);
+  }
+
+  return group;
+}
+
+/**
+ * Створює деталізований анатомічний скелет людини на підставці, розвернутий обличчям у клас.
+ */
+function createHumanSkeleton(decorMeshes) {
+  const group = new THREE.Group();
+
+  const boneMat = new THREE.MeshStandardMaterial({ color: 0xe6d7b9, roughness: 0.60, metalness: 0.04 });
+  const darkVoidMat = new THREE.MeshStandardMaterial({ color: 0x241f1a, roughness: 0.9 });
   const standMat = new THREE.MeshStandardMaterial({ color: 0xc2c9d0, roughness: 0.35, metalness: 0.72 });
 
-  // Підставка на хрестовині з ніжками
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.06, 10), standMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.06, 10), standMat);
   hub.position.y = 0.04;
   group.add(hub);
 
   for (let i = 0; i < 4; i++) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.024), standMat);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.022, 0.026), standMat);
     leg.position.y = 0.025;
     leg.rotation.y = (i * Math.PI) / 2 + Math.PI / 4;
     group.add(leg);
   }
 
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 1.05, 8), standMat);
-  pole.position.set(0, 0.56, -0.05);
+  pole.position.set(0, 0.56, -0.055);
   group.add(pole);
-
-  const tagDecor = (mesh, label) => {
-    mesh.userData.decorLabel = label;
-    return mesh;
-  };
 
   const skel = new THREE.Group();
   group.add(skel);
 
-  // Стопи та ноги
-  for (const sx of [-0.085, 0.085]) {
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.14), boneMat);
-    foot.position.set(sx, 0.065, 0.035);
+  // Ноги (стегно трохи під кутом до коліна, як у реальній анатомії)
+  for (const side of [-1, 1]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.028, 0.145), boneMat);
+    foot.position.set(side * 0.082, 0.062, 0.038);
     foot.castShadow = true;
     skel.add(foot);
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.38, 7), boneMat);
-    shin.position.set(sx, 0.27, 0);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.014, 0.39, 7), boneMat);
+    shin.position.set(side * 0.080, 0.27, 0);
     shin.castShadow = true;
     skel.add(shin);
 
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.024, 7, 6), boneMat);
-    knee.position.set(sx, 0.47, 0.005);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), boneMat);
+    knee.position.set(side * 0.080, 0.475, 0.008);
     skel.add(knee);
 
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.017, 0.40, 7), boneMat);
-    thigh.position.set(sx, 0.68, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.017, 0.41, 7), boneMat);
+    thigh.position.set(side * 0.092, 0.68, 0);
+    thigh.rotation.z = side * 0.055;
     thigh.castShadow = true;
     skel.add(thigh);
   }
 
-  // Таз
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.10, 10), boneMat);
-  pelvis.scale.set(1.15, 1, 0.65);
-  pelvis.position.set(0, 0.90, 0);
-  pelvis.castShadow = true;
-  tagDecor(pelvis, '🦴 Скелет людини (навчальний макет)');
-  skel.add(pelvis);
+  // Таз (дві клубові кістки + лобкова дуга)
+  for (const side of [-1, 1]) {
+    const ilium = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), boneMat);
+    ilium.scale.set(0.85, 0.95, 0.45);
+    ilium.position.set(side * 0.072, 0.91, -0.005);
+    ilium.rotation.z = side * -0.25;
+    ilium.castShadow = true;
+    skel.add(ilium);
+  }
 
-  // Хребет
-  for (let i = 0; i < 8; i++) {
-    const vert = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.038, 7), boneMat);
-    vert.position.set(0, 0.97 + i * 0.055, -0.02);
+  // Хребет (10 сегментів)
+  for (let i = 0; i < 10; i++) {
+    const vert = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.034, 7), boneMat);
+    vert.position.set(0, 0.93 + i * 0.052, -0.022);
     skel.add(vert);
   }
 
-  // Грудна клітка (ребра + грудина)
-  const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.24, 0.018), boneMat);
-  sternum.position.set(0, 1.24, 0.075);
+  // Грудна клітка (7 пар ребер + грудина)
+  const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.25, 0.018), boneMat);
+  sternum.position.set(0, 1.24, 0.078);
   skel.add(sternum);
 
-  for (let r = 0; r < 5; r++) {
-    const ry = 1.13 + r * 0.052;
-    const radius = 0.095 + Math.sin((r / 4) * Math.PI) * 0.028;
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.010, 5, 14), boneMat);
-    rib.rotation.x = Math.PI / 2 + 0.08;
-    rib.scale.set(1.12, 0.72, 1);
+  for (let r = 0; r < 6; r++) {
+    const ry = 1.11 + r * 0.048;
+    const radius = 0.092 + Math.sin((r / 5) * Math.PI) * 0.030;
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.0095, 5, 14), boneMat);
+    rib.rotation.x = Math.PI / 2 + 0.10;
+    rib.scale.set(1.14, 0.72, 1);
     rib.position.set(0, ry, 0.015);
     rib.castShadow = true;
-    tagDecor(rib, '🦴 Скелет людини (навчальний макет)');
     skel.add(rib);
   }
 
-  // Ключиці та руки
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.018, 0.022), boneMat);
-  collar.position.set(0, 1.38, 0.01);
-  skel.add(collar);
+  // Ключиці та руки з кистями
+  for (const side of [-1, 1]) {
+    const clavicle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.15, 6), boneMat);
+    clavicle.rotation.z = Math.PI / 2 - side * 0.12;
+    clavicle.position.set(side * 0.09, 1.385, 0.02);
+    skel.add(clavicle);
 
-  for (const sx of [-1, 1]) {
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 6), boneMat);
-    shoulder.position.set(sx * 0.17, 1.37, 0);
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.025, 7, 6), boneMat);
+    shoulder.position.set(side * 0.175, 1.375, 0);
     skel.add(shoulder);
 
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.27, 7), boneMat);
-    upperArm.position.set(sx * 0.18, 1.22, 0);
-    upperArm.rotation.z = sx * 0.05;
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.013, 0.27, 7), boneMat);
+    upperArm.position.set(side * 0.185, 1.22, 0);
+    upperArm.rotation.z = side * 0.05;
     upperArm.castShadow = true;
     skel.add(upperArm);
 
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.25, 7), boneMat);
-    forearm.position.set(sx * 0.19, 0.97, 0.02);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.011, 0.25, 7), boneMat);
+    forearm.position.set(side * 0.195, 0.97, 0.02);
     forearm.rotation.x = -0.15;
     forearm.castShadow = true;
     skel.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.075, 0.045), boneMat);
-    hand.position.set(sx * 0.19, 0.82, 0.04);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.08, 0.046), boneMat);
+    hand.position.set(side * 0.195, 0.82, 0.04);
     skel.add(hand);
   }
 
-  // Череп
+  // Деталізований череп
   const skullGroup = new THREE.Group();
-  skullGroup.position.set(0, 1.54, 0.01);
+  skullGroup.position.set(0, 1.545, 0.01);
   skel.add(skullGroup);
 
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), boneMat);
-  cranium.scale.set(0.92, 1.05, 1.02);
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 9), boneMat);
+  cranium.scale.set(0.90, 1.05, 1.04);
   cranium.castShadow = true;
-  tagDecor(cranium, '🦴 Скелет людини (навчальний макет)');
   skullGroup.add(cranium);
 
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.065, 0.085), boneMat);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.064, 0.082), boneMat);
   jaw.position.set(0, -0.068, 0.032);
   skullGroup.add(jaw);
 
   for (const ex of [-0.032, 0.032]) {
-    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.020, 7, 6), darkVoidMat);
-    socket.scale.set(1, 1, 0.5);
-    socket.position.set(ex, 0.005, 0.085);
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), darkVoidMat);
+    socket.scale.set(1, 0.92, 0.5);
+    socket.position.set(ex, 0.004, 0.086);
     skullGroup.add(socket);
   }
 
-  const noseHole = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.024, 4), darkVoidMat);
-  noseHole.position.set(0, -0.022, 0.094);
+  const noseHole = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.026, 4), darkVoidMat);
+  noseHole.position.set(0, -0.024, 0.096);
   skullGroup.add(noseHole);
 
-  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.016, 0.02), boneMat);
-  teeth.position.set(0, -0.055, 0.078);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.016, 0.018), boneMat);
+  teeth.position.set(0, -0.056, 0.078);
   skullGroup.add(teeth);
 
+  tagDecor(group, 'skeleton', '🦴 Скелет людини (навчальний макет)', decorMeshes);
   return { group };
 }
 
 /**
- * Створює тумбу з кліткою та живим анімованим хом'яком (бігає в колесі або спить у будиночку).
+ * Створює тумбу з кліткою хом'яка за референсом (червоний піддон, сині защіпки,
+ * жовті платформи з драбинкою, білий будиночок із червоним дахом на 2-му поверсі, червоне колесо).
  */
-function createHamsterCage(mats) {
+function createHamsterCage(mats, decorMeshes) {
   const group = new THREE.Group();
 
-  // Тумба (0.54 × 0.76 × 0.38 м)
   const cabH = 0.76;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.56, cabH, 0.38), mats.deskTop);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.58, cabH, 0.40), mats.deskTop);
   cab.position.y = cabH / 2;
   cab.castShadow = true;
   cab.receiveShadow = true;
   group.add(cab);
 
-  const cabDoor = new THREE.Mesh(new THREE.BoxGeometry(0.50, cabH - 0.08, 0.02), mats.deskEdge);
-  cabDoor.position.set(0, cabH / 2, 0.19);
+  const cabDoor = new THREE.Mesh(new THREE.BoxGeometry(0.52, cabH - 0.08, 0.02), mats.deskEdge);
+  cabDoor.position.set(0, cabH / 2, 0.20);
   group.add(cabDoor);
 
-  // Піддон клітки з тирсою
   const cageY = cabH;
-  const trayMat = new THREE.MeshStandardMaterial({ color: 0x3a7ca5, roughness: 0.5 });
-  const beddingMat = new THREE.MeshStandardMaterial({ color: 0xd9be8c, roughness: 0.92 });
-  const wireMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e8, roughness: 0.35, metalness: 0.7 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0xa67346, roughness: 0.78 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xc24f3e, roughness: 0.7 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x4caf7d, roughness: 0.45 });
+  const redTrayMat = new THREE.MeshStandardMaterial({ color: 0xb8332a, roughness: 0.45 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf2d63d, roughness: 0.48 });
+  const blueLatchMat = new THREE.MeshStandardMaterial({ color: 0x2665b8, roughness: 0.45 });
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0xd0d7de, roughness: 0.3, metalness: 0.78 });
+  const whiteHouseMat = new THREE.MeshStandardMaterial({ color: 0xf2efe9, roughness: 0.55 });
+  const darkVoidMat = new THREE.MeshBasicMaterial({ color: 0x1b1612 });
 
-  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.065, 0.32), trayMat);
-  tray.position.set(0, cageY + 0.032, 0);
+  // Червоний пластиковий піддон + сині бокові защіпки
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.085, 0.35), redTrayMat);
+  tray.position.set(0, cageY + 0.042, 0);
   tray.castShadow = true;
-  tray.userData.decorLabel = '🐹 Клітка з хом’яком';
   group.add(tray);
 
-  const bedding = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.015, 0.29), beddingMat);
-  bedding.position.set(0, cageY + 0.062, 0);
-  group.add(bedding);
+  for (const lx of [-0.265, 0.265]) {
+    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.055, 0.05), blueLatchMat);
+    latch.position.set(lx, cageY + 0.075, 0.02);
+    group.add(latch);
+  }
 
-  // Решітка клітки (кутові стійки + верхній каркас + тонкі прути)
-  const cageH = 0.26;
-  for (const cx of [-0.23, 0.23]) {
-    for (const cz of [-0.15, 0.15]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, cageH, 6), wireMat);
-      post.position.set(cx, cageY + 0.065 + cageH / 2, cz);
+  // Жовті платформи (нижня праворуч + верхній ярус ліворуч + драбинка)
+  const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.014, 0.30), yellowMat);
+  lowerDeck.position.set(0.11, cageY + 0.095, 0);
+  group.add(lowerDeck);
+
+  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.014, 0.30), yellowMat);
+  upperDeck.position.set(-0.10, cageY + 0.21, 0);
+  group.add(upperDeck);
+
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.010, 0.08), yellowMat);
+  ramp.position.set(0.05, cageY + 0.15, 0.04);
+  ramp.rotation.z = -0.68;
+  group.add(ramp);
+
+  // Білий будиночок із червоним дахом на 2-му ярусі (як на референсі!)
+  const houseX = -0.14;
+  const houseY = cageY + 0.217;
+  const houseZ = -0.04;
+  const houseBase = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.11), whiteHouseMat);
+  houseBase.position.set(houseX, houseY + 0.037, houseZ);
+  group.add(houseBase);
+
+  const houseRoof = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.045, 4), redTrayMat);
+  houseRoof.rotation.y = Math.PI / 4;
+  houseRoof.position.set(houseX, houseY + 0.095, houseZ);
+  group.add(houseRoof);
+
+  const doorHole = new THREE.Mesh(new THREE.CircleGeometry(0.022, 8), darkVoidMat);
+  doorHole.position.set(houseX + 0.02, houseY + 0.026, houseZ + 0.056);
+  group.add(doorHole);
+
+  // Червоне бігове колесо праворуч
+  const wheelGroup = new THREE.Group();
+  const wheelX = 0.165;
+  const wheelY = cageY + 0.195;
+  const wheelZ = -0.01;
+  wheelGroup.position.set(wheelX, wheelY, wheelZ);
+  group.add(wheelGroup);
+
+  const wheelDrum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.082, 0.082, 0.055, 16, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xb8332a, roughness: 0.45, side: THREE.DoubleSide })
+  );
+  wheelDrum.rotation.x = Math.PI / 2;
+  wheelGroup.add(wheelDrum);
+
+  const wheelBack = new THREE.Mesh(new THREE.CircleGeometry(0.082, 16), redTrayMat);
+  wheelBack.position.z = -0.027;
+  wheelGroup.add(wheelBack);
+
+  for (let s = 0; s < 4; s++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.158, 0.005, 0.005), redTrayMat);
+    spoke.rotation.z = (s * Math.PI) / 4;
+    spoke.position.z = 0.026;
+    wheelGroup.add(spoke);
+  }
+
+  // Металева сітка клітки
+  const cageH = 0.28;
+  const cageTopY = cageY + 0.085 + cageH;
+  for (const cx of [-0.25, 0.25]) {
+    for (const cz of [-0.165, 0.165]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, cageH, 6), wireMat);
+      post.position.set(cx, cageY + 0.085 + cageH / 2, cz);
       group.add(post);
     }
   }
-
-  // Тонкі прозорі стінки клітки для легкого кліку та вигляду решітки
-  const glassWallMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.12,
-    roughness: 0.15
-  });
-  const cageBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, cageH, 0.30), glassWallMat);
-  cageBox.position.set(0, cageY + 0.065 + cageH / 2, 0);
-  cageBox.userData.decorLabel = '🐹 Клітка з хом’яком';
-  group.add(cageBox);
-
-  const topFrame = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.012, 0.31), trayMat);
-  topFrame.position.set(0, cageY + 0.065 + cageH, 0);
-  group.add(topFrame);
-
-  // Горизонтальні прути по периметру
-  for (const wy of [cageY + 0.13, cageY + 0.20, cageY + 0.27]) {
-    for (const wz of [-0.15, 0.15]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.004, 0.004), wireMat);
+  for (const wy of [cageY + 0.14, cageY + 0.20, cageY + 0.26, cageY + 0.32, cageTopY]) {
+    for (const wz of [-0.165, 0.165]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.0035, 0.0035), wireMat);
       bar.position.set(0, wy, wz);
       group.add(bar);
     }
-    for (const wx of [-0.23, 0.23]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.004, 0.30), wireMat);
+    for (const wx of [-0.25, 0.25]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.0035, 0.33), wireMat);
       bar.position.set(wx, wy, 0);
       group.add(bar);
     }
   }
 
-  // Будиночок для хом'яка (ліворуч)
-  const houseX = -0.135;
-  const houseZ = -0.04;
-  const houseBase = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.095, 0.13), woodMat);
-  houseBase.position.set(houseX, cageY + 0.07 + 0.047, houseZ);
-  group.add(houseBase);
-
-  const houseRoof = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.06, 4), roofMat);
-  houseRoof.rotation.y = Math.PI / 4;
-  houseRoof.position.set(houseX, cageY + 0.07 + 0.125, houseZ);
-  group.add(houseRoof);
-
-  const doorHole = new THREE.Mesh(
-    new THREE.CircleGeometry(0.028, 8),
-    new THREE.MeshBasicMaterial({ color: 0x1b1612 })
+  // Невидимий легкий об'єм клітки для зручного hover/кліку
+  const hitBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.50, cageH, 0.33),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
   );
-  doorHole.position.set(houseX, cageY + 0.07 + 0.032, houseZ + 0.066);
-  group.add(doorHole);
+  hitBox.position.set(0, cageY + 0.085 + cageH / 2, 0);
+  group.add(hitBox);
 
-  // Бігове колесо (праворуч)
-  const wheelGroup = new THREE.Group();
-  const wheelX = 0.125;
-  const wheelY = cageY + 0.07 + 0.095;
-  const wheelZ = -0.02;
-  wheelGroup.position.set(wheelX, wheelY, wheelZ);
-  group.add(wheelGroup);
-
-  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 8, 16), wheelMat);
-  wheelGroup.add(wheelRim);
-
-  for (let s = 0; s < 4; s++) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.006, 0.006), wheelMat);
-    spoke.rotation.z = (s * Math.PI) / 4;
-    wheelGroup.add(spoke);
-  }
-
-  // Хом'як
+  // Живий хом'як
   const hamsterGroup = new THREE.Group();
   const furMat = new THREE.MeshStandardMaterial({ color: 0xd68942, roughness: 0.85 });
   const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf6ead7, roughness: 0.85 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x151515 });
 
-  const hBody = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 7), furMat);
+  const hBody = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 7), furMat);
   hBody.scale.set(0.95, 0.88, 1.32);
   hamsterGroup.add(hBody);
 
-  const hBelly = new THREE.Mesh(new THREE.SphereGeometry(0.023, 7, 6), bellyMat);
-  hBelly.position.set(0, -0.007, 0.004);
+  const hBelly = new THREE.Mesh(new THREE.SphereGeometry(0.021, 7, 6), bellyMat);
+  hBelly.position.set(0, -0.006, 0.004);
   hamsterGroup.add(hBelly);
 
-  for (const ex of [-0.015, 0.015]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), furMat);
-    ear.position.set(ex, 0.022, 0.016);
+  for (const ex of [-0.014, 0.014]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 5), furMat);
+    ear.position.set(ex, 0.020, 0.015);
     hamsterGroup.add(ear);
-
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 5, 5), eyeMat);
-    eye.position.set(ex * 0.72, 0.009, 0.032);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 5, 5), eyeMat);
+    eye.position.set(ex * 0.72, 0.008, 0.030);
     hamsterGroup.add(eye);
   }
   group.add(hamsterGroup);
 
-  // Логіка поведінки хом'яка: біг у колесі ↔ сон у будиночку
-  let state = 'wheel'; // 'wheel' | 'house'
-  let stateTimer = 7.0;
+  let state = 'wheel';
+  let stateTimer = 7.5;
   let runPhase = 0;
 
   function update(dt) {
     stateTimer -= dt;
     if (stateTimer <= 0) {
-      if (state === 'wheel') {
-        state = 'house';
-        stateTimer = 5.5 + Math.random() * 3.5;
-      } else {
-        state = 'wheel';
-        stateTimer = 6.5 + Math.random() * 4.5;
-      }
+      state = state === 'wheel' ? 'house' : 'wheel';
+      stateTimer = state === 'wheel' ? (7 + Math.random() * 4) : (5 + Math.random() * 3);
     }
 
     if (state === 'wheel') {
@@ -314,110 +613,128 @@ function createHamsterCage(mats) {
       hamsterGroup.rotation.y = Math.PI / 2;
       hamsterGroup.scale.setScalar(1.0);
     } else {
-      // Спить у будиночку (легке дихання)
       runPhase += dt * 2.4;
-      hamsterGroup.position.set(houseX, cageY + 0.07 + 0.022, houseZ + 0.01);
+      hamsterGroup.position.set(houseX, houseY + 0.022, houseZ + 0.01);
       hamsterGroup.rotation.y = 0;
       const breath = 1 + Math.sin(runPhase) * 0.05;
       hamsterGroup.scale.set(breath, 0.92, breath);
     }
   }
 
+  tagDecor(group, 'hamster-cage', '🐹 Клітка з хом’яком', decorMeshes);
   return { group, update };
 }
 
 /**
- * Створює тумбу з акваріумом та плаваючими рибками і бульбашками.
+ * Створює реалістичний акваріум на тумбі за референсом (чорна кришка зі скосом,
+ * гравійне дно, камінці, пишні водорості, 7 рибок-мечоносців/барбусів та бульбашки).
  */
-function createAquarium(mats) {
+function createAquarium(mats, decorMeshes) {
   const group = new THREE.Group();
 
-  // Тумба (0.80 × 0.76 × 0.38 м)
   const cabH = 0.76;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.82, cabH, 0.38), mats.deskTop);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.84, cabH, 0.40), mats.deskTop);
   cab.position.y = cabH / 2;
   cab.castShadow = true;
   cab.receiveShadow = true;
   group.add(cab);
 
-  const cabPanel = new THREE.Mesh(new THREE.BoxGeometry(0.76, cabH - 0.08, 0.02), mats.deskEdge);
-  cabPanel.position.set(0, cabH / 2, 0.19);
+  const cabPanel = new THREE.Mesh(new THREE.BoxGeometry(0.78, cabH - 0.08, 0.02), mats.deskEdge);
+  cabPanel.position.set(0, cabH / 2, 0.20);
   group.add(cabPanel);
 
-  // Акваріум
-  const aqW = 0.76;
-  const aqH = 0.38;
-  const aqD = 0.32;
+  const aqW = 0.78;
+  const aqH = 0.40;
+  const aqD = 0.34;
   const aqY = cabH;
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e2428, roughness: 0.45 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b1f23, roughness: 0.42, metalness: 0.15 });
+  const backdropMat = new THREE.MeshStandardMaterial({ color: 0x2c6e7a, roughness: 0.85 });
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x5cc8ea,
+    color: 0x76d6f0,
     transparent: true,
-    opacity: 0.28,
-    roughness: 0.12,
-    metalness: 0.05,
+    opacity: 0.22,
+    roughness: 0.1,
     depthWrite: false
   });
-  const sandMat = new THREE.MeshStandardMaterial({ color: 0xd9c28f, roughness: 0.92 });
-  const weedMat = new THREE.MeshStandardMaterial({ color: 0x2f854d, roughness: 0.6, side: THREE.DoubleSide });
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6f757a, roughness: 0.85 });
+  const gravelMat = new THREE.MeshStandardMaterial({ color: 0xc2a878, roughness: 0.94 });
+  const weedMat = new THREE.MeshStandardMaterial({ color: 0x3b9444, roughness: 0.55, side: THREE.DoubleSide });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8b9296, roughness: 0.82 });
 
-  // Дно + пісок
-  const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(aqW, 0.02, aqD), frameMat);
-  baseFrame.position.set(0, aqY + 0.01, 0);
+  // Нижня рамка + гравій + задній фон
+  const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(aqW + 0.015, 0.025, aqD + 0.015), frameMat);
+  baseFrame.position.set(0, aqY + 0.012, 0);
   group.add(baseFrame);
 
-  const sand = new THREE.Mesh(new THREE.BoxGeometry(aqW - 0.03, 0.035, aqD - 0.03), sandMat);
-  sand.position.set(0, aqY + 0.035, 0);
-  group.add(sand);
+  const gravel = new THREE.Mesh(new THREE.BoxGeometry(aqW - 0.02, 0.042, aqD - 0.02), gravelMat);
+  gravel.position.set(0, aqY + 0.042, 0);
+  group.add(gravel);
 
-  // Вода + кришка з підсвіткою
-  const water = new THREE.Mesh(new THREE.BoxGeometry(aqW - 0.015, aqH - 0.04, aqD - 0.015), waterMat);
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(aqW - 0.02, aqH - 0.05), backdropMat);
+  backWall.position.set(0, aqY + aqH / 2 + 0.01, -aqD / 2 + 0.012);
+  group.add(backWall);
+
+  // Скошена чорна кришка акваріума (як на референсі)
+  const hoodRim = new THREE.Mesh(new THREE.BoxGeometry(aqW + 0.02, 0.032, aqD + 0.02), frameMat);
+  hoodRim.position.set(0, aqY + aqH, 0);
+  group.add(hoodRim);
+
+  const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(aqW - 0.04, 0.042, aqD - 0.04), frameMat);
+  hoodTop.position.set(0, aqY + aqH + 0.032, 0);
+  group.add(hoodTop);
+
+  const water = new THREE.Mesh(new THREE.BoxGeometry(aqW - 0.015, aqH - 0.05, aqD - 0.015), waterMat);
   water.position.set(0, aqY + aqH / 2 + 0.01, 0);
-  water.userData.decorLabel = '🐠 Акваріум із рибками';
   group.add(water);
 
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(aqW + 0.01, 0.035, aqD + 0.01), frameMat);
-  hood.position.set(0, aqY + aqH + 0.015, 0);
-  hood.userData.decorLabel = '🐠 Акваріум із рибками';
-  group.add(hood);
-
-  // Камінці та водорості
-  for (const [sx, sz, sr] of [[-0.22, 0.04, 0.04], [0.18, -0.05, 0.045], [0.02, 0.06, 0.03]]) {
-    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(sr, 0), stoneMat);
-    stone.scale.set(1.2, 0.7, 1.0);
-    stone.position.set(sx, aqY + 0.055, sz);
+  // Світлі річкові камінці по центру та краях
+  for (const [sx, sz, sr] of [[-0.08, 0.06, 0.034], [0.02, 0.05, 0.04], [0.10, 0.07, 0.03], [-0.22, -0.02, 0.045]]) {
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(sr, 1), stoneMat);
+    stone.scale.set(1.25, 0.65, 1.0);
+    stone.position.set(sx, aqY + 0.068, sz);
     group.add(stone);
   }
 
+  // Пишні групи водоростей зліва, по центру і справа
   const weeds = [];
-  for (const [wx, wz, wh] of [[-0.28, -0.06, 0.22], [-0.24, 0.03, 0.18], [0.26, -0.04, 0.24], [0.21, 0.05, 0.17]]) {
-    const weed = new THREE.Mesh(new THREE.ConeGeometry(0.022, wh, 5), weedMat);
-    weed.position.set(wx, aqY + 0.05 + wh / 2, wz);
+  const weedSpots = [
+    [-0.29, -0.06, 0.25], [-0.25, 0.02, 0.21], [-0.21, -0.08, 0.18],
+    [0.16, -0.07, 0.23], [0.22, 0.01, 0.26], [0.28, -0.05, 0.22], [0.26, 0.06, 0.17]
+  ];
+  for (const [wx, wz, wh] of weedSpots) {
+    const weed = new THREE.Mesh(new THREE.ConeGeometry(0.024, wh, 5), weedMat);
+    weed.position.set(wx, aqY + 0.055 + wh / 2, wz);
     group.add(weed);
     weeds.push({ mesh: weed, phase: wx * 5 });
   }
 
-  // 5 різнокольорових рибок
+  // 7 рибок (помаранчеві мечоносці + золотисті смугасті барбуси)
   const fishConfigs = [
-    { color: 0xff7043, y: aqY + 0.22, rx: 0.24, rz: 0.08, speed: 0.75, phase: 0.0, size: 1.0 },
-    { color: 0xffca28, y: aqY + 0.16, rx: 0.20, rz: 0.07, speed: -0.92, phase: 1.4, size: 0.85 },
-    { color: 0x29b6f6, y: aqY + 0.26, rx: 0.22, rz: 0.06, speed: 0.85, phase: 2.8, size: 0.9 },
-    { color: 0xec407a, y: aqY + 0.14, rx: 0.18, rz: 0.07, speed: -0.70, phase: 4.1, size: 0.82 },
-    { color: 0x66bb6a, y: aqY + 0.24, rx: 0.16, rz: 0.05, speed: 1.05, phase: 5.2, size: 0.75 }
+    { color: 0xff5722, stripe: false, y: aqY + 0.24, rx: 0.25, rz: 0.08, speed: 0.72, phase: 0.0, size: 1.0 },
+    { color: 0xff7043, stripe: false, y: aqY + 0.17, rx: 0.21, rz: 0.07, speed: -0.85, phase: 1.2, size: 0.88 },
+    { color: 0xffca28, stripe: true, y: aqY + 0.27, rx: 0.22, rz: 0.06, speed: 0.90, phase: 2.4, size: 0.92 },
+    { color: 0xffb300, stripe: true, y: aqY + 0.20, rx: 0.19, rz: 0.07, speed: -0.76, phase: 3.5, size: 0.85 },
+    { color: 0xff6d00, stripe: false, y: aqY + 0.14, rx: 0.17, rz: 0.06, speed: 1.02, phase: 4.4, size: 0.82 },
+    { color: 0xffe082, stripe: true, y: aqY + 0.25, rx: 0.15, rz: 0.05, speed: -0.95, phase: 5.1, size: 0.78 },
+    { color: 0xef5350, stripe: false, y: aqY + 0.29, rx: 0.23, rz: 0.07, speed: 0.65, phase: 5.9, size: 0.95 }
   ];
 
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0x22201d });
   const fishes = fishConfigs.map((cfg) => {
     const fGroup = new THREE.Group();
-    const fMat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.4 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.022 * cfg.size, 7, 6), fMat);
-    body.scale.set(0.65, 0.85, 1.55);
+    const fMat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.35 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.021 * cfg.size, 8, 6), fMat);
+    body.scale.set(0.62, 0.85, 1.55);
     fGroup.add(body);
+
+    if (cfg.stripe) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.028 * cfg.size, 0.032 * cfg.size, 0.008 * cfg.size), stripeMat);
+      fGroup.add(band);
+    }
 
     const tail = new THREE.Mesh(new THREE.ConeGeometry(0.016 * cfg.size, 0.028 * cfg.size, 3), fMat);
     tail.rotation.x = Math.PI / 2;
-    tail.position.set(0, 0, -0.036 * cfg.size);
+    tail.position.set(0, 0, -0.035 * cfg.size);
     fGroup.add(tail);
 
     group.add(fGroup);
@@ -428,8 +745,8 @@ function createAquarium(mats) {
   const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.75 });
   const bubbles = [];
   for (let i = 0; i < 6; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.007, 5, 5), bubbleMat);
-    b.position.set(-0.26 + (i % 3) * 0.02, aqY + 0.06 + (i * 0.05), -0.04);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.006, 5, 5), bubbleMat);
+    b.position.set(0.28 + (i % 3) * 0.015, aqY + 0.07 + i * 0.05, -0.06);
     group.add(b);
     bubbles.push({ mesh: b, speed: 0.12 + (i % 3) * 0.03 });
   }
@@ -437,73 +754,59 @@ function createAquarium(mats) {
   let time = 0;
   function update(dt) {
     time += dt;
-
     for (const w of weeds) {
       w.mesh.rotation.z = Math.sin(time * 1.6 + w.phase) * 0.08;
     }
-
     for (const f of fishes) {
       f.t += dt * f.cfg.speed;
       const x = Math.sin(f.t) * f.cfg.rx;
       const z = Math.sin(f.t * 2) * f.cfg.rz;
       const y = f.cfg.y + Math.sin(f.t * 1.7) * 0.022;
-
       const dx = Math.cos(f.t) * f.cfg.rx * f.cfg.speed;
       const dz = Math.cos(f.t * 2) * 2 * f.cfg.rz * f.cfg.speed;
       f.group.position.set(x, y, z);
       f.group.rotation.y = Math.atan2(dx, dz);
       f.tail.rotation.y = Math.sin(time * 14 + f.cfg.phase) * 0.35;
     }
-
     for (const b of bubbles) {
       b.mesh.position.y += b.speed * dt;
       if (b.mesh.position.y > aqY + aqH - 0.04) {
-        b.mesh.position.y = aqY + 0.06;
+        b.mesh.position.y = aqY + 0.07;
       }
     }
   }
 
+  tagDecor(group, 'aquarium', '🐠 Акваріум із рибками', decorMeshes);
   return { group, update };
 }
 
 /**
- * Додає атрибути кабінету біології (скелет, клітка з хом'яком, акваріум) у вільні зони кабінету.
+ * Додає атрибути кабінету біології (скелет обличчям у клас, клітка з хом'яком, акваріум).
  */
 export function buildBiologyDecor(scene, mats, colliders = []) {
   const updaters = [];
   const decorMeshes = [];
 
-  const collectTagged = (root) => {
-    root.traverse((obj) => {
-      if (obj.isMesh && obj.userData.decorLabel) {
-        decorMeshes.push(obj);
-      }
-    });
-  };
-
-  // 1. Скелет людини у повний зріст у кутку біля вхідних дверей
-  const skeleton = createHumanSkeleton();
+  // 1. Скелет людини у кутку біля вхідних дверей — розвернутий обличчям до аудиторії
+  const skeleton = createHumanSkeleton(decorMeshes);
   skeleton.group.position.set(2.74, 0, -3.35);
-  skeleton.group.rotation.y = -Math.PI * 0.72;
+  skeleton.group.rotation.y = -Math.PI * 0.22;
   scene.add(skeleton.group);
-  collectTagged(skeleton.group);
   colliders.push({ minX: 2.48, maxX: 3.05, minZ: -3.62, maxZ: -3.08 });
 
-  // 2. Акваріум з рибками біля задньої стіни у вільному просторі центрального проходу
-  const aquarium = createAquarium(mats);
+  // 2. Акваріум із рибками біля задньої стіни у вільному просторі центрального проходу
+  const aquarium = createAquarium(mats, decorMeshes);
   aquarium.group.position.set(-0.55, 0, 3.88);
   aquarium.group.rotation.y = Math.PI;
   scene.add(aquarium.group);
-  collectTagged(aquarium.group);
   updaters.push(aquarium.update);
   colliders.push({ minX: -1.00, maxX: -0.10, minZ: 3.64, maxZ: 4.15 });
 
   // 3. Клітка з живим хом'яком у задньому правому кутку
-  const hamsterCage = createHamsterCage(mats);
+  const hamsterCage = createHamsterCage(mats, decorMeshes);
   hamsterCage.group.position.set(2.68, 0, 3.82);
   hamsterCage.group.rotation.y = -Math.PI * 0.82;
   scene.add(hamsterCage.group);
-  collectTagged(hamsterCage.group);
   updaters.push(hamsterCage.update);
   colliders.push({ minX: 2.34, maxX: 3.05, minZ: 3.54, maxZ: 4.15 });
 
