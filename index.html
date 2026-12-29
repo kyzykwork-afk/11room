@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=31">
+  <link rel="stylesheet" href="./css/style.css?v=32">
   <script type="importmap">
     {
       "imports": {
@@ -183,137 +183,142 @@
       </div>
       <div class="avatar-editor-body">
         <div class="avatar-preview-wrap">
-          <canvas id="avatar-preview-canvas" width="230" height="270" title="Перетягуйте для обертання на 360°"></canvas>
+          <canvas id="avatar-preview-canvas" width="240" height="280" title="Перетягуйте для обертання на 360°"></canvas>
           <div class="avatar-pose-switch" role="group" aria-label="Ракурс перегляду">
             <button type="button" class="hud-btn is-active" data-preview-pose="front">Спереду</button>
+            <button type="button" class="hud-btn" data-preview-pose="face">Обличчя</button>
             <button type="button" class="hud-btn" data-preview-pose="back">Ззаду</button>
             <button type="button" class="hud-btn" data-preview-pose="sit">Сидить</button>
           </div>
           <button id="avatar-random-btn" class="hud-btn avatar-random-btn" type="button">🎲 Випадковий</button>
         </div>
+
         <div class="avatar-form">
-          <div class="avatar-role-switch" role="group" aria-label="Тестова роль">
-            <button type="button" class="hud-btn is-active" data-role-choice="student">Учень</button>
-            <button type="button" class="hud-btn" data-role-choice="teacher">Вчитель (тест)</button>
+          <div class="avatar-tabs" role="tablist" aria-label="Розділи налаштування">
+            <button type="button" class="hud-btn avatar-tab-btn is-active" data-editor-tab="profile">Профіль</button>
+            <button type="button" class="hud-btn avatar-tab-btn" data-editor-tab="face">Обличчя</button>
+            <button type="button" class="hud-btn avatar-tab-btn" data-editor-tab="clothes">Одяг</button>
+            <button type="button" class="hud-btn avatar-tab-btn" data-editor-tab="acc">Аксесуари</button>
           </div>
 
-          <div id="teacher-entry-mode" class="avatar-role-switch" hidden role="group" aria-label="Позиція викладача">
-            <button type="button" class="hud-btn is-active" data-teacher-pos="sit">🪑 Сидіти за столом</button>
-            <button type="button" class="hud-btn" data-teacher-pos="stand">🚶 Стояти поруч</button>
+          <!-- Вкладка 1: Профіль -->
+          <div class="avatar-tab-panel" data-editor-panel="profile">
+            <div class="avatar-role-switch" role="group" aria-label="Тестова роль">
+              <button type="button" class="hud-btn is-active" data-role-choice="student">Учень</button>
+              <button type="button" class="hud-btn" data-role-choice="teacher">Вчитель (тест)</button>
+            </div>
+
+            <div id="teacher-entry-mode" class="avatar-role-switch" hidden role="group" aria-label="Позиція викладача">
+              <button type="button" class="hud-btn is-active" data-teacher-pos="sit">🪑 Сидіти за столом</button>
+              <button type="button" class="hud-btn" data-teacher-pos="stand">🚶 Стояти поруч</button>
+            </div>
+
+            <label class="journal-field">
+              <span>ПІБ (для класу та журналу)</span>
+              <input id="avatar-name" type="text" placeholder="Введіть реальне Прізвище та Ім'я">
+              <small id="avatar-name-error" class="avatar-error"></small>
+            </label>
+
+            <div class="avatar-grid">
+              <div class="journal-field">
+                <span>Стать / Стилістика</span>
+                <div class="avatar-bottom-switch" role="group" aria-label="Стать персонажа">
+                  <button type="button" class="hud-btn is-active" data-gender-choice="male">Чоловіча</button>
+                  <button type="button" class="hud-btn" data-gender-choice="female">Жіноча</button>
+                </div>
+              </div>
+              <label class="journal-field">
+                <span>Вік</span>
+                <select id="avatar-age">
+                  <option value="teen">Підліток</option>
+                  <option value="youth">Юність</option>
+                  <option value="adult">Дорослий</option>
+                </select>
+              </label>
+            </div>
           </div>
 
-          <label class="journal-field">
-            <span>ПІБ (для класу та журналу)</span>
-            <input id="avatar-name" type="text" placeholder="Введіть реальне Прізвище та Ім'я">
-            <small id="avatar-name-error" class="avatar-error"></small>
-          </label>
-
-          <div class="avatar-grid">
-            <label class="journal-field">
-              <span>Стать / Силует</span>
-              <select id="avatar-gender">
-                <option value="male">Чоловіча</option>
-                <option value="female">Жіноча</option>
-                <option value="neutral">Нейтральна</option>
-              </select>
-            </label>
-            <label class="journal-field">
-              <span>Вік</span>
-              <select id="avatar-age">
-                <option value="teen">Підліток</option>
-                <option value="youth">Юність</option>
-                <option value="adult">Дорослий</option>
-              </select>
-            </label>
-            <label class="journal-field">
-              <span>Одяг (верх)</span>
-              <select id="avatar-outfit">
-                <option value="tshirt">Футболка</option>
-                <option value="hoodie">Худі</option>
-                <option value="blazer">Піджак</option>
-                <option value="shirt">Сорочка з краваткою</option>
-                <option value="sweater">Светр</option>
-                <option value="labcoat">Лабораторний халат</option>
-                <option value="dress">Сукня</option>
-              </select>
-            </label>
-            <div id="avatar-bottom-wrap" class="journal-field">
-              <span>Низ</span>
-              <div class="avatar-bottom-switch" role="group" aria-label="Тип низу">
-                <button type="button" class="hud-btn is-active" data-bottom-choice="pants">Штани</button>
-                <button type="button" class="hud-btn" data-bottom-choice="skirt">Спідниця</button>
+          <!-- Вкладка 2: Обличчя і волосся -->
+          <div class="avatar-tab-panel" data-editor-panel="face" hidden>
+            <div class="avatar-grid">
+              <label class="journal-field">
+                <span>Зачіска</span>
+                <select id="avatar-hair"></select>
+              </label>
+              <label id="avatar-facial-hair-wrap" class="journal-field">
+                <span>Щетина / Борода</span>
+                <select id="avatar-facial-hair"></select>
+              </label>
+            </div>
+            <div class="avatar-swatches-list">
+              <div class="swatch-row">
+                <span class="swatch-label">Шкіра</span>
+                <div id="swatch-skin" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Волосся</span>
+                <div id="swatch-hair" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Очі</span>
+                <div id="swatch-eyes" class="swatch-grid"></div>
               </div>
             </div>
-            <label class="journal-field">
-              <span>Зачіска</span>
-              <select id="avatar-hair">
-                <option value="short">Коротка</option>
-                <option value="spiky">Їжачок</option>
-                <option value="parted">Проділ</option>
-                <option value="curly">Кучерява</option>
-                <option value="undercut">Андеркат</option>
-                <option value="long">Довга</option>
-                <option value="wavy">Хвиляста</option>
-                <option value="ponytail">Хвіст</option>
-                <option value="bob">Каре</option>
-                <option value="bun">Пучок</option>
-                <option value="braids">Косички</option>
-                <option value="none">Без волосся</option>
-              </select>
-            </label>
-            <label class="journal-field">
-              <span>Очі</span>
-              <select id="avatar-eyes">
-                <option value="#3b281e">Карі</option>
-                <option value="#2e6da4">Блакитні</option>
-                <option value="#2f7d4e">Зелені</option>
-                <option value="#7a5c2e">Горіхові</option>
-              </select>
-            </label>
-            <label id="avatar-facial-hair-wrap" class="journal-field">
-              <span>Щетина / Борода</span>
-              <select id="avatar-facial-hair">
-                <option value="none">Немає</option>
-                <option value="stubble">Щетина</option>
-                <option value="beard">Борода</option>
-              </select>
-            </label>
-            <label class="journal-field">
-              <span>Аксесуар</span>
-              <select id="avatar-accessory">
-                <option value="none">Немає</option>
-                <option value="glasses">Окуляри</option>
-                <option value="sunglasses">Сонцезахисні</option>
-                <option value="headphones">Навушники</option>
-                <option value="cap">Кепка</option>
-                <option value="beanie">Шапка біні</option>
-                <option value="headband">Обруч</option>
-                <option value="bowtie">Метелик</option>
-                <option value="scarf">Шарф</option>
-              </select>
-            </label>
           </div>
 
-          <div class="avatar-swatches-list">
-            <div class="swatch-row">
-              <span class="swatch-label">Шкіра</span>
-              <div id="swatch-skin" class="swatch-grid"></div>
+          <!-- Вкладка 3: Одяг і взуття -->
+          <div class="avatar-tab-panel" data-editor-panel="clothes" hidden>
+            <div class="avatar-grid">
+              <label class="journal-field">
+                <span>Одяг (верх)</span>
+                <select id="avatar-outfit"></select>
+              </label>
+              <label id="avatar-bottom-wrap" class="journal-field">
+                <span>Низ</span>
+                <select id="avatar-bottom"></select>
+              </label>
+              <label class="journal-field">
+                <span>Взуття</span>
+                <select id="avatar-shoes-style"></select>
+              </label>
             </div>
-            <div class="swatch-row">
-              <span class="swatch-label">Волосся</span>
-              <div id="swatch-hair" class="swatch-grid"></div>
+            <div class="avatar-swatches-list">
+              <div class="swatch-row">
+                <span class="swatch-label">Верх</span>
+                <div id="swatch-top" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Низ</span>
+                <div id="swatch-pants" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Взуття</span>
+                <div id="swatch-shoes" class="swatch-grid"></div>
+              </div>
             </div>
-            <div class="swatch-row">
-              <span class="swatch-label">Верх</span>
-              <div id="swatch-top" class="swatch-grid"></div>
+          </div>
+
+          <!-- Вкладка 4: Аксесуари -->
+          <div class="avatar-tab-panel" data-editor-panel="acc" hidden>
+            <div class="avatar-grid">
+              <label class="journal-field">
+                <span>Окуляри</span>
+                <select id="avatar-glasses"></select>
+              </label>
+              <label class="journal-field">
+                <span>Головний убір</span>
+                <select id="avatar-hat"></select>
+              </label>
+              <label class="journal-field avatar-field-wide">
+                <span>Додатковий аксесуар</span>
+                <select id="avatar-extra-acc"></select>
+              </label>
             </div>
-            <div class="swatch-row">
-              <span class="swatch-label">Низ</span>
-              <div id="swatch-pants" class="swatch-grid"></div>
-            </div>
-            <div class="swatch-row">
-              <span class="swatch-label">Взуття</span>
-              <div id="swatch-shoes" class="swatch-grid"></div>
+            <div class="avatar-swatches-list">
+              <div class="swatch-row">
+                <span class="swatch-label">Аксесуар</span>
+                <div id="swatch-acc" class="swatch-grid"></div>
+              </div>
             </div>
           </div>
 
@@ -326,6 +331,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=31"></script>
+  <script type="module" src="./js/main.js?v=32"></script>
 </body>
 </html>

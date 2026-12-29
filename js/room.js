@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=31';
-import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=31';
+import { createMaterials, createStandMaterial } from './materials.js?v=32';
+import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=32';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -106,6 +106,7 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMe
       row,
       col,
       deskId,
+      deskTopY: deskH,
       position: { x: x + cx, y: seatH, z: z + chairZ },
       lookAt: { x: -0.35, y: 1.45, z: -3.5 }
     });
@@ -302,6 +303,7 @@ function createTeacherArea(mats, seats, chairMeshes, decorMeshes) {
     row: 0,
     col: 0,
     deskId: 'desk-teacher',
+    deskTopY: h,
     position: { x: tx - 0.08, y: seatH, z: tz + chairZ },
     lookAt: { x: 0.4, y: 1.0, z: 1.2 }
   });

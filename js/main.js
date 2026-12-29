@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=31';
-import { initControls } from './controls.js?v=31';
-import { initBoard } from './board.js?v=31';
-import { initJournal } from './journal.js?v=31';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=31';
-import { initNetwork } from './network.js?v=31';
+import { buildRoom } from './room.js?v=32';
+import { initControls } from './controls.js?v=32';
+import { initBoard } from './board.js?v=32';
+import { initJournal } from './journal.js?v=32';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=32';
+import { initNetwork } from './network.js?v=32';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -77,14 +77,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'female',
       ageGroup: 'teen',
-      outfitStyle: 'sweater',
-      bottomStyle: 'skirt',
+      outfitStyle: 'cozy_sweater',
+      bottomStyle: 'pleated_skirt',
+      shoeStyle: 'flats',
       skinColor: '#f5cba7',
       topColor: '#b85364',
       pantsColor: '#2f3e4e',
-      hairStyle: 'long',
+      hairStyle: 'long_wavy',
       hairColor: '#3b261d',
-      accessory: 'glasses'
+      eyeColor: '#2f7d4e',
+      glasses: 'classic',
+      hat: 'none',
+      extraAccessory: 'stud_earrings'
     }
   },
   {
@@ -98,13 +102,17 @@ const DEMO_STUDENT_PRESETS = [
       gender: 'male',
       ageGroup: 'teen',
       outfitStyle: 'hoodie',
-      bottomStyle: 'pants',
+      bottomStyle: 'joggers',
+      shoeStyle: 'sneakers',
       skinColor: '#e5b288',
       topColor: '#2e7d57',
       pantsColor: '#22262c',
-      hairStyle: 'short',
+      hairStyle: 'short_fade',
       hairColor: '#1c1917',
-      accessory: 'none'
+      facialHair: 'none',
+      glasses: 'none',
+      hat: 'none',
+      extraAccessory: 'watch'
     }
   },
   {
@@ -117,14 +125,17 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'female',
       ageGroup: 'youth',
-      outfitStyle: 'tshirt',
-      bottomStyle: 'pants',
+      outfitStyle: 'blouse',
+      bottomStyle: 'jeans',
+      shoeStyle: 'sneakers',
       skinColor: '#fde2c8',
       topColor: '#4f5d95',
       pantsColor: '#3d4854',
       hairStyle: 'bun',
       hairColor: '#8b5e3c',
-      accessory: 'headphones'
+      glasses: 'none',
+      hat: 'none',
+      extraAccessory: 'headphones_ear'
     }
   },
   {
@@ -137,14 +148,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'male',
       ageGroup: 'teen',
-      outfitStyle: 'shirt',
-      bottomStyle: 'pants',
+      outfitStyle: 'shirt_tie',
+      bottomStyle: 'trousers',
+      shoeStyle: 'dress_shoes',
       skinColor: '#e5b288',
       topColor: '#d8dee2',
       pantsColor: '#1f3050',
-      hairStyle: 'parted',
+      hairStyle: 'side_part',
       hairColor: '#633c24',
-      accessory: 'cap'
+      facialHair: 'stubble',
+      glasses: 'none',
+      hat: 'cap',
+      extraAccessory: 'none'
     }
   },
   {
@@ -158,13 +173,16 @@ const DEMO_STUDENT_PRESETS = [
       gender: 'female',
       ageGroup: 'teen',
       outfitStyle: 'blazer',
-      bottomStyle: 'skirt',
+      bottomStyle: 'a_line_skirt',
+      shoeStyle: 'loafers',
       skinColor: '#f5cba7',
       topColor: '#6e588a',
       pantsColor: '#22262c',
       hairStyle: 'bob',
       hairColor: '#1c1917',
-      accessory: 'none'
+      glasses: 'none',
+      hat: 'headband',
+      extraAccessory: 'necklace'
     }
   },
   {
@@ -178,13 +196,17 @@ const DEMO_STUDENT_PRESETS = [
       gender: 'male',
       ageGroup: 'youth',
       outfitStyle: 'tshirt',
-      bottomStyle: 'pants',
+      bottomStyle: 'jeans',
+      shoeStyle: 'canvas',
       skinColor: '#c88c5c',
       topColor: '#3a6b8c',
       pantsColor: '#2f3e4e',
-      hairStyle: 'curly',
+      hairStyle: 'curly_short',
       hairColor: '#3b261d',
-      accessory: 'glasses'
+      facialHair: 'short_beard',
+      glasses: 'rect',
+      hat: 'none',
+      extraAccessory: 'none'
     }
   }
 ];

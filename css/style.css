@@ -571,8 +571,8 @@ canvas {
 
 .avatar-pose-switch {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
   width: 100%;
   padding: 3px;
   border-radius: 10px;
@@ -580,8 +580,8 @@ canvas {
 }
 
 .avatar-pose-switch .hud-btn {
-  padding: 5px 4px;
-  font-size: 11px;
+  padding: 5px 2px;
+  font-size: 10.5px;
 }
 
 .avatar-random-btn {
@@ -594,6 +594,32 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.avatar-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.avatar-tab-btn {
+  padding: 6px 4px;
+  font-size: 12px;
+}
+
+.avatar-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 215px;
+}
+
+.avatar-field-wide {
+  grid-column: 1 / -1;
 }
 
 .avatar-role-switch,

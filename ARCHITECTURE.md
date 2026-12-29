@@ -23,26 +23,27 @@
 - **Монітор на столі вчителя:** панель викладача зі статистикою відвідувань та списком учнів із піднятою рукою.
 - **Стенди на старті:** прості моделі білих рамок із процедурною `CanvasTexture`, де відображається лише чітка українська назва стенда та унікальний `standId` (для подальшої заміни на реальні плакати з `assets/textures/`).
 - **Аватари (Етап 3):** легкі стилізовані 3D-аватари (`~1.62 м`, без зовнішніх `.glb` чи важких текстур):
-  - Торс виліплений через `LatheGeometry` із статевими пропорціями (`male`/`female`/`neutral`), коміром, манжетами й подолом; руки з окремим `elbowPivot` і долонями (без щілин у плечах/ліктях), ноги через `CapsuleGeometry` + стилізовані кросівки на `y = 0`.
-  - Виразне обличчя по радіусу голови `headR`: очі з білком, райдужкою, зіницею, бліком та морганням раз на 3–6 с, брови, ніс, вуха, легкий рум'янець, посмішка.
-  - 12 перероблених зачісок (перекривні сфери, капсули та криві пасма `CatmullRomCurve3`/`TubeGeometry`), окуляри з дужками на вуха, автоматичне притискання верхівки волосся під головними уборами.
-  - Природна сидяча поза (руки зігнуті в ліктях поверх стільниці) та природний згин піднятої руки.
+  - Суворе розділення чоловічої (`male`) та жіночої (`female`) стилістики в `normalizeProfile()` та в конструкторі (окремі каталоги зачісок, одягу, низу, взуття, аксесуарів; борода/щетина блокуються для `female`).
+  - Торс виліплений через `LatheGeometry`, руки з глибоким плечем та `elbowPivot`, ноги через `CapsuleGeometry` (штани до щиколотки без оголених колін), контурна підошва взуття, замкнені форми спідниць/суконь без прямокутних «фартухів».
+  - Кожна зачіска розділена на `hairCrown` і `hairLower`: при вдягнутих кепці/біні/береті `hairCrown` повністю ховається, а `hairLower` опускається під кант.
+  - Щетина й борода будуються строго на передній півсфері `+Z` (`CanvasTexture` для щетини та 3D-дуги по щелепі для вусів/бороди), потилиця `-Z` чиста.
+  - Посадка за партою: аналітична 2-суглобова ІК (`solveSeatedArmIK`) точно вкладає передпліччя й кисті **на поверхню стільниці `deskTopY`** (`0.74 м` для учнів, `0.76 м` для вчителя).
 - **Таблички імен (`THREE.Sprite`):** компактний напівпрозорий бейдж із кутовим обмеженням масштабу на близькій відстані (`dist < 1.8 м` пригашується) та приховуванням у ракурсі `Екран і дошка` (лишається лише делікатний індикатор `✋`/`🎤`), щоб не перекривати дошку й презентацію.
 - **Компонування HUD:** верхня панель (`11room · Кабінет №11`, `Сесія`, `Персонаж`, `Демо`, `?`, `Сховати`); нижня панель обмежена основними діями (`Огляд`, `Екран`, `Від парти`/`Моє місце`, `✋ Рука`, `Камера ▾` з випадаючим меню для `Робоче місце вчителя`, `1-а/3-я особа`, `Ходити/Сісти`, швидких реакцій) + компактний блок зуму `− 1× ＋`.
 - **Посадка (Етап 3):** вільний вибір будь-якого з 30 учнівських місць у вільному режимі; під час «Навчальної сесії» місце учня фіксується, а стіл учителя заблокований для учнів.
 
 ## Структура файлів і призначення модулів
 
-- `index.html` — точка входу, адаптивний `viewport` під смартфони, `importmap` для `three` і `three/addons/`, підключення стилів і `js/main.js`, контейнер `#hud` (з випадаючим меню `#camera-popover`) та модалка конструктора персонажа зі свотчами кольорів.
+- `index.html` — точка входу, адаптивний `viewport` під смартфони, `importmap` для `three` і `three/addons/`, підключення стилів і `js/main.js`, контейнер `#hud` (з випадаючим меню `#camera-popover`) та модалка конструктора персонажа з 4 вкладками (`Профіль`, `Обличчя`, `Одяг`, `Аксесуари`) і свотчами кольорів.
 - `css/style.css` — повноекранний `canvas` без скролу (`overflow: hidden`), адаптивний HUD під десктоп і вузькі смартфони (`390px`), світлий студійний фон прев'ю аватара та палітра свотчів.
 - `js/main.js` — ініціалізація WebGL-рендерера (`ACESFilmicToneMapping`, `SRGBColorSpace`, `PCFSoftShadowMap`), IBL (`RoomEnvironment`), сцени, камери, обробка `resize`, заморозка тіней і цикл `requestAnimationFrame`.
 - `js/materials.js` — бібліотека процедурних PBR-матеріалів (`MeshStandardMaterial`, процедурні `CanvasTexture` для `map`, `bumpMap`, `roughnessMap`, генератор текстур для стендів-заглушок і м'яких контактних тіней).
-- `js/room.js` — 3D-геометрія кабінету біології та екології №11 (підлога, стіни, виступ, двері, вікна з жалюзі й радіаторами, труби, 15 учнівських парт / 30 місць, стіл учителя, екран на тринозі, дошка, 16 стендів, стельові LED-світильники та проєктор, освітлення).
+- `js/room.js` — 3D-геометрія кабінету біології та екології №11 (підлога, стіни, виступ, двері, вікна з жалюзі й радіаторами, труби, 15 учнівських парт / 30 місць із `deskTopY`, стіл учителя, екран на тринозі, дошка, 16 стендів, стельові LED-світильники та проєктор, освітлення).
 - `js/decor.js` — навчальні 3D-моделі кабінету (анатомічний скелет людини, акваріум із рибками, клітка з хом'яком у 15с циклі сну/бігу, мікроскоп, 4 види вазонів).
 - `js/controls.js` — керування камерою та навігація (`OrbitControls`, швидкі ракурси, посадка за вільну парту, блокування місця вчителя для учнів, перемикання 1-ї/3-ї особи, оптичний зум на екран/дошку, кліки по стендах, вимикачах, журналу та аватарах).
 - `js/board.js` — інтерактивний проєкційний екран на тринозі, динамічна зелена класна дошка та панель монітора вчителя (`updateChalkboard`, `updateTeacherMonitor`, `setScreenPlaceholder`, `setScreenImage`).
 - `js/journal.js` — класний журнал на столі вчителя: налаштування сесії (група, дата, тема уроку), розумна фіксація присутності за `uid` без дублікатів, журнал подій `events`, синхронізація з дошкою й монітором, експорт звіту у Word (`.doc`) з таблицею та друк.
-- `js/avatars.js` — конструктор стилізованих 3D-аватарів (`createAvatar`, `initAvatars`, `initAvatarEditor`), редактор персонажа зі свотчами кольорів, роздільним вибором верху/низу і 360° студійним прев'ю (`Спереду`/`Ззаду`/`Сидить`), збереження профілю у `localStorage` (`11room_profile_v1`), розумне керування табличками імен.
+- `js/avatars.js` — конструктор стилізованих 3D-аватарів (`createAvatar`, `normalizeProfile`, `initAvatars`, `initAvatarEditor`), розділені чоловічі/жіночі каталоги, 360° студійне прев'ю (`Спереду`/`Обличчя`/`Ззаду`/`Сидить`), збереження профілю у `localStorage` (`11room_profile_v1`).
 - `js/network.js` — мультиплеєр (Firebase Realtime Database) та голосовий чат.
 - `assets/textures/` — текстури стендів (`*.webp`) та навчальні слайди.
 
@@ -55,23 +56,28 @@
   accountName: string,  // ім'я акаунта (заглушка до підключення Google Auth)
   role: 'student' | 'teacher',
   teacherEntryMode: 'sit' | 'stand',
-  gender: 'male' | 'female' | 'neutral',
+  gender: 'male' | 'female',
   ageGroup: 'teen' | 'youth' | 'adult',
-  outfitStyle: 'tshirt' | 'hoodie' | 'blazer' | 'shirt' | 'sweater' | 'labcoat' | 'dress',
-  bottomStyle: 'pants' | 'skirt',
+  outfitStyle: string,      // з OUTFIT_CATALOG[gender]
+  bottomStyle: string,      // з BOTTOM_CATALOG[gender] (приховано для dress_*)
+  shoeStyle: string,        // з SHOE_CATALOG[gender]
   skinColor: string,
   topColor: string,
   pantsColor: string,
   shoeColor: string,
-  hairStyle: 'short' | 'spiky' | 'parted' | 'curly' | 'undercut' | 'long' | 'wavy' | 'ponytail' | 'bob' | 'bun' | 'braids' | 'none',
+  hairStyle: string,        // з HAIR_CATALOG[gender]
   hairColor: string,
   eyeColor: string,
-  facialHair: 'none' | 'stubble' | 'beard',
-  accessory: 'none' | 'glasses' | 'sunglasses' | 'headphones' | 'cap' | 'beanie' | 'headband' | 'bowtie' | 'scarf'
+  facialHair: 'none' | 'stubble' | 'mustache' | 'goatee' | 'short_beard' | 'full_beard', // 'none' для female
+  glasses: 'none' | 'classic' | 'round' | 'rect' | 'sunglasses',
+  hat: string,              // з HAT_CATALOG[gender]
+  extraAccessory: string,   // з EXTRA_ACC_CATALOG[gender]
+  accessoryColor: string
 }
 ```
 
 - `createAvatar(profile)` → екземпляр `{ group, hitMeshes, profile, isHandRaised, isSpeaking, setSeated, setPosition, setWalking, setHandRaised, setSpeaking, triggerReaction, setLookAngles, setVisible, setNameplateVisible, update(dt, camera, opts), dispose }`.
+- `normalizeProfile(raw)` → валідує та очищає профіль за каталогами обраної статі.
 - `initAvatars(scene)` → `{ spawnAvatar(profile), removeAvatar(uid), getAvatar(uid), getAllAvatars(), getHitMeshes(), update(dt, camera, opts) }`.
 - `initAvatarEditor({ onEnter, onInspectWithoutAvatar })` → `{ open(), close(), getProfile() }`.
 
