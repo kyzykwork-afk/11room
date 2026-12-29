@@ -506,8 +506,8 @@ function createHamsterCage(mats, decorMeshes) {
   houseRoof.position.set(houseX, houseY + 0.095, houseZ);
   group.add(houseRoof);
 
-  const doorHole = new THREE.Mesh(new THREE.CircleGeometry(0.022, 8), darkVoidMat);
-  doorHole.position.set(houseX + 0.02, houseY + 0.026, houseZ + 0.056);
+  const doorHole = new THREE.Mesh(new THREE.CircleGeometry(0.030, 10), darkVoidMat);
+  doorHole.position.set(houseX + 0.015, houseY + 0.028, houseZ + 0.056);
   group.add(doorHole);
 
   // Червоне бігове колесо праворуч
@@ -591,18 +591,46 @@ function createHamsterCage(mats, decorMeshes) {
   }
   group.add(hamsterGroup);
 
-  let state = 'wheel';
-  let stateTimer = 7.5;
+  // Індикатор сну «Zzz» над будиночком
+  const sleepCanvas = document.createElement('canvas');
+  sleepCanvas.width = 128;
+  sleepCanvas.height = 64;
+  const sCtx = sleepCanvas.getContext('2d');
+  sCtx.fillStyle = 'rgba(20, 34, 48, 0.78)';
+  sCtx.beginPath();
+  sCtx.roundRect(10, 10, 108, 44, 18);
+  sCtx.fill();
+  sCtx.strokeStyle = 'rgba(180, 220, 255, 0.75)';
+  sCtx.lineWidth = 2.5;
+  sCtx.stroke();
+  sCtx.fillStyle = '#ffffff';
+  sCtx.font = 'bold 26px system-ui, sans-serif';
+  sCtx.textAlign = 'center';
+  sCtx.textBaseline = 'middle';
+  sCtx.fillText('💤 Zzz', 64, 33);
+
+  const sleepTex = new THREE.CanvasTexture(sleepCanvas);
+  sleepTex.colorSpace = THREE.SRGBColorSpace;
+  const sleepSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: sleepTex, transparent: true, depthWrite: false })
+  );
+  sleepSprite.scale.set(0.16, 0.08, 1);
+  sleepSprite.position.set(houseX, houseY + 0.16, houseZ);
+  group.add(sleepSprite);
+
+  let state = 'house';
+  let stateTimer = 15.0;
   let runPhase = 0;
 
   function update(dt) {
     stateTimer -= dt;
     if (stateTimer <= 0) {
       state = state === 'wheel' ? 'house' : 'wheel';
-      stateTimer = state === 'wheel' ? (7 + Math.random() * 4) : (5 + Math.random() * 3);
+      stateTimer = 15.0;
     }
 
     if (state === 'wheel') {
+      sleepSprite.visible = false;
       runPhase += dt * 11;
       wheelGroup.rotation.z -= dt * 7.5;
       hamsterGroup.position.set(
@@ -613,11 +641,13 @@ function createHamsterCage(mats, decorMeshes) {
       hamsterGroup.rotation.y = Math.PI / 2;
       hamsterGroup.scale.setScalar(1.0);
     } else {
+      sleepSprite.visible = true;
       runPhase += dt * 2.4;
-      hamsterGroup.position.set(houseX, houseY + 0.022, houseZ + 0.01);
+      hamsterGroup.position.set(houseX + 0.015, houseY + 0.022, houseZ + 0.034);
       hamsterGroup.rotation.y = 0;
       const breath = 1 + Math.sin(runPhase) * 0.05;
-      hamsterGroup.scale.set(breath, 0.92, breath);
+      hamsterGroup.scale.set(breath, 0.90, breath);
+      sleepSprite.position.y = houseY + 0.16 + Math.sin(runPhase * 0.8) * 0.012;
     }
   }
 
