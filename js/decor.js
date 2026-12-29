@@ -536,13 +536,14 @@ function createHamsterCage(mats, decorMeshes) {
     wheelGroup.add(spoke);
   }
 
-  // Металева сітка клітки
+  // Металева сітка клітки (периметр + вертикальні перепендикулярні прути + решітка зверху)
   const cageH = 0.28;
-  const cageTopY = cageY + 0.085 + cageH;
+  const cageBottomY = cageY + 0.085;
+  const cageTopY = cageBottomY + cageH;
   for (const cx of [-0.25, 0.25]) {
     for (const cz of [-0.165, 0.165]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, cageH, 6), wireMat);
-      post.position.set(cx, cageY + 0.085 + cageH / 2, cz);
+      post.position.set(cx, cageBottomY + cageH / 2, cz);
       group.add(post);
     }
   }
@@ -558,6 +559,52 @@ function createHamsterCage(mats, decorMeshes) {
       group.add(bar);
     }
   }
+
+  // Вертикальні (перпендикулярні) прути по всьому периметру
+  const vX = [];
+  for (let x = -0.22; x <= 0.221; x += 0.04) vX.push(Number(x.toFixed(3)));
+  const vZ = [];
+  for (let z = -0.13; z <= 0.131; z += 0.043) vZ.push(Number(z.toFixed(3)));
+
+  const vBarGeo = new THREE.BoxGeometry(0.0028, cageH, 0.0028);
+  const vBars = new THREE.InstancedMesh(vBarGeo, wireMat, vX.length * 2 + vZ.length * 2);
+  const dummy = new THREE.Object3D();
+  let vIdx = 0;
+  for (const x of vX) {
+    for (const z of [-0.165, 0.165]) {
+      dummy.position.set(x, cageBottomY + cageH / 2, z);
+      dummy.updateMatrix();
+      vBars.setMatrixAt(vIdx++, dummy.matrix);
+    }
+  }
+  for (const z of vZ) {
+    for (const x of [-0.25, 0.25]) {
+      dummy.position.set(x, cageBottomY + cageH / 2, z);
+      dummy.updateMatrix();
+      vBars.setMatrixAt(vIdx++, dummy.matrix);
+    }
+  }
+  vBars.instanceMatrix.needsUpdate = true;
+  group.add(vBars);
+
+  // Решітка зверху (поперечні та поздовжні прути на даху клітки)
+  const topZBars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0028, 0.0028, 0.33), wireMat, vX.length);
+  vX.forEach((x, i) => {
+    dummy.position.set(x, cageTopY, 0);
+    dummy.updateMatrix();
+    topZBars.setMatrixAt(i, dummy.matrix);
+  });
+  topZBars.instanceMatrix.needsUpdate = true;
+  group.add(topZBars);
+
+  const topXBars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.50, 0.0028, 0.0028), wireMat, vZ.length);
+  vZ.forEach((z, i) => {
+    dummy.position.set(0, cageTopY, z);
+    dummy.updateMatrix();
+    topXBars.setMatrixAt(i, dummy.matrix);
+  });
+  topXBars.instanceMatrix.needsUpdate = true;
+  group.add(topXBars);
 
   // Невидимий легкий об'єм клітки для зручного hover/кліку
   const hitBox = new THREE.Mesh(
