@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=19';
-import { initControls } from './controls.js?v=19';
-import { initBoard } from './board.js?v=19';
-import { initJournal } from './journal.js?v=19';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=19';
-import { initNetwork } from './network.js?v=19';
+import { buildRoom } from './room.js?v=20';
+import { initControls } from './controls.js?v=20';
+import { initBoard } from './board.js?v=20';
+import { initJournal } from './journal.js?v=20';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=20';
+import { initNetwork } from './network.js?v=20';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -468,6 +468,19 @@ try {
       } else {
         avatar.setLookAngles(0, 0);
       }
+    },
+    onPresetSelect: (name) => {
+      if (name === 'teacher' && userProfile?.role === 'teacher') {
+        const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
+        if (teacherSeat) {
+          applyUserSeat(teacherSeat);
+          controlsState.sitAtSeat(teacherSeat);
+          updateHudControls();
+          return true;
+        }
+      }
+      updateHudControls();
+      return false;
     },
     onViewModeChange: (viewMode) => {
       if (userProfile) {

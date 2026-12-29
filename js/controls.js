@@ -52,6 +52,7 @@ export function initControls(
     onStandUp = null,
     onWalkMove = null,
     onCameraLook = null,
+    onPresetSelect = null,
     onAvatarClick = null,
     onViewModeChange = null,
     chalkboardMesh = null,
@@ -162,6 +163,13 @@ export function initControls(
 
     stopWalking();
     setTargetFov(DEFAULT_FOV);
+
+    if (onPresetSelect?.(name) === true) {
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.preset === name);
+      });
+      return;
+    }
 
     if (name === 'teacher' || name === 'desk') {
       const lookDir = preset.target.clone().sub(preset.position).normalize();
