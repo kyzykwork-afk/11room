@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=12';
-import { initControls } from './controls.js?v=12';
-import { initBoard } from './board.js?v=12';
-import { initJournal } from './journal.js?v=12';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=12';
-import { initNetwork } from './network.js?v=12';
+import { buildRoom } from './room.js?v=13';
+import { initControls } from './controls.js?v=13';
+import { initBoard } from './board.js?v=13';
+import { initJournal } from './journal.js?v=13';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=13';
+import { initNetwork } from './network.js?v=13';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -341,6 +341,7 @@ try {
     journalMeshes: roomData.journalMeshes,
     floorMesh: roomData.floorMesh,
     colliders: roomData.colliders,
+    canFreeRoam: () => !userProfile,
     getAvatarHitMeshes: () => avatarsState?.getHitMeshes?.() || [],
     onOpenJournal: () => journalState.openModal(),
     onSeatSelect: (seat) => {

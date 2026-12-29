@@ -172,12 +172,12 @@ export function createAvatar(profile) {
   tagHit(pelvis);
   hipPivot.add(pelvis);
 
-  // Якщо обрано спідницю — додаємо легку трапецієподібну спідницю поверх тазу
+  // Якщо обрано спідницю або сукню — додаємо легку трапецієподібну спідницю поверх тазу
   let skirtMesh = null;
-  if (p.outfitStyle === 'skirt') {
+  if (p.outfitStyle === 'skirt' || p.outfitStyle === 'dress') {
     skirtMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(waistRadius * 1.08, hipWidth * 0.76, 0.24, 12),
-      pantsMat
+      new THREE.CylinderGeometry(waistRadius * 1.08, hipWidth * 0.78, 0.25, 12),
+      p.outfitStyle === 'dress' ? topMat : pantsMat
     );
     skirtMesh.scale.set(1.05, 1, 0.74);
     skirtMesh.position.set(0, -0.05, 0.02);
@@ -190,7 +190,7 @@ export function createAvatar(profile) {
     const thighPivot = new THREE.Group();
     thighPivot.position.set(offsetX, -0.01, 0);
 
-    const thighMat = p.outfitStyle === 'skirt' ? skinMat : pantsMat;
+    const thighMat = (p.outfitStyle === 'skirt' || p.outfitStyle === 'dress') ? skinMat : pantsMat;
     const thigh = new THREE.Mesh(new THREE.CylinderGeometry(legRadius, legRadius * 0.85, 0.30, 8), thighMat);
     thigh.position.set(0, -0.15, 0);
     thigh.castShadow = true;
@@ -221,11 +221,12 @@ export function createAvatar(profile) {
   const torsoGroup = new THREE.Group();
   hipPivot.add(torsoGroup);
 
+  const torsoMat = p.outfitStyle === 'labcoat' ? innerShirtMat : topMat;
+
   if (isFemale) {
-    // Нижня частина тулуба (від тазу до талії — плавне звуження)
     const lowerTorso = new THREE.Mesh(
       new THREE.CylinderGeometry(waistRadius, hipWidth * 0.50, 0.17, 10),
-      topMat
+      torsoMat
     );
     lowerTorso.scale.set(1.02, 1, 0.65);
     lowerTorso.position.set(0, 0.16, 0);
@@ -233,10 +234,9 @@ export function createAvatar(profile) {
     tagHit(lowerTorso);
     torsoGroup.add(lowerTorso);
 
-    // Верхня частина тулуба (грудна клітка і вузькі плечі)
     const upperTorso = new THREE.Mesh(
       new THREE.CylinderGeometry(chestRadiusTop, waistRadius, 0.27, 10),
-      topMat
+      torsoMat
     );
     upperTorso.scale.set(1.05, 1, 0.70);
     upperTorso.position.set(0, 0.37, 0);
@@ -244,19 +244,17 @@ export function createAvatar(profile) {
     tagHit(upperTorso);
     torsoGroup.add(upperTorso);
 
-    // Делікатний акцент бюсту для чіткого жіночого силуету
     const chestAccent = new THREE.Mesh(
       new THREE.SphereGeometry(0.082, 8, 6),
-      topMat
+      torsoMat
     );
     chestAccent.scale.set(1.22, 0.75, 0.68);
     chestAccent.position.set(0, 0.38, 0.045);
     torsoGroup.add(chestAccent);
   } else {
-    // Чоловічий або нейтральний тулуб (виразні широкі плечі)
     const torso = new THREE.Mesh(
       new THREE.CylinderGeometry(chestRadiusTop, waistRadius, 0.44, 10),
-      topMat
+      torsoMat
     );
     torso.scale.set(1.08, 1, 0.64);
     torso.position.set(0, 0.30, 0);
@@ -265,7 +263,7 @@ export function createAvatar(profile) {
     torsoGroup.add(torso);
   }
 
-  // Деталі одягу (Худі / Піджак)
+  // Деталі одягу
   if (p.outfitStyle === 'hoodie') {
     const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.025, 6, 12), topMat);
     hoodCollar.rotation.x = Math.PI / 2 + 0.15;
@@ -286,15 +284,45 @@ export function createAvatar(profile) {
       lapel.rotation.z = side * 0.18;
       torsoGroup.add(lapel);
     }
+  } else if (p.outfitStyle === 'shirt') {
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.015, 6, 12), innerShirtMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.51, 0.01);
+    torsoGroup.add(collar);
+
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.22, 0.018), accentMat);
+    tie.position.set(0, 0.37, chestRadiusTop * 0.63);
+    torsoGroup.add(tie);
+  } else if (p.outfitStyle === 'sweater') {
+    const turtleneck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.066, 0.06, 10), topMat);
+    turtleneck.position.set(0, 0.53, 0);
+    torsoGroup.add(turtleneck);
+  } else if (p.outfitStyle === 'labcoat') {
+    const innerTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.02), topMat);
+    innerTop.position.set(0, 0.34, chestRadiusTop * 0.58);
+    torsoGroup.add(innerTop);
+
+    const coatSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(waistRadius * 1.04, hipWidth * 0.62, 0.22, 10),
+      innerShirtMat
+    );
+    coatSkirt.scale.set(1.04, 1, 0.68);
+    coatSkirt.position.set(0, -0.02, 0);
+    torsoGroup.add(coatSkirt);
   }
 
-  // --- Руки ---
+  // --- Руки з плавними плечовими з'єднаннями ---
   function buildArm(side) {
     const armPivot = new THREE.Group();
-    armPivot.position.set(side * (shoulderW * 0.52 + armRadius * 0.75), 0.48, 0);
+    armPivot.position.set(side * (shoulderW * 0.50 + armRadius * 0.45), 0.47, 0);
 
-    const sleeveLen = p.outfitStyle === 'hoodie' || p.outfitStyle === 'blazer' ? 0.34 : 0.20;
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(armRadius, armRadius * 0.85, sleeveLen, 8), topMat);
+    const armTopMat = p.outfitStyle === 'labcoat' ? innerShirtMat : topMat;
+    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(armRadius * 1.05, 8, 6), armTopMat);
+    armPivot.add(shoulderCap);
+
+    const isLongSleeve = ['hoodie', 'blazer', 'shirt', 'sweater', 'labcoat'].includes(p.outfitStyle);
+    const sleeveLen = isLongSleeve ? 0.34 : 0.19;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(armRadius, armRadius * 0.85, sleeveLen, 8), armTopMat);
     sleeve.position.set(0, -sleeveLen / 2, 0);
     sleeve.castShadow = true;
     armPivot.add(sleeve);
@@ -341,57 +369,105 @@ export function createAvatar(profile) {
   tagHit(head);
   headGroup.add(head);
 
+  // --- Вуха ---
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), skinMat);
+    ear.scale.set(0.45, 1.1, 0.75);
+    ear.position.set(side * 0.110, -0.002, -0.004);
+    headGroup.add(ear);
+  }
+
+  // --- Ніс ---
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.036, 6), skinMat);
+  nose.rotation.x = Math.PI * 0.42;
+  nose.position.set(0, -0.010, 0.114);
+  headGroup.add(nose);
+
+  // --- Рот / Губи ---
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: isFemale ? '#c45b64' : '#a8655e',
+    roughness: 0.6
+  });
+  disposables.push(lipMat);
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.018, 0.0045, 6, 10, Math.PI * 0.85),
+    lipMat
+  );
+  mouth.rotation.z = Math.PI + Math.PI * 0.075;
+  mouth.rotation.x = 0.25;
+  mouth.position.set(0, -0.044, 0.104);
+  headGroup.add(mouth);
+
+  // --- Делікатний рум'янець для жіночого/підліткового обличчя ---
+  if (isFemale || p.ageGroup === 'teen') {
+    const blushMat = new THREE.MeshStandardMaterial({
+      color: '#e68a8a',
+      transparent: true,
+      opacity: isFemale ? 0.38 : 0.20,
+      roughness: 0.9
+    });
+    disposables.push(blushMat);
+    for (const bx of [-0.056, 0.056]) {
+      const blush = new THREE.Mesh(new THREE.CircleGeometry(0.018, 8), blushMat);
+      blush.position.set(bx, -0.018, 0.100);
+      blush.rotation.y = bx < 0 ? -0.45 : 0.45;
+      headGroup.add(blush);
+    }
+  }
+
   // --- Очі (білок + кольорова райдужка + вії/брови) ---
-  for (const ex of [-0.040, 0.040]) {
+  for (const ex of [-0.038, 0.038]) {
     const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), scleraMat);
     sclera.scale.set(1, 1, 0.55);
-    sclera.position.set(ex, 0.01, 0.102);
+    sclera.position.set(ex, 0.012, 0.102);
     headGroup.add(sclera);
 
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 6), eyeIrisMat);
     iris.scale.set(1, 1, 0.5);
-    iris.position.set(ex, 0.01, 0.108);
+    iris.position.set(ex, 0.012, 0.108);
     headGroup.add(iris);
 
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 6), darkMat);
-    pupil.position.set(ex, 0.01, 0.112);
+    pupil.position.set(ex, 0.012, 0.112);
     headGroup.add(pupil);
 
-    // Брови / вії
+    // Брови
     const brow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.028, isFemale ? 0.005 : 0.008, 0.006),
+      new THREE.BoxGeometry(0.028, isFemale ? 0.0045 : 0.008, 0.006),
       hairMat
     );
-    brow.position.set(ex, 0.032, 0.106);
+    brow.position.set(ex, 0.034, 0.106);
     brow.rotation.z = ex < 0 ? 0.06 : -0.06;
     headGroup.add(brow);
   }
 
-  // --- Щетина / Борода ---
-  if (p.facialHair === 'stubble') {
-    const stubble = new THREE.Mesh(
-      new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.36),
-      hairMat
-    );
-    stubble.scale.set(1.01, 0.98, 1.02);
-    headGroup.add(stubble);
-  } else if (p.facialHair === 'beard') {
-    const beard = new THREE.Mesh(
-      new THREE.SphereGeometry(0.118, 10, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45),
-      hairMat
-    );
-    beard.position.set(0, -0.018, 0.01);
-    beard.scale.set(1.02, 1.15, 1.04);
-    headGroup.add(beard);
+  // --- Щетина / Борода (ніколи не відображається на жіночому аватарі) ---
+  if (!isFemale) {
+    if (p.facialHair === 'stubble') {
+      const stubble = new THREE.Mesh(
+        new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.36),
+        hairMat
+      );
+      stubble.scale.set(1.01, 0.98, 1.02);
+      headGroup.add(stubble);
+    } else if (p.facialHair === 'beard') {
+      const beard = new THREE.Mesh(
+        new THREE.SphereGeometry(0.118, 10, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45),
+        hairMat
+      );
+      beard.position.set(0, -0.018, 0.01);
+      beard.scale.set(1.02, 1.15, 1.04);
+      headGroup.add(beard);
+    }
   }
 
-  // --- Зачіска (9 варіантів) ---
+  // --- Зачіска (12 варіантів) ---
   if (p.hairStyle !== 'none') {
     const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.120, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.120, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
       hairMat
     );
-    cap.rotation.x = -0.15;
+    cap.rotation.x = -0.18;
     headGroup.add(cap);
 
     if (p.hairStyle === 'spiky') {
@@ -407,13 +483,28 @@ export function createAvatar(profile) {
       sideWave.position.set(-0.04, 0.095, 0.06);
       sideWave.rotation.z = 0.18;
       headGroup.add(sideWave);
-    } else if (p.hairStyle === 'long') {
+    } else if (p.hairStyle === 'curly') {
+      for (let i = 0; i < 9; i++) {
+        const ang = (i / 9) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 6), hairMat);
+        puff.position.set(Math.cos(ang) * 0.082, 0.075 + (i % 2) * 0.025, Math.sin(ang) * 0.078);
+        headGroup.add(puff);
+      }
+    } else if (p.hairStyle === 'undercut') {
+      const topWave = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.055, 0.15), hairMat);
+      topWave.position.set(0.01, 0.112, 0.015);
+      topWave.rotation.z = -0.10;
+      headGroup.add(topWave);
+    } else if (p.hairStyle === 'long' || p.hairStyle === 'wavy') {
       const drape = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.10), hairMat);
       drape.position.set(0, -0.09, -0.062);
       headGroup.add(drape);
       for (const sx of [-0.095, 0.095]) {
-        const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.02, 0.22, 6), hairMat);
-        strand.position.set(sx, -0.05, 0.03);
+        const strand = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.024, p.hairStyle === 'wavy' ? 0.032 : 0.020, 0.24, 6),
+          hairMat
+        );
+        strand.position.set(sx, -0.06, 0.025);
         headGroup.add(strand);
       }
     } else if (p.hairStyle === 'ponytail') {
@@ -422,8 +513,8 @@ export function createAvatar(profile) {
       tail.rotation.x = 0.35;
       headGroup.add(tail);
     } else if (p.hairStyle === 'bob') {
-      const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.136, 0.15, 10), hairMat);
-      bob.position.set(0, -0.02, -0.028);
+      const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.136, 0.14, 10), hairMat);
+      bob.position.set(0, -0.015, -0.032);
       headGroup.add(bob);
     } else if (p.hairStyle === 'bun') {
       const bun = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 6), hairMat);
@@ -439,21 +530,21 @@ export function createAvatar(profile) {
     }
   }
 
-  // --- Аксесуар (6 варіантів) ---
+  // --- Аксесуар (9 варіантів) ---
   if (p.accessory === 'glasses' || p.accessory === 'sunglasses') {
     const isSun = p.accessory === 'sunglasses';
-    for (const gx of [-0.040, 0.040]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.004, 6, 12), darkMat);
-      rim.position.set(gx, 0.01, 0.114);
+    for (const gx of [-0.038, 0.038]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.004, 6, 12), darkMat);
+      rim.position.set(gx, 0.012, 0.114);
       headGroup.add(rim);
       if (isSun) {
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 10), darkMat);
-        lens.position.set(gx, 0.01, 0.113);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.022, 10), darkMat);
+        lens.position.set(gx, 0.012, 0.113);
         headGroup.add(lens);
       }
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.005, 0.005), darkMat);
-    bridge.position.set(0, 0.012, 0.114);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.005, 0.005), darkMat);
+    bridge.position.set(0, 0.014, 0.114);
     headGroup.add(bridge);
   } else if (p.accessory === 'headphones') {
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.012, 6, 14, Math.PI), darkMat);
@@ -475,11 +566,38 @@ export function createAvatar(profile) {
     visor.position.set(0, 0.035, 0.11);
     visor.rotation.x = 0.15;
     headGroup.add(visor);
+  } else if (p.accessory === 'beanie') {
+    const beanie = new THREE.Mesh(
+      new THREE.SphereGeometry(0.126, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      accentMat
+    );
+    beanie.position.set(0, 0.024, -0.01);
+    beanie.rotation.x = -0.18;
+    headGroup.add(beanie);
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 6), accentMat);
+    pom.position.set(0, 0.15, -0.03);
+    headGroup.add(pom);
   } else if (p.accessory === 'headband') {
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.121, 0.011, 6, 16, Math.PI), accentMat);
     band.rotation.x = -0.25;
     band.position.set(0, 0.025, 0.01);
     headGroup.add(band);
+  } else if (p.accessory === 'bowtie') {
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.036, 4), accentMat);
+      wing.rotation.z = side * (Math.PI / 2);
+      wing.position.set(side * 0.018, 0.51, 0.072);
+      hipPivot.add(wing);
+    }
+  } else if (p.accessory === 'scarf') {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.024, 6, 14), accentMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, 0.525, 0.008);
+    hipPivot.add(ring);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.16, 0.02), accentMat);
+    tail.position.set(0.032, 0.43, 0.088);
+    tail.rotation.z = -0.08;
+    hipPivot.add(tail);
   }
 
   // --- Індикатор активного мікрофона ---
@@ -529,10 +647,10 @@ export function createAvatar(profile) {
       const dz = seatObject.lookAt.z - seatObject.position.z;
       root.rotation.y = Math.atan2(dx, dz);
 
-      // Точна посадка поверх сидіння (+0.068) і легкий зсув уперед (-0.025),
+      // Точна посадка поверх сидіння (+0.068) і легкий зсув уперед (+0.03),
       // щоб спина/волосся не застрягали у спинці стільця, а коліна не чіпали парту
       hipPivot.position.y = (seatObject.position.y / scaleByAge) + 0.068;
-      hipPivot.position.z = -0.025;
+      hipPivot.position.z = 0.03;
       leftLeg.thighPivot.rotation.x = -Math.PI / 2;
       rightLeg.thighPivot.rotation.x = -Math.PI / 2;
       leftLeg.kneePivot.rotation.x = Math.PI / 2;
@@ -721,6 +839,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
   const outfitSelect = document.getElementById('avatar-outfit');
   const hairSelect = document.getElementById('avatar-hair');
   const eyesSelect = document.getElementById('avatar-eyes');
+  const facialHairWrap = document.getElementById('avatar-facial-hair-wrap');
   const facialHairSelect = document.getElementById('avatar-facial-hair');
   const accessorySelect = document.getElementById('avatar-accessory');
   const skinInput = document.getElementById('avatar-skin');
@@ -733,6 +852,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
   const inspectBtn = document.getElementById('avatar-inspect-btn');
 
   let profile = loadSavedProfile() || createDefaultProfile();
+  if (profile.gender === 'female') profile.facialHair = 'none';
 
   let pRenderer = null;
   let pScene = null;
@@ -794,18 +914,31 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     });
   }
 
+  function syncGenderControls() {
+    const isFemale = profile.gender === 'female';
+    if (isFemale) {
+      profile.facialHair = 'none';
+    }
+    if (facialHairWrap) {
+      facialHairWrap.hidden = isFemale;
+    }
+    if (facialHairSelect) {
+      facialHairSelect.value = profile.facialHair || 'none';
+    }
+  }
+
   function syncInputsFromProfile() {
     roleBtns.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.roleChoice === profile.role);
     });
     syncTeacherControls();
+    syncGenderControls();
     if (nameInput) nameInput.value = profile.displayName || '';
     if (genderSelect) genderSelect.value = profile.gender;
     if (ageSelect) ageSelect.value = profile.ageGroup;
     if (outfitSelect) outfitSelect.value = profile.outfitStyle || 'tshirt';
     if (hairSelect) hairSelect.value = profile.hairStyle;
     if (eyesSelect) eyesSelect.value = profile.eyeColor || '#3b281e';
-    if (facialHairSelect) facialHairSelect.value = profile.facialHair || 'none';
     if (accessorySelect) accessorySelect.value = profile.accessory;
     if (skinInput) skinInput.value = profile.skinColor;
     if (topInput) topInput.value = profile.topColor;
@@ -822,21 +955,24 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     if (outfitSelect) profile.outfitStyle = outfitSelect.value;
     if (hairSelect) profile.hairStyle = hairSelect.value;
     if (eyesSelect) profile.eyeColor = eyesSelect.value;
-    if (facialHairSelect) profile.facialHair = facialHairSelect.value;
+    if (facialHairSelect) {
+      profile.facialHair = profile.gender === 'female' ? 'none' : facialHairSelect.value;
+    }
     if (accessorySelect) profile.accessory = accessorySelect.value;
     if (skinInput) profile.skinColor = skinInput.value;
     if (topInput) profile.topColor = topInput.value;
     if (pantsInput) profile.pantsColor = pantsInput.value;
     if (hairColorInput) profile.hairColor = hairColorInput.value;
     if (shoeInput) profile.shoeColor = shoeInput.value;
+    syncGenderControls();
   }
 
   function randomizeProfile() {
     const gender = pick(['male', 'female']);
-    const maleHair = ['short', 'spiky', 'parted', 'none'];
-    const femaleHair = ['long', 'ponytail', 'bob', 'bun', 'braids'];
-    const maleOutfits = ['tshirt', 'hoodie', 'blazer'];
-    const femaleOutfits = ['tshirt', 'hoodie', 'blazer', 'skirt'];
+    const maleHair = ['short', 'spiky', 'parted', 'curly', 'undercut', 'none'];
+    const femaleHair = ['long', 'wavy', 'ponytail', 'bob', 'bun', 'braids'];
+    const maleOutfits = ['tshirt', 'hoodie', 'blazer', 'shirt', 'sweater', 'labcoat'];
+    const femaleOutfits = ['tshirt', 'hoodie', 'blazer', 'shirt', 'sweater', 'labcoat', 'skirt', 'dress'];
 
     profile = {
       ...profile,
@@ -844,7 +980,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
       outfitStyle: pick(gender === 'female' ? femaleOutfits : maleOutfits),
       hairStyle: pick(gender === 'female' ? femaleHair : maleHair),
       facialHair: gender === 'male' ? pick(['none', 'none', 'stubble', 'beard']) : 'none',
-      accessory: pick(['none', 'none', 'glasses', 'sunglasses', 'headphones', 'cap', 'headband']),
+      accessory: pick(['none', 'none', 'glasses', 'sunglasses', 'headphones', 'cap', 'beanie', 'headband', 'bowtie', 'scarf']),
       skinColor: pick(RANDOM_SKIN),
       topColor: pick(RANDOM_TOPS),
       pantsColor: pick(RANDOM_PANTS),
@@ -875,6 +1011,13 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     btn.addEventListener('click', () => {
       // TODO: у майбутньому реальна перевірка ролі вчителя перейде в правила безпеки Firebase
       profile.role = btn.dataset.roleChoice;
+      if (profile.role === 'teacher') {
+        profile.ageGroup = 'adult';
+        if (ageSelect) ageSelect.value = 'adult';
+      } else if (profile.ageGroup === 'adult') {
+        profile.ageGroup = 'teen';
+        if (ageSelect) ageSelect.value = 'teen';
+      }
       roleBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
       syncTeacherControls();
       validateName();

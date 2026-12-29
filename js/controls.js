@@ -41,6 +41,7 @@ export function initControls(
     journalMeshes = [],
     floorMesh = null,
     colliders = [],
+    canFreeRoam = () => true,
     getAvatarHitMeshes = () => [],
     toggleLightZone = null,
     onOpenJournal = null,
@@ -154,6 +155,7 @@ export function initControls(
     const preset = PRESETS[name];
     if (!preset) return;
 
+    stopWalking();
     setTargetFov(DEFAULT_FOV);
 
     if (name === 'teacher' || name === 'desk') {
@@ -167,10 +169,13 @@ export function initControls(
         lookAt: { x: preset.target.x, y: preset.target.y, z: preset.target.z }
       };
       updateBadge(`11room · ${activeSeat.label}`);
-      startTransition(preset.position, shortTarget, true);
+      if (viewMode === 'third') {
+        applySeatCamera(activeSeat);
+      } else {
+        startTransition(preset.position, shortTarget, true);
+      }
     } else {
       activeSeat = null;
-      onStandUp?.();
       updateBadge(DEFAULT_BADGE);
       startTransition(preset.position, preset.target, false);
     }
@@ -660,10 +665,9 @@ export function initControls(
         } else {
           onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
         }
-      } else if (hasMoveKey) {
+      } else if (hasMoveKey && canFreeRoam()) {
         if (activeSeat) {
           activeSeat = null;
-          onStandUp?.();
           controls.minDistance = 0.5;
           controls.maxDistance = 10.5;
           controls.enablePan = true;
