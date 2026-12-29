@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=11">
+  <link rel="stylesheet" href="./css/style.css?v=12">
   <script type="importmap">
     {
       "imports": {
@@ -48,6 +48,7 @@
         <button class="hud-btn" type="button" data-preset="teacher">Від учителя</button>
         <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Підняти руку</button>
         <button id="btn-camera-view" class="hud-btn" type="button" hidden>Від 1-ї особи</button>
+        <button id="btn-teacher-walk" class="hud-btn" type="button" hidden>🚶 Ходити по кабінету</button>
       </div>
     </div>
   </div>
@@ -128,11 +129,17 @@
       <div class="avatar-editor-body">
         <div class="avatar-preview-wrap">
           <canvas id="avatar-preview-canvas" width="220" height="240"></canvas>
+          <button id="avatar-random-btn" class="hud-btn avatar-random-btn" type="button">🎲 Випадковий</button>
         </div>
         <div class="avatar-form">
           <div class="avatar-role-switch" role="group" aria-label="Тестова роль">
             <button type="button" class="hud-btn is-active" data-role-choice="student">Учень</button>
             <button type="button" class="hud-btn" data-role-choice="teacher">Вчитель (тест)</button>
+          </div>
+
+          <div id="teacher-entry-mode" class="avatar-role-switch" hidden role="group" aria-label="Позиція викладача">
+            <button type="button" class="hud-btn is-active" data-teacher-pos="sit">🪑 Сидіти за столом</button>
+            <button type="button" class="hud-btn" data-teacher-pos="stand">🚶 Стояти поруч</button>
           </div>
 
           <label class="journal-field">
@@ -143,11 +150,11 @@
 
           <div class="avatar-grid">
             <label class="journal-field">
-              <span>Силует</span>
+              <span>Стать / Силует</span>
               <select id="avatar-gender">
-                <option value="neutral">Нейтральний</option>
-                <option value="male">Чоловічий</option>
-                <option value="female">Жіночий</option>
+                <option value="male">Чоловіча</option>
+                <option value="female">Жіноча</option>
+                <option value="neutral">Нейтральна</option>
               </select>
             </label>
             <label class="journal-field">
@@ -159,13 +166,43 @@
               </select>
             </label>
             <label class="journal-field">
+              <span>Одяг</span>
+              <select id="avatar-outfit">
+                <option value="tshirt">Футболка</option>
+                <option value="hoodie">Худі</option>
+                <option value="blazer">Піджак</option>
+                <option value="skirt">Спідниця</option>
+              </select>
+            </label>
+            <label class="journal-field">
               <span>Зачіска</span>
               <select id="avatar-hair">
                 <option value="short">Коротка</option>
+                <option value="spiky">Їжачок</option>
+                <option value="parted">Проділ</option>
                 <option value="long">Довга</option>
+                <option value="ponytail">Хвіст</option>
                 <option value="bob">Каре</option>
                 <option value="bun">Пучок</option>
+                <option value="braids">Косички</option>
                 <option value="none">Без волосся</option>
+              </select>
+            </label>
+            <label class="journal-field">
+              <span>Очі</span>
+              <select id="avatar-eyes">
+                <option value="#3b281e">Карі</option>
+                <option value="#2e6da4">Блакитні</option>
+                <option value="#2f7d4e">Зелені</option>
+                <option value="#7a5c2e">Горіхові</option>
+              </select>
+            </label>
+            <label class="journal-field">
+              <span>Щетина / Борода</span>
+              <select id="avatar-facial-hair">
+                <option value="none">Немає</option>
+                <option value="stubble">Щетина</option>
+                <option value="beard">Борода</option>
               </select>
             </label>
             <label class="journal-field">
@@ -173,8 +210,10 @@
               <select id="avatar-accessory">
                 <option value="none">Немає</option>
                 <option value="glasses">Окуляри</option>
+                <option value="sunglasses">Сонцезахисні</option>
                 <option value="headphones">Навушники</option>
                 <option value="cap">Кепка</option>
+                <option value="headband">Обруч</option>
               </select>
             </label>
           </div>
@@ -184,6 +223,7 @@
             <label class="avatar-color-chip"><span>Верх</span><input id="avatar-top" type="color" value="#2e7d57"></label>
             <label class="avatar-color-chip"><span>Низ</span><input id="avatar-pants" type="color" value="#2f3e4e"></label>
             <label class="avatar-color-chip"><span>Волосся</span><input id="avatar-hair-color" type="color" value="#3b281e"></label>
+            <label class="avatar-color-chip"><span>Взуття</span><input id="avatar-shoes" type="color" value="#202428"></label>
           </div>
 
           <div class="avatar-actions">
@@ -195,6 +235,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=11"></script>
+  <script type="module" src="./js/main.js?v=12"></script>
 </body>
 </html>

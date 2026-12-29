@@ -39,11 +39,14 @@ export function initControls(
     standMeshes = [],
     switchMeshes = [],
     journalMeshes = [],
+    floorMesh = null,
+    colliders = [],
     getAvatarHitMeshes = () => [],
     toggleLightZone = null,
     onOpenJournal = null,
     onSeatSelect = null,
     onStandUp = null,
+    onWalkMove = null,
     onAvatarClick = null,
     onViewModeChange = null,
     chalkboardMesh = null,
@@ -83,6 +86,25 @@ export function initControls(
   let pinchStartDist = null;
   let pinchStartFov = DEFAULT_FOV;
   let toastTimer = null;
+
+  const walkState = {
+    active: false,
+    x: -1.12,
+    z: -2.15,
+    yaw: 0,
+    targetX: null,
+    targetZ: null
+  };
+
+  function isBlocked(x, z, r = 0.24) {
+    if (x < -2.84 || x > 2.84 || z < -3.92 || z > 3.92) return true;
+    for (const c of colliders) {
+      if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   const keys = new Set();
   const raycaster = new THREE.Raycaster();
@@ -186,8 +208,56 @@ export function initControls(
     }
   }
 
+  function applyWalkCamera() {
+    const eyePos = new THREE.Vector3(walkState.x, 1.56, walkState.z);
+    const lookDir = new THREE.Vector3(Math.sin(walkState.yaw), -0.08, Math.cos(walkState.yaw)).normalize();
+
+    if (viewMode === 'third') {
+      const camPos = eyePos.clone()
+        .addScaledVector(lookDir, -1.05)
+        .add(new THREE.Vector3(0, 0.34, 0));
+      camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
+      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
+      camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
+      const shortTarget = eyePos.clone();
+      startTransition(camPos, shortTarget, true);
+      controls.minDistance = 0.45;
+      controls.maxDistance = 1.6;
+    } else {
+      const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.25);
+      startTransition(eyePos, shortTarget, true);
+    }
+  }
+
+  function startWalking(spot = { x: -1.12, z: -2.15, lookAt: { x: 0.4, y: 1.4, z: 0.6 } }) {
+    activeSeat = null;
+    walkState.active = true;
+    walkState.x = spot.x;
+    walkState.z = spot.z;
+    walkState.targetX = null;
+    walkState.targetZ = null;
+    if (spot.lookAt) {
+      walkState.yaw = Math.atan2(spot.lookAt.x - spot.x, spot.lookAt.z - spot.z);
+    }
+    setTargetFov(DEFAULT_FOV);
+    applyWalkCamera();
+    onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
+    onViewModeChange?.(viewMode, null);
+    updateBadge('11room · Викладач (ходьба по кабінету)');
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.classList.remove('is-active');
+    });
+  }
+
+  function stopWalking() {
+    walkState.active = false;
+    walkState.targetX = null;
+    walkState.targetZ = null;
+  }
+
   function sitAtSeat(seat) {
     if (!seat) return;
+    stopWalking();
     activeSeat = seat;
     setTargetFov(DEFAULT_FOV);
     applySeatCamera(seat);
@@ -203,6 +273,8 @@ export function initControls(
     viewMode = mode === 'third' ? 'third' : 'first';
     if (activeSeat) {
       applySeatCamera(activeSeat);
+    } else if (walkState.active) {
+      applyWalkCamera();
     }
     onViewModeChange?.(viewMode, activeSeat);
     return viewMode;
@@ -441,7 +513,18 @@ export function initControls(
             }
           }
           sitAtSeat(seat);
+          return;
         }
+      }
+    }
+
+    // Клік по підлозі в режимі ходьби викладача
+    if (walkState.active && floorMesh) {
+      const floorHits = raycaster.intersectObject(floorMesh, false);
+      if (floorHits.length) {
+        const pt = floorHits[0].point;
+        walkState.targetX = THREE.MathUtils.clamp(pt.x, -2.84, 2.84);
+        walkState.targetZ = THREE.MathUtils.clamp(pt.z, -3.92, 3.92);
       }
     }
   });
@@ -470,6 +553,9 @@ export function initControls(
     controls,
     setPreset,
     sitAtSeat,
+    startWalking,
+    stopWalking,
+    isWalkingMode: () => walkState.active,
     setViewMode,
     getViewMode: () => viewMode,
     showToast,
@@ -503,7 +589,7 @@ export function initControls(
         }
       }
 
-      // Вільне пересування з клавіатури (WASD / Стрілки)
+      // Рух з клавіатури (WASD / Стрілки) або до клікнутої точки в режимі ходьби викладача
       moveVec.set(0, 0, 0);
       const hasMoveKey =
         keys.has('KeyW') || keys.has('ArrowUp') ||
@@ -511,9 +597,73 @@ export function initControls(
         keys.has('KeyA') || keys.has('ArrowLeft') ||
         keys.has('KeyD') || keys.has('ArrowRight');
 
-      if (hasMoveKey) {
+      if (walkState.active) {
+        let isMoving = false;
+
+        if (hasMoveKey) {
+          walkState.targetX = null;
+          walkState.targetZ = null;
+          transition = null;
+
+          camera.getWorldDirection(forward);
+          forward.y = 0;
+          forward.normalize();
+          right.crossVectors(forward, camera.up).normalize();
+
+          if (keys.has('KeyW') || keys.has('ArrowUp')) moveVec.add(forward);
+          if (keys.has('KeyS') || keys.has('ArrowDown')) moveVec.sub(forward);
+          if (keys.has('KeyD') || keys.has('ArrowRight')) moveVec.add(right);
+          if (keys.has('KeyA') || keys.has('ArrowLeft')) moveVec.sub(right);
+
+          if (moveVec.lengthSq() > 0) {
+            moveVec.normalize().multiplyScalar(2.2 * delta);
+            isMoving = true;
+            walkState.yaw = Math.atan2(forward.x, forward.z);
+          }
+        } else if (walkState.targetX !== null && walkState.targetZ !== null) {
+          const dxT = walkState.targetX - walkState.x;
+          const dzT = walkState.targetZ - walkState.z;
+          const dist = Math.hypot(dxT, dzT);
+          if (dist < 0.08) {
+            walkState.targetX = null;
+            walkState.targetZ = null;
+          } else {
+            const step = Math.min(dist, 2.2 * delta);
+            moveVec.set((dxT / dist) * step, 0, (dzT / dist) * step);
+            isMoving = true;
+            walkState.yaw = Math.atan2(dxT, dzT);
+          }
+        }
+
+        if (isMoving) {
+          const prevX = walkState.x;
+          const prevZ = walkState.z;
+          if (!isBlocked(walkState.x + moveVec.x, walkState.z)) {
+            walkState.x += moveVec.x;
+          }
+          if (!isBlocked(walkState.x, walkState.z + moveVec.z)) {
+            walkState.z += moveVec.z;
+          }
+          const movedX = walkState.x - prevX;
+          const movedZ = walkState.z - prevZ;
+          if (Math.hypot(movedX, movedZ) > 0.0005) {
+            camera.position.x += movedX;
+            camera.position.z += movedZ;
+            controls.target.x += movedX;
+            controls.target.z += movedZ;
+            onWalkMove?.(walkState.x, walkState.z, walkState.yaw, true);
+          } else {
+            walkState.targetX = null;
+            walkState.targetZ = null;
+            onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
+          }
+        } else {
+          onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
+        }
+      } else if (hasMoveKey) {
         if (activeSeat) {
           activeSeat = null;
+          onStandUp?.();
           controls.minDistance = 0.5;
           controls.maxDistance = 10.5;
           controls.enablePan = true;

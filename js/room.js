@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=11';
+import { createMaterials, createStandMaterial } from './materials.js?v=12';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -65,7 +65,7 @@ function createStudentDeskUnit(mats, x, z, row, colStart, deskId, seats, chairMe
     const seatId = `seat-r${row}-c${col}`;
 
     const chairGroup = new THREE.Group();
-    const chairZ = 0.42;
+    const chairZ = 0.45;
     chairGroup.position.set(cx, 0, chairZ);
 
     const seatH = 0.44;
@@ -770,20 +770,37 @@ export function buildRoom(scene, maxAnisotropy = 4) {
 
   scene.add(projGroup);
 
-  // --- 7. Меблі: стіл учителя та 15 учнівських парт (30 місць) ---
+  // --- 7. Меблі: стіл учителя, 15 учнівських парт (30 місць) та колізії для ходьби ---
   const seats = [];
   const chairMeshes = [];
+  const colliders = [
+    // Виступ фронтальної стіни + тринога екрана
+    { minX: -3.10, maxX: -1.45, minZ: -4.20, maxZ: -3.80 },
+    { minX: -1.20, maxX: -0.10, minZ: -3.95, maxZ: -3.28 },
+    // Стіл та стілець вчителя
+    { minX: -2.86, maxX: -1.44, minZ: -2.54, maxZ: -1.76 },
+    { minX: -2.50, maxX: -1.96, minZ: -2.96, maxZ: -2.44 }
+  ];
   const teacherArea = createTeacherArea(mats, seats, chairMeshes);
   scene.add(teacherArea.group);
 
   const rowZs = [-1.55, -0.45, 0.65, 1.75, 2.85];
   rowZs.forEach((rz, rIdx) => {
     const rowNum = rIdx + 1;
-    // Лівий ряд (біля вікон)
-    scene.add(createStudentDeskUnit(mats, -2.15, rz, rowNum, 1, `desk-r${rowNum}-1`, seats, chairMeshes));
-    // Правий блок (2 парти поруч ближче до правої стіни, широкий центральний прохід)
-    scene.add(createStudentDeskUnit(mats, 0.68, rz, rowNum, 3, `desk-r${rowNum}-2`, seats, chairMeshes));
-    scene.add(createStudentDeskUnit(mats, 1.85, rz, rowNum, 5, `desk-r${rowNum}-3`, seats, chairMeshes));
+    const deskPositions = [
+      { x: -2.15, colStart: 1, id: `desk-r${rowNum}-1` },
+      { x: 0.68, colStart: 3, id: `desk-r${rowNum}-2` },
+      { x: 1.85, colStart: 5, id: `desk-r${rowNum}-3` }
+    ];
+    for (const dp of deskPositions) {
+      scene.add(createStudentDeskUnit(mats, dp.x, rz, rowNum, dp.colStart, dp.id, seats, chairMeshes));
+      colliders.push({
+        minX: dp.x - 0.60,
+        maxX: dp.x + 0.60,
+        minZ: rz - 0.27,
+        maxZ: rz + 0.66
+      });
+    }
   });
 
   // --- 8. Стенди-заглушки (15 рамок + 1 малий плакат = 16 елементів) ---
@@ -932,6 +949,14 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     standMeshes,
     switchMeshes,
     journalMeshes: teacherArea.journalMeshes,
+    floorMesh: floor,
+    colliders,
+    teacherStandSpot: {
+      x: -1.12,
+      y: 0,
+      z: -2.15,
+      lookAt: { x: 0.4, y: 1.4, z: 0.6 }
+    },
     toggleLightZone,
     lightState,
     stands,

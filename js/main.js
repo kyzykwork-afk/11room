@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=11';
-import { initControls } from './controls.js?v=11';
-import { initBoard } from './board.js?v=11';
-import { initJournal } from './journal.js?v=11';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=11';
-import { initNetwork } from './network.js?v=11';
+import { buildRoom } from './room.js?v=12';
+import { initControls } from './controls.js?v=12';
+import { initBoard } from './board.js?v=12';
+import { initJournal } from './journal.js?v=12';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=12';
+import { initNetwork } from './network.js?v=12';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -174,6 +174,7 @@ const btnAvatarEditor = document.getElementById('btn-avatar-editor');
 const btnDemoStudents = document.getElementById('btn-demo-students');
 const btnRaiseHand = document.getElementById('btn-raise-hand');
 const btnCameraView = document.getElementById('btn-camera-view');
+const btnTeacherWalk = document.getElementById('btn-teacher-walk');
 const speakingBadge = document.getElementById('speaking-badge');
 const speakingNameEl = document.getElementById('speaking-name');
 const speakingMuteBtn = document.getElementById('speaking-mute-btn');
@@ -216,6 +217,9 @@ function syncBoardAndMonitor() {
 
 function updateHudControls() {
   const hasAvatar = Boolean(userProfile);
+  const isTeacher = userProfile?.role === 'teacher';
+  const isWalking = Boolean(controlsState?.isWalkingMode?.());
+
   if (btnRaiseHand) {
     btnRaiseHand.hidden = !hasAvatar;
     btnRaiseHand.classList.toggle('is-active', userHandRaised);
@@ -228,6 +232,12 @@ function updateHudControls() {
     const mode = controlsState?.getViewMode?.() || 'first';
     btnCameraView.textContent = mode === 'first' ? '👁️ Від 1-ї особи' : '🎥 Від 3-ї особи';
     btnCameraView.classList.toggle('is-active', mode === 'third');
+  }
+
+  if (btnTeacherWalk) {
+    btnTeacherWalk.hidden = !isTeacher;
+    btnTeacherWalk.classList.toggle('is-active', isWalking);
+    btnTeacherWalk.textContent = isWalking ? '🪑 Сісти за стіл' : '🚶 Ходити по кабінету';
   }
 }
 
@@ -245,7 +255,7 @@ function applyUserSeat(seat) {
     if (avatar) {
       avatar.setSeated(Boolean(userSeat), userSeat);
       const viewMode = controlsState?.getViewMode?.() || 'first';
-      avatar.setVisible(!userSeat || viewMode !== 'first');
+      avatar.setVisible(viewMode !== 'first');
     }
   }
 }
@@ -329,6 +339,8 @@ try {
     standMeshes: roomData.standMeshes,
     switchMeshes: roomData.switchMeshes,
     journalMeshes: roomData.journalMeshes,
+    floorMesh: roomData.floorMesh,
+    colliders: roomData.colliders,
     getAvatarHitMeshes: () => avatarsState?.getHitMeshes?.() || [],
     onOpenJournal: () => journalState.openModal(),
     onSeatSelect: (seat) => {
@@ -343,6 +355,7 @@ try {
       if (userProfile) {
         journalState.recordSeatVisit(seat, userProfile);
       }
+      updateHudControls();
       syncBoardAndMonitor();
       return { ok: true };
     },
@@ -350,10 +363,17 @@ try {
       applyUserSeat(null);
       updateHudControls();
     },
+    onWalkMove: (x, z, yaw, isMoving) => {
+      if (!userProfile) return;
+      const avatar = avatarsState?.getAvatar(userProfile.uid);
+      if (!avatar) return;
+      avatar.setPosition(x, 0, z, yaw);
+      avatar.setWalking(isMoving);
+    },
     onViewModeChange: (viewMode) => {
       if (userProfile) {
         const avatar = avatarsState?.getAvatar(userProfile.uid);
-        avatar?.setVisible(!userSeat || viewMode !== 'first');
+        avatar?.setVisible(viewMode !== 'first');
       }
       updateHudControls();
     },
@@ -386,6 +406,20 @@ try {
 
   networkState = initNetwork();
 
+  function enterTeacherWalking() {
+    applyUserSeat(null);
+    const spot = roomData.teacherStandSpot || { x: -1.12, z: -2.15, lookAt: { x: 0.4, y: 1.4, z: 0.6 } };
+    const avatar = userProfile ? avatarsState?.getAvatar(userProfile.uid) : null;
+    if (avatar) {
+      avatar.setSeated(false);
+      avatar.setPosition(spot.x, 0, spot.z, Math.atan2(spot.lookAt.x - spot.x, spot.lookAt.z - spot.z));
+      avatar.setVisible((controlsState?.getViewMode?.() || 'first') !== 'first');
+    }
+    controlsState.startWalking(spot);
+    controlsState.showToast('Ходьба по кабінету: WASD або клік по підлозі');
+    updateHudControls();
+  }
+
   const editor = initAvatarEditor({
     onEnter: (profile) => {
       if (userProfile && userProfile.uid !== profile.uid) {
@@ -397,6 +431,9 @@ try {
       }
 
       userProfile = profile;
+      if (profile.role === 'teacher') {
+        userHandRaised = false;
+      }
       const avatar = avatarsState.spawnAvatar(profile);
       avatar.setHandRaised(userHandRaised);
 
@@ -408,13 +445,19 @@ try {
       });
 
       if (profile.role === 'teacher') {
-        const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
-        if (teacherSeat) {
-          applyUserSeat(teacherSeat);
-          controlsState.sitAtSeat(teacherSeat);
-          journalState.recordSeatVisit(teacherSeat, profile);
+        if (profile.teacherEntryMode === 'stand') {
+          enterTeacherWalking();
+          journalState.recordSeatVisit({ id: 'stand-teacher', label: 'Біля столу учителя', role: 'teacher' }, profile);
+        } else {
+          const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
+          if (teacherSeat) {
+            applyUserSeat(teacherSeat);
+            controlsState.sitAtSeat(teacherSeat);
+            journalState.recordSeatVisit(teacherSeat, profile);
+          }
         }
       } else {
+        controlsState.stopWalking();
         if (userSeat && userSeat.role === 'teacher') {
           applyUserSeat(null);
         }
@@ -429,6 +472,7 @@ try {
           }
         } else {
           applyUserSeat(userSeat);
+          controlsState.sitAtSeat(userSeat);
         }
       }
 
@@ -440,6 +484,7 @@ try {
       syncBoardAndMonitor();
     },
     onInspectWithoutAvatar: () => {
+      controlsState.stopWalking();
       if (userProfile) {
         avatarsState.removeAvatar(userProfile.uid);
         applyUserSeat(null);
@@ -458,6 +503,20 @@ try {
   btnCameraView?.addEventListener('click', () => {
     const next = controlsState.getViewMode() === 'first' ? 'third' : 'first';
     controlsState.setViewMode(next);
+  });
+  btnTeacherWalk?.addEventListener('click', () => {
+    if (userProfile?.role !== 'teacher') return;
+    if (controlsState.isWalkingMode()) {
+      const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
+      if (teacherSeat) {
+        applyUserSeat(teacherSeat);
+        controlsState.sitAtSeat(teacherSeat);
+        journalState.recordSeatVisit(teacherSeat, userProfile);
+      }
+    } else {
+      enterTeacherWalking();
+    }
+    updateHudControls();
   });
   speakingMuteBtn?.addEventListener('click', () => clearSpeaking());
 

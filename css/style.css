@@ -491,12 +491,19 @@ canvas {
 
 .avatar-preview-wrap {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   border-radius: 12px;
   background: radial-gradient(circle at 50% 35%, #2a3c35 0%, #151f1b 100%);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  padding: 8px;
+  padding: 10px;
+}
+
+.avatar-random-btn {
+  width: 100%;
+  justify-content: center;
 }
 
 .avatar-form {
