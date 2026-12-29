@@ -725,6 +725,10 @@ export function createAvatar(profile) {
     root.visible = Boolean(visible);
   }
 
+  function setNameplateVisible(visible) {
+    nameplate.sprite.visible = Boolean(visible);
+  }
+
   function update(dt) {
     const t = 1 - Math.exp(-10 * dt);
 
@@ -787,6 +791,7 @@ export function createAvatar(profile) {
     setSpeaking,
     triggerReaction,
     setVisible,
+    setNameplateVisible,
     update,
     dispose
   };

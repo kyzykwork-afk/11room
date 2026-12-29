@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=16';
-import { initControls } from './controls.js?v=16';
-import { initBoard } from './board.js?v=16';
-import { initJournal } from './journal.js?v=16';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=16';
-import { initNetwork } from './network.js?v=16';
+import { buildRoom } from './room.js?v=17';
+import { initControls } from './controls.js?v=17';
+import { initBoard } from './board.js?v=17';
+import { initJournal } from './journal.js?v=17';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=17';
+import { initNetwork } from './network.js?v=17';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -503,6 +503,7 @@ try {
       }
       const avatar = avatarsState.spawnAvatar(profile);
       avatar.setHandRaised(userHandRaised);
+      avatar.setNameplateVisible(false);
 
       journalState.upsertAttendee({
         uid: profile.uid,

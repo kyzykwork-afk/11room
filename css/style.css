@@ -483,7 +483,9 @@ canvas {
 
 #hud.is-collapsed .hud-top-left,
 #hud.is-collapsed #btn-avatar-editor,
-#hud.is-collapsed #btn-demo-students {
+#hud.is-collapsed #btn-demo-students,
+#hud.is-collapsed #btn-help,
+#hud.is-collapsed .raised-hands-panel {
   opacity: 0;
   pointer-events: none;
 }
@@ -602,20 +604,28 @@ canvas {
   .avatar-colors {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .raised-hands-panel {
+    top: 64px;
+  }
 }
 
 .raised-hands-panel {
-  align-self: flex-start;
+  position: fixed;
+  top: 54px;
+  left: 12px;
+  z-index: 22;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
   border-radius: 12px;
-  background: rgba(18, 28, 24, 0.84);
+  background: rgba(18, 28, 24, 0.86);
   border: 1px solid rgba(255, 213, 79, 0.45);
   backdrop-filter: blur(8px);
-  max-width: 260px;
+  max-width: min(250px, 68vw);
+  transition: opacity 0.2s ease;
 }
 
 .raised-hands-title {

@@ -200,13 +200,16 @@ export function initControls(
     ).normalize();
 
     if (viewMode === 'third') {
+      const rightVec = new THREE.Vector3().crossVectors(lookDir, new THREE.Vector3(0, 1, 0)).normalize();
       const camPos = eyePos.clone()
-        .addScaledVector(lookDir, -0.82)
-        .add(new THREE.Vector3(0, 0.42, 0));
+        .addScaledVector(lookDir, -1.05)
+        .addScaledVector(rightVec, 0.32)
+        .add(new THREE.Vector3(0, 0.44, 0));
       camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
       camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
       camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      startTransition(camPos, eyePos.clone(), true, false);
+      const focusTarget = eyePos.clone().addScaledVector(rightVec, 0.14);
+      startTransition(camPos, focusTarget, true, false);
     } else {
       const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
       startTransition(eyePos, shortTarget, true, true);
@@ -218,13 +221,16 @@ export function initControls(
     const lookDir = new THREE.Vector3(Math.sin(walkState.yaw), -0.08, Math.cos(walkState.yaw)).normalize();
 
     if (viewMode === 'third') {
+      const rightVec = new THREE.Vector3().crossVectors(lookDir, new THREE.Vector3(0, 1, 0)).normalize();
       const camPos = eyePos.clone()
-        .addScaledVector(lookDir, -1.05)
-        .add(new THREE.Vector3(0, 0.34, 0));
+        .addScaledVector(lookDir, -1.18)
+        .addScaledVector(rightVec, 0.32)
+        .add(new THREE.Vector3(0, 0.38, 0));
       camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
       camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
       camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      startTransition(camPos, eyePos.clone(), true, false);
+      const focusTarget = eyePos.clone().addScaledVector(rightVec, 0.14);
+      startTransition(camPos, focusTarget, true, false);
     } else {
       const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
       startTransition(eyePos, shortTarget, true, true);
