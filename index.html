@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=30">
+  <link rel="stylesheet" href="./css/style.css?v=31">
   <script type="importmap">
     {
       "imports": {
@@ -19,16 +19,16 @@
   <div id="hud" aria-live="polite">
     <div class="hud-top">
       <div class="hud-top-left">
-        <div class="hud-badge">11room · Кабінет біології та екології №11</div>
+        <div class="hud-badge">11room · Кабінет №11</div>
         <div id="speaking-badge" class="speaking-badge" hidden>
-          <span>🎤 В ефірі: <strong id="speaking-name"></strong></span>
-          <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути мікрофон</button>
+          <span>🎤 <strong id="speaking-name"></strong></span>
+          <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути</button>
         </div>
       </div>
       <div class="hud-top-actions">
-        <button id="btn-session-mode" class="hud-toggle" type="button" title="Перемкнути режим кабінету">📚 Навчальна сесія</button>
+        <button id="btn-session-mode" class="hud-toggle" type="button" title="Перемкнути режим кабінету">📚 Сесія</button>
         <button id="btn-avatar-editor" class="hud-toggle" type="button">Персонаж</button>
-        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false">Демо-учні</button>
+        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false">Демо</button>
         <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
         <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
       </div>
@@ -47,26 +47,33 @@
     </div>
 
     <div class="hud-bottom-wrap">
-      <div class="hud-zoom" role="group" aria-label="Масштабування">
-        <button id="zoom-out" class="hud-btn hud-zoom-btn" type="button" title="Віддалити">−</button>
-        <button id="zoom-reset" class="hud-btn hud-zoom-btn" type="button" title="Скинути масштаб">1×</button>
-        <button id="zoom-in" class="hud-btn hud-zoom-btn" type="button" title="Наблизити">＋</button>
-      </div>
-
-      <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси та дії">
-        <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
-        <button class="hud-btn" type="button" data-preset="board">Екран і дошка</button>
-        <button class="hud-btn" type="button" data-preset="desk">Від парти</button>
-        <button class="hud-btn" type="button" data-preset="teacher">Робоче місце вчителя</button>
-        <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">🪑 Моє місце</button>
-        <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Підняти руку</button>
+      <div id="camera-popover" class="camera-popover" hidden role="menu" aria-label="Параметри камери та дій">
+        <button class="hud-btn camera-pop-btn" type="button" data-preset="teacher">🪑 Робоче місце вчителя</button>
+        <button id="btn-camera-view" class="hud-btn camera-pop-btn" type="button" hidden>👁️ Від 1-ї особи</button>
+        <button id="btn-teacher-walk" class="hud-btn camera-pop-btn" type="button" hidden>🚶 Ходити по кабінету</button>
         <div id="hud-reactions" class="hud-reactions" hidden role="group" aria-label="Швидкі реакції">
+          <span class="hud-reactions-label">Реакція:</span>
           <button class="hud-btn hud-react-btn" type="button" data-react="👍" title="Зрозуміло">👍</button>
           <button class="hud-btn hud-react-btn" type="button" data-react="❓" title="Є питання">❓</button>
           <button class="hud-btn hud-react-btn" type="button" data-react="👏" title="Оплески">👏</button>
         </div>
-        <button id="btn-camera-view" class="hud-btn" type="button" hidden>Від 1-ї особи</button>
-        <button id="btn-teacher-walk" class="hud-btn" type="button" hidden>🚶 Ходити по кабінету</button>
+      </div>
+
+      <div class="hud-bottom-row">
+        <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси та дії">
+          <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
+          <button class="hud-btn" type="button" data-preset="board">Екран</button>
+          <button id="btn-desk-preset" class="hud-btn" type="button" data-preset="desk">Від парти</button>
+          <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">Моє місце</button>
+          <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Рука</button>
+          <button id="btn-camera-menu" class="hud-btn" type="button" aria-expanded="false" aria-controls="camera-popover">Камера ▾</button>
+        </div>
+
+        <div class="hud-zoom" role="group" aria-label="Масштабування">
+          <button id="zoom-out" class="hud-btn hud-zoom-btn" type="button" title="Віддалити">−</button>
+          <button id="zoom-reset" class="hud-btn hud-zoom-btn" type="button" title="Скинути масштаб">1×</button>
+          <button id="zoom-in" class="hud-btn hud-zoom-btn" type="button" title="Наблизити">＋</button>
+        </div>
       </div>
     </div>
   </div>
@@ -84,8 +91,8 @@
             <li><b>Огляд:</b> затисніть ліву кнопку миші та обертайте камеру.</li>
             <li><b>Посадка / зміна місця:</b> клікніть по вільному стільцю; <b>M</b> — повернутися на «Моє місце».</li>
             <li><b>Зум на дошку/екран:</b> клікніть по екрану чи дошці з місця або крутіть колесо миші.</li>
-            <li><b>Підняти руку:</b> клавіша <b>H</b> або кнопка у нижній панелі.</li>
-            <li><b>Ходьба викладача:</b> кнопка «🚶 Ходити по кабінету», далі <b>WASD / Стрілки</b> (<b>Shift</b> — швидше) або клік по підлозі.</li>
+            <li><b>Підняти руку:</b> клавіша <b>H</b> або кнопка «✋ Рука» у нижній панелі.</li>
+            <li><b>Ходьба:</b> меню «Камера ▾ → 🚶 Ходити по кабінету», далі <b>WASD / Стрілки</b> або клік по підлозі.</li>
           </ul>
         </div>
         <div class="help-section">
@@ -94,7 +101,7 @@
             <li><b>Огляд:</b> проводьте одним пальцем по екрану.</li>
             <li><b>Зум з місця:</b> зведіть або розведіть два пальці (pinch-to-zoom) чи скористайтесь кнопками <b>＋ / −</b>.</li>
             <li><b>Взаємодія:</b> тапніть по вільному стільцю, стенду, журналу на столі чи вимикачу світла.</li>
-            <li><b>Ходьба викладача:</b> використовуйте сенсорний джойстик зліва або тап по підлозі.</li>
+            <li><b>Ходьба:</b> меню «Камера ▾ → 🚶 Ходити по кабінету», далі сенсорний джойстик зліва або тап по підлозі.</li>
           </ul>
         </div>
       </div>
@@ -176,7 +183,12 @@
       </div>
       <div class="avatar-editor-body">
         <div class="avatar-preview-wrap">
-          <canvas id="avatar-preview-canvas" width="220" height="240"></canvas>
+          <canvas id="avatar-preview-canvas" width="230" height="270" title="Перетягуйте для обертання на 360°"></canvas>
+          <div class="avatar-pose-switch" role="group" aria-label="Ракурс перегляду">
+            <button type="button" class="hud-btn is-active" data-preview-pose="front">Спереду</button>
+            <button type="button" class="hud-btn" data-preview-pose="back">Ззаду</button>
+            <button type="button" class="hud-btn" data-preview-pose="sit">Сидить</button>
+          </div>
           <button id="avatar-random-btn" class="hud-btn avatar-random-btn" type="button">🎲 Випадковий</button>
         </div>
         <div class="avatar-form">
@@ -214,7 +226,7 @@
               </select>
             </label>
             <label class="journal-field">
-              <span>Одяг</span>
+              <span>Одяг (верх)</span>
               <select id="avatar-outfit">
                 <option value="tshirt">Футболка</option>
                 <option value="hoodie">Худі</option>
@@ -222,10 +234,16 @@
                 <option value="shirt">Сорочка з краваткою</option>
                 <option value="sweater">Светр</option>
                 <option value="labcoat">Лабораторний халат</option>
-                <option value="skirt">Спідниця</option>
                 <option value="dress">Сукня</option>
               </select>
             </label>
+            <div id="avatar-bottom-wrap" class="journal-field">
+              <span>Низ</span>
+              <div class="avatar-bottom-switch" role="group" aria-label="Тип низу">
+                <button type="button" class="hud-btn is-active" data-bottom-choice="pants">Штани</button>
+                <button type="button" class="hud-btn" data-bottom-choice="skirt">Спідниця</button>
+              </div>
+            </div>
             <label class="journal-field">
               <span>Зачіска</span>
               <select id="avatar-hair">
@@ -276,12 +294,27 @@
             </label>
           </div>
 
-          <div class="avatar-colors">
-            <label class="avatar-color-chip"><span>Шкіра</span><input id="avatar-skin" type="color" value="#f1c29b"></label>
-            <label class="avatar-color-chip"><span>Верх</span><input id="avatar-top" type="color" value="#2e7d57"></label>
-            <label class="avatar-color-chip"><span>Низ</span><input id="avatar-pants" type="color" value="#2f3e4e"></label>
-            <label class="avatar-color-chip"><span>Волосся</span><input id="avatar-hair-color" type="color" value="#3b281e"></label>
-            <label class="avatar-color-chip"><span>Взуття</span><input id="avatar-shoes" type="color" value="#202428"></label>
+          <div class="avatar-swatches-list">
+            <div class="swatch-row">
+              <span class="swatch-label">Шкіра</span>
+              <div id="swatch-skin" class="swatch-grid"></div>
+            </div>
+            <div class="swatch-row">
+              <span class="swatch-label">Волосся</span>
+              <div id="swatch-hair" class="swatch-grid"></div>
+            </div>
+            <div class="swatch-row">
+              <span class="swatch-label">Верх</span>
+              <div id="swatch-top" class="swatch-grid"></div>
+            </div>
+            <div class="swatch-row">
+              <span class="swatch-label">Низ</span>
+              <div id="swatch-pants" class="swatch-grid"></div>
+            </div>
+            <div class="swatch-row">
+              <span class="swatch-label">Взуття</span>
+              <div id="swatch-shoes" class="swatch-grid"></div>
+            </div>
           </div>
 
           <div class="avatar-actions">
@@ -293,6 +326,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=30"></script>
+  <script type="module" src="./js/main.js?v=31"></script>
 </body>
 </html>

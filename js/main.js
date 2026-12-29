@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=30';
-import { initControls } from './controls.js?v=30';
-import { initBoard } from './board.js?v=30';
-import { initJournal } from './journal.js?v=30';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=30';
-import { initNetwork } from './network.js?v=30';
+import { buildRoom } from './room.js?v=31';
+import { initControls } from './controls.js?v=31';
+import { initBoard } from './board.js?v=31';
+import { initJournal } from './journal.js?v=31';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=31';
+import { initNetwork } from './network.js?v=31';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -52,8 +52,8 @@ let networkState = null;
 let journalState = null;
 
 const SESSION_MODES = {
-  lesson: { label: '📚 Навчальна сесія' },
-  free: { label: '🟢 Вільний режим' }
+  lesson: { label: '📚 Сесія' },
+  free: { label: '🟢 Вільний' }
 };
 
 let userProfile = null;
@@ -68,7 +68,7 @@ const demoStudents = []; // { profile, seatId, handRaised }
 
 const DEMO_STUDENT_PRESETS = [
   {
-    seatId: 'seat-d1-1',
+    seatId: 'seat-r1-c2',
     handRaised: false,
     profile: {
       uid: 'demo-student-1',
@@ -77,16 +77,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'female',
       ageGroup: 'teen',
-      skinColor: '#f1c29b',
-      topColor: '#e05d6f',
-      pantsColor: '#354860',
+      outfitStyle: 'sweater',
+      bottomStyle: 'skirt',
+      skinColor: '#f5cba7',
+      topColor: '#b85364',
+      pantsColor: '#2f3e4e',
       hairStyle: 'long',
-      hairColor: '#3a261c',
+      hairColor: '#3b261d',
       accessory: 'glasses'
     }
   },
   {
-    seatId: 'seat-d2-2',
+    seatId: 'seat-r2-c4',
     handRaised: true,
     profile: {
       uid: 'demo-student-2',
@@ -95,16 +97,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'male',
       ageGroup: 'teen',
-      skinColor: '#e8b48a',
-      topColor: '#2e7d6b',
-      pantsColor: '#2c323b',
+      outfitStyle: 'hoodie',
+      bottomStyle: 'pants',
+      skinColor: '#e5b288',
+      topColor: '#2e7d57',
+      pantsColor: '#22262c',
       hairStyle: 'short',
-      hairColor: '#241c18',
+      hairColor: '#1c1917',
       accessory: 'none'
     }
   },
   {
-    seatId: 'seat-d6-1',
+    seatId: 'seat-r2-c5',
     handRaised: false,
     profile: {
       uid: 'demo-student-3',
@@ -113,16 +117,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'female',
       ageGroup: 'youth',
-      skinColor: '#f4ccb0',
-      topColor: '#5c6bc0',
-      pantsColor: '#343942',
+      outfitStyle: 'tshirt',
+      bottomStyle: 'pants',
+      skinColor: '#fde2c8',
+      topColor: '#4f5d95',
+      pantsColor: '#3d4854',
       hairStyle: 'bun',
-      hairColor: '#8c5230',
+      hairColor: '#8b5e3c',
       accessory: 'headphones'
     }
   },
   {
-    seatId: 'seat-d9-2',
+    seatId: 'seat-r3-c1',
     handRaised: true,
     profile: {
       uid: 'demo-student-4',
@@ -131,16 +137,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'male',
       ageGroup: 'teen',
-      skinColor: '#ecc098',
-      topColor: '#d9822b',
-      pantsColor: '#2f3540',
-      hairStyle: 'short',
-      hairColor: '#5a422b',
+      outfitStyle: 'shirt',
+      bottomStyle: 'pants',
+      skinColor: '#e5b288',
+      topColor: '#d8dee2',
+      pantsColor: '#1f3050',
+      hairStyle: 'parted',
+      hairColor: '#633c24',
       accessory: 'cap'
     }
   },
   {
-    seatId: 'seat-d11-1',
+    seatId: 'seat-r3-c6',
     handRaised: false,
     profile: {
       uid: 'demo-student-5',
@@ -149,16 +157,18 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'female',
       ageGroup: 'teen',
-      skinColor: '#f0c4a0',
-      topColor: '#7e57c2',
-      pantsColor: '#2e3846',
+      outfitStyle: 'blazer',
+      bottomStyle: 'skirt',
+      skinColor: '#f5cba7',
+      topColor: '#6e588a',
+      pantsColor: '#22262c',
       hairStyle: 'bob',
-      hairColor: '#1d1b1a',
+      hairColor: '#1c1917',
       accessory: 'none'
     }
   },
   {
-    seatId: 'seat-d13-2',
+    seatId: 'seat-r4-c3',
     handRaised: false,
     profile: {
       uid: 'demo-student-6',
@@ -167,11 +177,13 @@ const DEMO_STUDENT_PRESETS = [
       role: 'student',
       gender: 'male',
       ageGroup: 'youth',
-      skinColor: '#e5b288',
+      outfitStyle: 'tshirt',
+      bottomStyle: 'pants',
+      skinColor: '#c88c5c',
       topColor: '#3a6b8c',
-      pantsColor: '#30353d',
-      hairStyle: 'short',
-      hairColor: '#705038',
+      pantsColor: '#2f3e4e',
+      hairStyle: 'curly',
+      hairColor: '#3b261d',
       accessory: 'glasses'
     }
   }
@@ -183,8 +195,11 @@ const btnDemoStudents = document.getElementById('btn-demo-students');
 const btnHelp = document.getElementById('btn-help');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
+const btnDeskPreset = document.getElementById('btn-desk-preset');
 const btnMySeat = document.getElementById('btn-my-seat');
 const btnRaiseHand = document.getElementById('btn-raise-hand');
+const btnCameraMenu = document.getElementById('btn-camera-menu');
+const cameraPopover = document.getElementById('camera-popover');
 const hudReactions = document.getElementById('hud-reactions');
 const btnCameraView = document.getElementById('btn-camera-view');
 const btnTeacherWalk = document.getElementById('btn-teacher-walk');
@@ -280,12 +295,18 @@ function syncBoardAndMonitor() {
   }
 }
 
+function closeCameraPopover() {
+  if (cameraPopover) cameraPopover.hidden = true;
+  if (btnCameraMenu) btnCameraMenu.setAttribute('aria-expanded', 'false');
+}
+
 function updateHudControls() {
   const hasAvatar = Boolean(userProfile);
   const isTeacher = userProfile?.role === 'teacher';
   const isFree = sessionMode === 'free';
   const canWalk = isTeacher || (isFree && userProfile?.role === 'student');
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
+  const showMySeat = Boolean(userSeat && !isTeacher);
 
   if (btnSessionMode) {
     btnSessionMode.textContent = SESSION_MODES[sessionMode].label;
@@ -293,14 +314,18 @@ function updateHudControls() {
   }
 
   if (btnMySeat) {
-    btnMySeat.hidden = !userSeat || isTeacher;
+    btnMySeat.hidden = !showMySeat;
+  }
+
+  if (btnDeskPreset) {
+    btnDeskPreset.hidden = showMySeat;
   }
 
   if (btnRaiseHand) {
     btnRaiseHand.hidden = !hasAvatar || isTeacher;
     btnRaiseHand.classList.toggle('is-active', userHandRaised);
     btnRaiseHand.setAttribute('aria-pressed', String(userHandRaised));
-    btnRaiseHand.textContent = userHandRaised ? '👇 Опустити руку' : '✋ Підняти руку';
+    btnRaiseHand.textContent = userHandRaised ? '👇 Опустити' : '✋ Рука';
   }
 
   if (hudReactions) {
@@ -622,6 +647,24 @@ try {
   btnAvatarEditor?.addEventListener('click', () => editor.open());
   btnDemoStudents?.addEventListener('click', () => toggleDemoStudents());
   btnRaiseHand?.addEventListener('click', () => toggleHandRaise());
+  btnCameraMenu?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!cameraPopover) return;
+    const nextHidden = !cameraPopover.hidden;
+    cameraPopover.hidden = nextHidden;
+    btnCameraMenu.setAttribute('aria-expanded', String(!nextHidden));
+  });
+  cameraPopover?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('button[data-preset], #btn-camera-view, #btn-teacher-walk, [data-react]')) {
+      closeCameraPopover();
+    }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (cameraPopover && !cameraPopover.hidden && !e.target.closest('#camera-popover, #btn-camera-menu')) {
+      closeCameraPopover();
+    }
+  });
   btnCameraView?.addEventListener('click', () => {
     const next = controlsState.getViewMode() === 'first' ? 'third' : 'first';
     controlsState.setViewMode(next);
@@ -689,9 +732,12 @@ try {
   speakingMuteBtn?.addEventListener('click', () => clearSpeaking());
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && helpModal && !helpModal.hidden) {
-      helpModal.hidden = true;
-      return;
+    if (e.key === 'Escape') {
+      closeCameraPopover();
+      if (helpModal && !helpModal.hidden) {
+        helpModal.hidden = true;
+        return;
+      }
     }
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -735,7 +781,9 @@ function animate() {
 
   controlsState?.update?.(delta);
   boardState?.update?.(delta);
-  avatarsState?.update?.(delta);
+  avatarsState?.update?.(delta, camera, {
+    hideNameplates: controlsState?.getActivePreset?.() === 'board'
+  });
   roomData?.updateDecor?.(delta);
   networkState?.update?.(delta);
 

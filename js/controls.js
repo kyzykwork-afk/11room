@@ -11,8 +11,8 @@ const PRESETS = {
     target: new THREE.Vector3(-0.35, 1.15, -1.1)
   },
   board: {
-    position: new THREE.Vector3(0.2, 1.6, -0.35),
-    target: new THREE.Vector3(0.2, 1.55, -3.9)
+    position: new THREE.Vector3(0.08, 1.66, -1.42),
+    target: new THREE.Vector3(0.08, 1.50, -3.95)
   },
   desk: {
     position: new THREE.Vector3(0.39, 1.18, 1.07),
@@ -24,7 +24,7 @@ const PRESETS = {
   }
 };
 
-const DEFAULT_BADGE = '11room · Кабінет біології та екології №11';
+const DEFAULT_BADGE = '11room · Кабінет №11';
 
 /**
  * Ініціалізує вільне керування камерою (Orbit + Pan + WASD),
@@ -88,6 +88,7 @@ export function initControls(
   const staticHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...decorMeshes, ...boardTargets];
 
   let activeSeat = null;
+  let activePreset = 'overview';
   let viewMode = 'first'; // 'first' | 'third'
   let transition = null;
   let targetFov = DEFAULT_FOV;
@@ -163,6 +164,7 @@ export function initControls(
     if (!preset) return;
 
     stopWalking();
+    activePreset = name;
     setTargetFov(DEFAULT_FOV);
 
     if (onPresetSelect?.(name) === true) {
@@ -298,6 +300,7 @@ export function initControls(
 
   function startWalking(spot = { x: -1.12, z: -2.15, lookAt: { x: 0.4, y: 1.4, z: 0.6 } }) {
     activeSeat = null;
+    activePreset = null;
     walkState.active = true;
     walkState.x = spot.x;
     walkState.z = spot.z;
@@ -329,6 +332,7 @@ export function initControls(
   function sitAtSeat(seat) {
     if (!seat) return;
     stopWalking();
+    activePreset = null;
     activeSeat = seat;
     setTargetFov(DEFAULT_FOV);
     applySeatCamera(seat);
@@ -684,6 +688,7 @@ export function initControls(
   return {
     controls,
     setPreset,
+    getActivePreset: () => activePreset,
     sitAtSeat,
     startWalking,
     stopWalking,
@@ -806,6 +811,7 @@ export function initControls(
           onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
         }
       } else if (hasMoveKey && canFreeRoam()) {
+        activePreset = null;
         if (activeSeat) {
           activeSeat = null;
           controls.minDistance = 0.5;
