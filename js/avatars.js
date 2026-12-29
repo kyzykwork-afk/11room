@@ -176,11 +176,11 @@ export function createAvatar(profile) {
   let skirtMesh = null;
   if (p.outfitStyle === 'skirt' || p.outfitStyle === 'dress') {
     skirtMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(waistRadius * 1.08, hipWidth * 0.78, 0.25, 12),
+      new THREE.CylinderGeometry(waistRadius * 1.06, hipWidth * 0.72, 0.22, 12),
       p.outfitStyle === 'dress' ? topMat : pantsMat
     );
-    skirtMesh.scale.set(1.05, 1, 0.74);
-    skirtMesh.position.set(0, -0.05, 0.02);
+    skirtMesh.scale.set(1.04, 1, 0.72);
+    skirtMesh.position.set(0, -0.04, 0.02);
     skirtMesh.castShadow = true;
     tagHit(skirtMesh);
     hipPivot.add(skirtMesh);
@@ -190,7 +190,7 @@ export function createAvatar(profile) {
     const thighPivot = new THREE.Group();
     thighPivot.position.set(offsetX, -0.01, 0);
 
-    const thighMat = (p.outfitStyle === 'skirt' || p.outfitStyle === 'dress') ? skinMat : pantsMat;
+    const thighMat = pantsMat;
     const thigh = new THREE.Mesh(new THREE.CylinderGeometry(legRadius, legRadius * 0.85, 0.30, 8), thighMat);
     thigh.position.set(0, -0.15, 0);
     thigh.castShadow = true;
@@ -513,8 +513,11 @@ export function createAvatar(profile) {
       tail.rotation.x = 0.35;
       headGroup.add(tail);
     } else if (p.hairStyle === 'bob') {
-      const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.136, 0.14, 10), hairMat);
-      bob.position.set(0, -0.015, -0.032);
+      const bob = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.122, 0.132, 0.16, 10, 1, false, Math.PI * 0.45, Math.PI * 1.1),
+        hairMat
+      );
+      bob.position.set(0, -0.02, -0.015);
       headGroup.add(bob);
     } else if (p.hairStyle === 'bun') {
       const bun = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 6), hairMat);
@@ -659,8 +662,8 @@ export function createAvatar(profile) {
       leftArm.rotation.z = 0.06;
       rightArm.rotation.z = -0.06;
       if (skirtMesh) {
-        skirtMesh.rotation.x = -0.42;
-        skirtMesh.position.set(0, -0.03, 0.05);
+        skirtMesh.rotation.x = -Math.PI / 2 + 0.12;
+        skirtMesh.position.set(0, 0.015, 0.11);
       }
     } else {
       hipPivot.position.y = 0.76;
@@ -674,7 +677,7 @@ export function createAvatar(profile) {
       rightArm.rotation.z = 0;
       if (skirtMesh) {
         skirtMesh.rotation.x = 0;
-        skirtMesh.position.set(0, -0.05, 0.02);
+        skirtMesh.position.set(0, -0.04, 0.02);
       }
     }
   }

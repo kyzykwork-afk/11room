@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=13';
-import { initControls } from './controls.js?v=13';
-import { initBoard } from './board.js?v=13';
-import { initJournal } from './journal.js?v=13';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=13';
-import { initNetwork } from './network.js?v=13';
+import { buildRoom } from './room.js?v=14';
+import { initControls } from './controls.js?v=14';
+import { initBoard } from './board.js?v=14';
+import { initJournal } from './journal.js?v=14';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=14';
+import { initNetwork } from './network.js?v=14';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -221,7 +221,7 @@ function updateHudControls() {
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
 
   if (btnRaiseHand) {
-    btnRaiseHand.hidden = !hasAvatar;
+    btnRaiseHand.hidden = !hasAvatar || isTeacher;
     btnRaiseHand.classList.toggle('is-active', userHandRaised);
     btnRaiseHand.setAttribute('aria-pressed', String(userHandRaised));
     btnRaiseHand.textContent = userHandRaised ? '👇 Опустити руку' : '✋ Підняти руку';
@@ -309,7 +309,7 @@ function toggleDemoStudents() {
 }
 
 function toggleHandRaise() {
-  if (!userProfile) return;
+  if (!userProfile || userProfile.role === 'teacher') return;
   userHandRaised = !userHandRaised;
   avatarsState?.getAvatar(userProfile.uid)?.setHandRaised(userHandRaised);
   updateHudControls();
