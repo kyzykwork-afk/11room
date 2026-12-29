@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=9';
-import { initControls } from './controls.js?v=9';
-import { initBoard } from './board.js?v=9';
-import { initJournal } from './journal.js?v=9';
-import { initAvatars } from './avatars.js?v=9';
-import { initNetwork } from './network.js?v=9';
+import { buildRoom } from './room.js?v=10';
+import { initControls } from './controls.js?v=10';
+import { initBoard } from './board.js?v=10';
+import { initJournal } from './journal.js?v=10';
+import { initAvatars } from './avatars.js?v=10';
+import { initNetwork } from './network.js?v=10';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -25,7 +25,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);

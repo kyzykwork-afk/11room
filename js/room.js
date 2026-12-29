@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=9';
+import { createMaterials, createStandMaterial } from './materials.js?v=10';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -824,11 +824,11 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   });
 
   // --- 9. Освітлення сцени ---
-  const hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x7c5f47, 0.55);
+  const hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x6b5039, 0.42);
   scene.add(hemiLight);
 
   // Основне світло (зі стелі при ввімкнених лампах або від лівих вікон при вимкнених)
-  const mainLight = new THREE.DirectionalLight(0xfff6ea, 1.35);
+  const mainLight = new THREE.DirectionalLight(0xfff6ea, 1.15);
   mainLight.position.set(1.8, 2.75, 1.5);
   mainLight.castShadow = true;
   mainLight.shadow.mapSize.set(1024, 1024);
@@ -843,24 +843,24 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   scene.add(mainLight);
 
   // Світло передньої та задньої зон стелі (для двоклавішного вимикача)
-  const frontZoneLight = new THREE.PointLight(0xfff9f0, 1.6, 7.5, 1.4);
+  const frontZoneLight = new THREE.PointLight(0xfff9f0, 0.85, 7.5, 1.4);
   frontZoneLight.position.set(0, 2.65, -2.2);
   scene.add(frontZoneLight);
 
-  const backZoneLight = new THREE.PointLight(0xfff9f0, 1.8, 8.5, 1.4);
+  const backZoneLight = new THREE.PointLight(0xfff9f0, 0.95, 8.5, 1.4);
   backZoneLight.position.set(0, 2.65, 1.1);
   scene.add(backZoneLight);
 
   // Природне денне світло з двох лівих вікон (X = -3.1, Z = -2.45 та +2.45)
-  const windowFrontLight = new THREE.PointLight(0xdceeff, 1.1, 8.5, 1.25);
+  const windowFrontLight = new THREE.PointLight(0xdceeff, 0.55, 8.5, 1.25);
   windowFrontLight.position.set(-2.72, 1.82, -2.45);
   scene.add(windowFrontLight);
 
-  const windowBackLight = new THREE.PointLight(0xdceeff, 1.1, 8.5, 1.25);
+  const windowBackLight = new THREE.PointLight(0xdceeff, 0.55, 8.5, 1.25);
   windowBackLight.position.set(-2.72, 1.82, 2.45);
   scene.add(windowBackLight);
 
-  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.55);
+  const windowFillLight = new THREE.DirectionalLight(0xdbeeff, 0.35);
   windowFillLight.position.set(-4.5, 2.2, 0);
   scene.add(windowFillLight);
 
@@ -870,52 +870,52 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     const fOn = lightState.front;
     const bOn = lightState.back;
 
-    frontLedMat.emissiveIntensity = fOn ? 1.25 : 0.0;
+    frontLedMat.emissiveIntensity = fOn ? 1.15 : 0.0;
     frontLedMat.color.setHex(fOn ? 0xffffff : 0xc2c8ce);
 
-    backLedMat.emissiveIntensity = bOn ? 1.25 : 0.0;
+    backLedMat.emissiveIntensity = bOn ? 1.15 : 0.0;
     backLedMat.color.setHex(bOn ? 0xffffff : 0xc2c8ce);
 
     frontSwitchKey.rotation.x = fOn ? -0.16 : 0.16;
     backSwitchKey.rotation.x = bOn ? -0.16 : 0.16;
 
-    frontZoneLight.intensity = fOn ? 1.6 : 0.0;
-    backZoneLight.intensity = bOn ? 1.8 : 0.0;
+    frontZoneLight.intensity = fOn ? 0.85 : 0.0;
+    backZoneLight.intensity = bOn ? 0.95 : 0.0;
 
     if (!fOn && !bOn) {
       // Лише природне денне світло з лівих вікон (м'який градієнт від вікон углиб класу)
       mainLight.color.setHex(0xdceeff);
       mainLight.position.set(-3.4, 2.35, 0.15);
-      mainLight.intensity = 1.05;
+      mainLight.intensity = 0.95;
       hemiLight.color.setHex(0xd8ecff);
-      hemiLight.intensity = 0.36;
-      windowFrontLight.intensity = 2.4;
-      windowBackLight.intensity = 2.4;
-      windowFillLight.intensity = 0.45;
-      mats.blinds.emissiveIntensity = 0.58;
-      mats.windowGlass.emissiveIntensity = 0.95;
+      hemiLight.intensity = 0.30;
+      windowFrontLight.intensity = 1.9;
+      windowBackLight.intensity = 1.9;
+      windowFillLight.intensity = 0.32;
+      mats.blinds.emissiveIntensity = 0.52;
+      mats.windowGlass.emissiveIntensity = 0.90;
     } else if (fOn && bOn) {
       mainLight.color.setHex(0xfff6ea);
       mainLight.position.set(1.8, 2.75, 1.5);
-      mainLight.intensity = 1.35;
+      mainLight.intensity = 1.15;
       hemiLight.color.setHex(0xf4f8ff);
-      hemiLight.intensity = 0.55;
-      windowFrontLight.intensity = 1.1;
-      windowBackLight.intensity = 1.1;
-      windowFillLight.intensity = 0.55;
-      mats.blinds.emissiveIntensity = 0.38;
-      mats.windowGlass.emissiveIntensity = 0.75;
+      hemiLight.intensity = 0.42;
+      windowFrontLight.intensity = 0.55;
+      windowBackLight.intensity = 0.55;
+      windowFillLight.intensity = 0.35;
+      mats.blinds.emissiveIntensity = 0.36;
+      mats.windowGlass.emissiveIntensity = 0.72;
     } else {
       mainLight.color.setHex(0xf2f6ff);
       mainLight.position.set(-1.5, 2.6, fOn ? -1.4 : 1.4);
-      mainLight.intensity = 0.9;
+      mainLight.intensity = 0.78;
       hemiLight.color.setHex(0xe6f1ff);
-      hemiLight.intensity = 0.44;
-      windowFrontLight.intensity = 1.8;
-      windowBackLight.intensity = 1.8;
-      windowFillLight.intensity = 0.5;
-      mats.blinds.emissiveIntensity = 0.48;
-      mats.windowGlass.emissiveIntensity = 0.85;
+      hemiLight.intensity = 0.35;
+      windowFrontLight.intensity = 1.3;
+      windowBackLight.intensity = 1.3;
+      windowFillLight.intensity = 0.34;
+      mats.blinds.emissiveIntensity = 0.44;
+      mats.windowGlass.emissiveIntensity = 0.80;
     }
   }
 

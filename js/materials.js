@@ -41,10 +41,10 @@ function createWoodFloorTextures(anisotropy) {
   const rows = 6;
   const plankW = size / cols;
   const plankH = size / rows;
-  const palette = ['#87613d', '#916943', '#997049', '#a27850', '#8d6641'];
+  const palette = ['#785233', '#825a39', '#8a613f', '#926742', '#7d5636'];
 
-  // Тонкі шви між планками ламінату (без грубих темних ліній)
-  cCtx.fillStyle = '#6c4b2e';
+  // Тонкі шви між планками ламінату
+  cCtx.fillStyle = '#5c3d24';
   cCtx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#555555';
   bCtx.fillRect(0, 0, size, size);
@@ -110,8 +110,8 @@ function createWallTextures(anisotropy) {
   const cCtx = colorCanvas.getContext('2d');
   const bCtx = bumpCanvas.getContext('2d');
 
-  // Базовий теплий сіро-бежевий тон реальних шпалер
-  cCtx.fillStyle = '#c6bfb3';
+  // Базовий теплий сіро-бежевий тон із комфортним контрастом до білої стелі та рам
+  cCtx.fillStyle = '#b3aa9c';
   cCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
@@ -129,10 +129,10 @@ function createWallTextures(anisotropy) {
     const y = rand() * size;
     const w = 2 + rand() * 5;
     const h = 1 + rand() * 3;
-    const alpha = 0.04 + rand() * 0.06;
+    const alpha = 0.05 + rand() * 0.07;
     cCtx.fillStyle = rand() > 0.48
-      ? `rgba(232, 226, 216, ${alpha})`
-      : `rgba(128, 120, 108, ${alpha})`;
+      ? `rgba(224, 217, 206, ${alpha})`
+      : `rgba(108, 99, 88, ${alpha})`;
     cCtx.fillRect(x, y, w, h);
 
     const bv = Math.floor(96 + rand() * 64);
@@ -145,16 +145,16 @@ function createWallTextures(anisotropy) {
     const x = rand() * size;
     const y = rand() * size;
     const len = 4 + rand() * 10;
-    cCtx.fillStyle = rand() > 0.5 ? 'rgba(110, 102, 92, 0.05)' : 'rgba(240, 236, 228, 0.05)';
+    cCtx.fillStyle = rand() > 0.5 ? 'rgba(95, 86, 76, 0.06)' : 'rgba(235, 230, 220, 0.05)';
     cCtx.fillRect(x, y, 1, len);
   }
 
-  // Тонке вертикальне затемнення біля стелі та підлоги (AO)
+  // Чіткіше вертикальне затемнення біля стелі та підлоги (AO) для об'єму кутів
   const aoGrad = cCtx.createLinearGradient(0, 0, 0, size);
-  aoGrad.addColorStop(0, 'rgba(55, 50, 44, 0.14)');
-  aoGrad.addColorStop(0.07, 'rgba(55, 50, 44, 0.0)');
-  aoGrad.addColorStop(0.92, 'rgba(55, 50, 44, 0.0)');
-  aoGrad.addColorStop(1, 'rgba(55, 50, 44, 0.18)');
+  aoGrad.addColorStop(0, 'rgba(42, 38, 32, 0.22)');
+  aoGrad.addColorStop(0.08, 'rgba(42, 38, 32, 0.0)');
+  aoGrad.addColorStop(0.91, 'rgba(42, 38, 32, 0.0)');
+  aoGrad.addColorStop(1, 'rgba(42, 38, 32, 0.24)');
   cCtx.fillStyle = aoGrad;
   cCtx.fillRect(0, 0, size, size);
 
@@ -267,10 +267,10 @@ function createCeilingTexture(anisotropy) {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#f1f1f1';
+  ctx.fillStyle = '#f5f7f8';
   ctx.fillRect(0, 0, size, size);
 
-  ctx.strokeStyle = 'rgba(180, 180, 180, 0.28)';
+  ctx.strokeStyle = 'rgba(150, 160, 170, 0.36)';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, size - 2, size - 2);
 
@@ -278,7 +278,7 @@ function createCeilingTexture(anisotropy) {
 }
 
 /**
- * Генерує текстуру ламінованої стільниці парт і спинок стільців (#9ea3a7).
+ * Генерує текстуру ламінованої стільниці парт (#858c92).
  */
 function createDeskTopTextures(anisotropy) {
   const size = 256;
@@ -290,7 +290,7 @@ function createDeskTopTextures(anisotropy) {
   const cCtx = colorCanvas.getContext('2d');
   const rCtx = roughCanvas.getContext('2d');
 
-  cCtx.fillStyle = '#9ea3a7';
+  cCtx.fillStyle = '#858c92';
   cCtx.fillRect(0, 0, size, size);
 
   rCtx.fillStyle = '#484848'; // ~0.28 напівглянцевий блиск пофарбованої стільниці
@@ -433,7 +433,7 @@ export const READY_STAND_TEXTURES = new Set([
 ]);
 
 export function getStandTextureUrl(id) {
-  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=9` : null;
+  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=10` : null;
 }
 
 const standTextureLoader = new THREE.TextureLoader();
@@ -551,10 +551,10 @@ export function createMaterials(maxAnisotropy = 4) {
     }),
 
     baseboard: new THREE.MeshStandardMaterial({
-      color: 0x6a482d,
+      color: 0x54361f,
       roughness: 0.55,
       metalness: 0.02,
-      envMapIntensity: 0.45
+      envMapIntensity: 0.35
     }),
 
     wall: new THREE.MeshStandardMaterial({
@@ -563,7 +563,7 @@ export function createMaterials(maxAnisotropy = 4) {
       bumpScale: 0.012,
       roughness: 0.92,
       metalness: 0.0,
-      envMapIntensity: 0.45
+      envMapIntensity: 0.3
     }),
 
     keyboardTop: new THREE.MeshStandardMaterial({
@@ -579,44 +579,44 @@ export function createMaterials(maxAnisotropy = 4) {
       map: ceilingMap,
       roughness: 0.95,
       metalness: 0.0,
-      envMapIntensity: 0.35
+      envMapIntensity: 0.25
     }),
 
     deskTop: new THREE.MeshStandardMaterial({
       map: deskTex.map,
       roughnessMap: deskTex.roughnessMap,
       roughness: 1.0,
-      metalness: 0.08,
-      envMapIntensity: 1.0
+      metalness: 0.06,
+      envMapIntensity: 0.72
     }),
 
     deskEdge: new THREE.MeshStandardMaterial({
-      color: 0x82878c,
-      roughness: 0.48,
+      color: 0x5b6168,
+      roughness: 0.5,
       metalness: 0.05,
-      envMapIntensity: 0.6
+      envMapIntensity: 0.5
     }),
 
     deskMetal: new THREE.MeshStandardMaterial({
-      color: 0x72777b,
+      color: 0x565c63,
       metalness: 0.55,
-      roughness: 0.38,
-      envMapIntensity: 0.9
+      roughness: 0.4,
+      envMapIntensity: 0.75
     }),
 
     chairTop: new THREE.MeshStandardMaterial({
-      color: 0x62686e,
+      color: 0x4b5158,
       roughnessMap: deskTex.roughnessMap,
       roughness: 1.0,
       metalness: 0.08,
-      envMapIntensity: 0.85
+      envMapIntensity: 0.68
     }),
 
     chairMetal: new THREE.MeshStandardMaterial({
-      color: 0x4b5056,
+      color: 0x373c42,
       metalness: 0.55,
-      roughness: 0.4,
-      envMapIntensity: 0.85
+      roughness: 0.42,
+      envMapIntensity: 0.7
     }),
 
     aluminum: new THREE.MeshStandardMaterial({
