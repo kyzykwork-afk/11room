@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=14';
+import { createMaterials, createStandMaterial } from './materials.js?v=15';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -247,6 +247,52 @@ function createTeacherArea(mats, seats, chairMeshes) {
   pen.position.set(0.22, h + 0.005, -0.14);
   group.add(pen);
 
+  // Стопка підручників / зошитів з біології
+  const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.018, 0.25), mats.notebookGreen);
+  book1.position.set(0.38, h + 0.009, 0.18);
+  book1.rotation.y = -0.14;
+  book1.castShadow = true;
+  group.add(book1);
+
+  const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.014, 0.23), mats.notebookBlue);
+  book2.position.set(0.39, h + 0.025, 0.18);
+  book2.rotation.y = 0.08;
+  book2.castShadow = true;
+  group.add(book2);
+
+  // Стилізований шкільний мікроскоп (біля правого кута стола вчителя)
+  const scopeGroup = new THREE.Group();
+  scopeGroup.position.set(0.54, h, 0.16);
+  scopeGroup.rotation.y = -0.45;
+
+  const scopeBase = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.15), mats.microscopeBody);
+  scopeBase.position.set(0, 0.009, 0);
+  scopeBase.castShadow = true;
+  scopeGroup.add(scopeBase);
+
+  const scopeStage = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.008, 0.09), mats.monitorBody);
+  scopeStage.position.set(0, 0.085, -0.015);
+  scopeGroup.add(scopeStage);
+
+  const scopeArm = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.15, 0.028), mats.microscopeBody);
+  scopeArm.position.set(0, 0.095, 0.045);
+  scopeArm.rotation.x = 0.18;
+  scopeArm.castShadow = true;
+  scopeGroup.add(scopeArm);
+
+  const scopeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.11, 8), mats.aluminum);
+  scopeTube.position.set(0, 0.17, -0.005);
+  scopeTube.rotation.x = -0.35;
+  scopeTube.castShadow = true;
+  scopeGroup.add(scopeTube);
+
+  const scopeEyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.014, 0.025, 8), mats.monitorBody);
+  scopeEyepiece.position.set(0, 0.215, 0.013);
+  scopeEyepiece.rotation.x = -0.35;
+  scopeGroup.add(scopeEyepiece);
+
+  group.add(scopeGroup);
+
   // Стілець вчителя (обличчям до учнів, +Z)
   const chairZ = -0.54;
   const seatH = 0.46;
@@ -372,6 +418,41 @@ function createWindowAssembly(mats, width = 1.8, height = 1.6) {
     radGroup.add(sec);
   }
   group.add(radGroup);
+
+  return group;
+}
+
+/**
+ * Створює легку Low-Poly кімнатну рослину в теракотовому горщику.
+ */
+function createPottedPlant(mats, scale = 1.0) {
+  const group = new THREE.Group();
+  group.scale.setScalar(scale);
+
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.14, 10), mats.terracottaPot);
+  pot.position.set(0, 0.07, 0);
+  pot.castShadow = true;
+  group.add(pot);
+
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.090, 0.022, 10), mats.terracottaPot);
+  rim.position.set(0, 0.135, 0);
+  group.add(rim);
+
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.012, 8), mats.soil);
+  soil.position.set(0, 0.136, 0);
+  group.add(soil);
+
+  const leafGeo = new THREE.ConeGeometry(0.032, 0.18, 5);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const isOuter = i % 2 === 0;
+    const leaf = new THREE.Mesh(leafGeo, isOuter ? mats.plantLeaf : mats.plantLeafDark);
+    leaf.position.set(Math.cos(angle) * 0.035, 0.21, Math.sin(angle) * 0.035);
+    leaf.rotation.z = -Math.cos(angle) * (isOuter ? 0.52 : 0.28);
+    leaf.rotation.x = Math.sin(angle) * (isOuter ? 0.52 : 0.28);
+    leaf.castShadow = true;
+    group.add(leaf);
+  }
 
   return group;
 }
@@ -536,16 +617,31 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   entryDoor.rotation.y = -Math.PI / 2;
   scene.add(entryDoor);
 
-  // --- 3. Вікна, радіатори та вертикальні труби ---
+  // --- 3. Вікна, радіатори, рослини та вертикальні труби ---
   const frontWindow = createWindowAssembly(mats, 1.8, 1.6);
   frontWindow.position.set(-3.09, 0, -2.45);
   frontWindow.rotation.y = Math.PI / 2;
+  for (const px of [-0.56, 0.54]) {
+    const plant = createPottedPlant(mats, px < 0 ? 0.92 : 1.05);
+    plant.position.set(px, 0.868, 0.09);
+    frontWindow.add(plant);
+  }
   scene.add(frontWindow);
 
   const backWindow = createWindowAssembly(mats, 1.8, 1.6);
   backWindow.position.set(-3.09, 0, 2.45);
   backWindow.rotation.y = Math.PI / 2;
+  for (const px of [-0.52, 0.56]) {
+    const plant = createPottedPlant(mats, px < 0 ? 1.0 : 0.88);
+    plant.position.set(px, 0.868, 0.09);
+    backWindow.add(plant);
+  }
   scene.add(backWindow);
+
+  // Підлогова рослина в задньому лівому кутку
+  const cornerPlant = createPottedPlant(mats, 1.85);
+  cornerPlant.position.set(-2.76, 0, 3.74);
+  scene.add(cornerPlant);
 
   // Вертикальна біла труба у задньому лівому кутку
   const pipeGeo = new THREE.CylinderGeometry(0.032, 0.032, roomH, 12);
@@ -943,6 +1039,20 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     return { ...lightState };
   }
 
+  // Маркер цілі ходьби викладача на підлозі
+  const walkMarkerMat = new THREE.MeshBasicMaterial({
+    color: 0x34f5c5,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const walkMarkerMesh = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.21, 24), walkMarkerMat);
+  walkMarkerMesh.rotation.x = -Math.PI / 2;
+  walkMarkerMesh.position.set(0, 0.014, 0);
+  walkMarkerMesh.visible = false;
+  scene.add(walkMarkerMesh);
+
   return {
     seats,
     chairMeshes,
@@ -950,6 +1060,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     switchMeshes,
     journalMeshes: teacherArea.journalMeshes,
     floorMesh: floor,
+    walkMarkerMesh,
     colliders,
     teacherStandSpot: {
       x: -1.12,

@@ -468,6 +468,19 @@ canvas {
   backdrop-filter: blur(6px);
 }
 
+.hud-hover-tip {
+  align-self: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(18, 28, 24, 0.84);
+  border: 1px solid rgba(129, 201, 149, 0.42);
+  color: #e2f3ea;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
 #hud.is-collapsed .hud-top-left,
 #hud.is-collapsed #btn-avatar-editor,
 #hud.is-collapsed #btn-demo-students {

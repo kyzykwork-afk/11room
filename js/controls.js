@@ -40,9 +40,12 @@ export function initControls(
     switchMeshes = [],
     journalMeshes = [],
     floorMesh = null,
+    walkMarkerMesh = null,
     colliders = [],
     canFreeRoam = () => true,
     getAvatarHitMeshes = () => [],
+    getSeatHoverLabel = null,
+    getAvatarHoverLabel = null,
     toggleLightZone = null,
     onOpenJournal = null,
     onSeatSelect = null,
@@ -67,6 +70,7 @@ export function initControls(
 
   const badgeEl = document.querySelector('.hud-badge');
   const toastEl = document.getElementById('hud-toast');
+  const hoverTipEl = document.getElementById('hud-hover-tip');
   const zoomResetBtn = document.getElementById('zoom-reset');
   const zoomInBtn = document.getElementById('zoom-in');
   const zoomOutBtn = document.getElementById('zoom-out');
@@ -258,6 +262,7 @@ export function initControls(
     walkState.active = false;
     walkState.targetX = null;
     walkState.targetZ = null;
+    if (walkMarkerMesh) walkMarkerMesh.visible = false;
   }
 
   function sitAtSeat(seat) {
@@ -417,6 +422,37 @@ export function initControls(
     transition = null;
   });
 
+  let hoveredMesh = null;
+  let hoveredOrigMat = null;
+  let hoveredCloneMat = null;
+
+  function clearHoverHighlight() {
+    if (hoveredMesh && hoveredOrigMat) {
+      hoveredMesh.material = hoveredOrigMat;
+    }
+    if (hoveredCloneMat) {
+      hoveredCloneMat.dispose();
+    }
+    hoveredMesh = null;
+    hoveredOrigMat = null;
+    hoveredCloneMat = null;
+    if (hoverTipEl) hoverTipEl.hidden = true;
+  }
+
+  function applyHoverHighlight(mesh) {
+    if (hoveredMesh === mesh) return;
+    clearHoverHighlight();
+    if (!mesh?.material || !('emissive' in mesh.material)) return;
+    hoveredMesh = mesh;
+    hoveredOrigMat = mesh.material;
+    hoveredCloneMat = mesh.material.clone();
+    hoveredCloneMat.emissive.setHex(0x2a6a4e);
+    hoveredCloneMat.emissiveIntensity = Math.max(mesh.material.emissiveIntensity || 0, 0.35);
+    mesh.material = hoveredCloneMat;
+  }
+
+  domElement.addEventListener('pointerleave', clearHoverHighlight);
+
   domElement.addEventListener('pointermove', (e) => {
     const hoverTargets = [...staticHoverTargets, ...getAvatarHitMeshes()];
     if (!hoverTargets.length) return;
@@ -425,18 +461,42 @@ export function initControls(
     const hits = raycaster.intersectObjects(hoverTargets, false);
     if (hits.length) {
       const obj = hits[0].object;
-      if (
-        obj.userData.seatId ||
-        obj.userData.standId ||
-        obj.userData.lightZone ||
-        obj.userData.isJournal ||
-        obj.userData.avatarUid ||
-        (activeSeat && boardTargets.includes(obj))
-      ) {
+      let tipText = '';
+      let shouldHighlight = false;
+
+      if (obj.userData.avatarUid) {
+        tipText = getAvatarHoverLabel?.(obj.userData.avatarUid) || '';
+      } else if (obj.userData.isJournal) {
+        tipText = '📒 Відкрити класний журнал';
+        shouldHighlight = true;
+      } else if (obj.userData.lightZone) {
+        tipText = obj.userData.lightZone === 'front' ? '💡 Вимикач світла (передня зона)' : '💡 Вимикач світла (задня зона)';
+        shouldHighlight = true;
+      } else if (obj.userData.standId) {
+        tipText = `🖼️ Стенд: ${obj.userData.standTitle || 'Переглянути'}`;
+      } else if (obj.userData.seatId) {
+        const seat = seatMap.get(obj.userData.seatId);
+        tipText = getSeatHoverLabel?.(seat) || (seat ? `🪑 Сісти: ${seat.label}` : '');
+        shouldHighlight = true;
+      } else if (activeSeat && boardTargets.includes(obj)) {
+        tipText = obj === projectionScreenMesh ? '🔍 Наблизити / віддалити екран' : '🔍 Наблизити / віддалити дошку';
+      }
+
+      if (tipText) {
         domElement.style.cursor = 'pointer';
+        if (shouldHighlight) {
+          applyHoverHighlight(obj);
+        } else if (hoveredMesh && hoveredMesh !== obj) {
+          clearHoverHighlight();
+        }
+        if (hoverTipEl) {
+          hoverTipEl.textContent = tipText;
+          hoverTipEl.hidden = false;
+        }
         return;
       }
     }
+    clearHoverHighlight();
     domElement.style.cursor = 'grab';
   });
 
@@ -530,6 +590,10 @@ export function initControls(
         const pt = floorHits[0].point;
         walkState.targetX = THREE.MathUtils.clamp(pt.x, -2.84, 2.84);
         walkState.targetZ = THREE.MathUtils.clamp(pt.z, -3.92, 3.92);
+        if (walkMarkerMesh) {
+          walkMarkerMesh.position.set(walkState.targetX, 0.014, walkState.targetZ);
+          walkMarkerMesh.visible = true;
+        }
       }
     }
   });
@@ -608,6 +672,7 @@ export function initControls(
         if (hasMoveKey) {
           walkState.targetX = null;
           walkState.targetZ = null;
+          if (walkMarkerMesh) walkMarkerMesh.visible = false;
           transition = null;
 
           camera.getWorldDirection(forward);
@@ -632,11 +697,16 @@ export function initControls(
           if (dist < 0.08) {
             walkState.targetX = null;
             walkState.targetZ = null;
+            if (walkMarkerMesh) walkMarkerMesh.visible = false;
           } else {
             const step = Math.min(dist, 2.2 * delta);
             moveVec.set((dxT / dist) * step, 0, (dzT / dist) * step);
             isMoving = true;
             walkState.yaw = Math.atan2(dxT, dzT);
+            if (walkMarkerMesh) {
+              const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.14;
+              walkMarkerMesh.scale.set(pulse, pulse, 1);
+            }
           }
         }
 

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=14';
-import { initControls } from './controls.js?v=14';
-import { initBoard } from './board.js?v=14';
-import { initJournal } from './journal.js?v=14';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=14';
-import { initNetwork } from './network.js?v=14';
+import { buildRoom } from './room.js?v=15';
+import { initControls } from './controls.js?v=15';
+import { initBoard } from './board.js?v=15';
+import { initJournal } from './journal.js?v=15';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=15';
+import { initNetwork } from './network.js?v=15';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -340,9 +340,27 @@ try {
     switchMeshes: roomData.switchMeshes,
     journalMeshes: roomData.journalMeshes,
     floorMesh: roomData.floorMesh,
+    walkMarkerMesh: roomData.walkMarkerMesh,
     colliders: roomData.colliders,
     canFreeRoam: () => !userProfile,
     getAvatarHitMeshes: () => avatarsState?.getHitMeshes?.() || [],
+    getSeatHoverLabel: (seat) => {
+      if (!seat) return '';
+      if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
+        return '🔒 Місце викладача недоступне';
+      }
+      const occupantUid = occupiedSeats.get(seat.id);
+      if (occupantUid && occupantUid !== userProfile?.uid) {
+        return '⛔ Це місце вже зайняте';
+      }
+      return `🪑 Сісти: ${seat.label}`;
+    },
+    getAvatarHoverLabel: (uid) => {
+      if (userProfile?.role !== 'teacher' || uid === userProfile?.uid) return '';
+      const av = avatarsState?.getAvatar(uid);
+      if (!av) return '';
+      return av.isSpeaking() ? `🔇 Вимкнути мікрофон: ${av.profile.displayName}` : `🎤 Надати слово: ${av.profile.displayName}`;
+    },
     onOpenJournal: () => journalState.openModal(),
     onSeatSelect: (seat) => {
       if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {

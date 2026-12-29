@@ -278,6 +278,53 @@ function createCeilingTexture(anisotropy) {
 }
 
 /**
+ * Генерує легку процедурну текстуру денного неба та силуетів дерев за вікнами.
+ */
+function createWindowSkyTexture(anisotropy) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, size);
+  skyGrad.addColorStop(0, '#a8d5f7');
+  skyGrad.addColorStop(0.62, '#dcf0ff');
+  skyGrad.addColorStop(1, '#eef7f2');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // М'які хмарки
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  for (const [cx, cy, rx, ry] of [
+    [55, 58, 36, 14],
+    [175, 48, 44, 15],
+    [120, 86, 30, 11]
+  ]) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Силуети зелених крон дерев внизу
+  ctx.fillStyle = '#89b88a';
+  for (const [tx, ty, r] of [
+    [25, 222, 42],
+    [78, 212, 50],
+    [140, 224, 40],
+    [195, 210, 48],
+    [242, 224, 38]
+  ]) {
+    ctx.beginPath();
+    ctx.arc(tx, ty, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#6f9e73';
+  ctx.fillRect(0, 228, size, 28);
+
+  return makeTexture(canvas, { isColor: true, repeatX: 1, repeatY: 1, anisotropy });
+}
+
+/**
  * Генерує текстуру ламінованої стільниці парт (#858c92).
  */
 function createDeskTopTextures(anisotropy) {
@@ -433,7 +480,7 @@ export const READY_STAND_TEXTURES = new Set([
 ]);
 
 export function getStandTextureUrl(id) {
-  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=14` : null;
+  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=15` : null;
 }
 
 const standTextureLoader = new THREE.TextureLoader();
@@ -674,17 +721,66 @@ export function createMaterials(maxAnisotropy = 4) {
       map: blindsMap,
       roughness: 0.6,
       metalness: 0.02,
+      transparent: true,
+      opacity: 0.86,
       emissive: new THREE.Color(0xeef6ff),
       emissiveIntensity: 0.38,
       envMapIntensity: 0.4
     }),
 
-    windowGlass: new THREE.MeshStandardMaterial({
-      color: 0xe6f2ff,
-      emissive: new THREE.Color(0xdbeeff),
-      emissiveIntensity: 0.75,
-      roughness: 0.2,
-      metalness: 0.0
+    windowGlass: (() => {
+      const skyMap = createWindowSkyTexture(anisotropy);
+      return new THREE.MeshStandardMaterial({
+        map: skyMap,
+        emissiveMap: skyMap,
+        color: 0xffffff,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.72,
+        roughness: 0.25,
+        metalness: 0.0
+      });
+    })(),
+
+    terracottaPot: new THREE.MeshStandardMaterial({
+      color: 0xb86544,
+      roughness: 0.78,
+      metalness: 0.02
+    }),
+
+    soil: new THREE.MeshStandardMaterial({
+      color: 0x3d2b1f,
+      roughness: 0.94
+    }),
+
+    plantLeaf: new THREE.MeshStandardMaterial({
+      color: 0x3d7a47,
+      roughness: 0.58,
+      metalness: 0.02,
+      side: THREE.DoubleSide
+    }),
+
+    plantLeafDark: new THREE.MeshStandardMaterial({
+      color: 0x2c5e35,
+      roughness: 0.62,
+      metalness: 0.02,
+      side: THREE.DoubleSide
+    }),
+
+    microscopeBody: new THREE.MeshStandardMaterial({
+      color: 0xe6ebf0,
+      roughness: 0.32,
+      metalness: 0.28,
+      envMapIntensity: 0.85
+    }),
+
+    notebookBlue: new THREE.MeshStandardMaterial({
+      color: 0x356b8c,
+      roughness: 0.65
+    }),
+
+    notebookGreen: new THREE.MeshStandardMaterial({
+      color: 0x2f7553,
+      roughness: 0.65
     }),
 
     standFrame: new THREE.MeshStandardMaterial({
