@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const DEFAULT_FOV = 62;
 const MIN_FOV = 20;
-const MAX_FOV = 70;
+const MAX_FOV = 85;
 
 const PRESETS = {
   overview: {
@@ -145,7 +145,7 @@ export function initControls(
 
   function startTransition(toPos, toTarget, seated = false, firstPerson = false) {
     controls.minDistance = seated ? (firstPerson ? 0.01 : 0.45) : 0.5;
-    controls.maxDistance = seated ? (firstPerson ? 0.02 : 1.55) : 10.5;
+    controls.maxDistance = seated ? (firstPerson ? 0.02 : 3.6) : 12.0;
     controls.enablePan = !seated;
     controls.enableZoom = !seated;
 
@@ -202,13 +202,13 @@ export function initControls(
     if (viewMode === 'third') {
       const rightVec = new THREE.Vector3().crossVectors(lookDir, new THREE.Vector3(0, 1, 0)).normalize();
       const camPos = eyePos.clone()
-        .addScaledVector(lookDir, -1.05)
-        .addScaledVector(rightVec, 0.32)
-        .add(new THREE.Vector3(0, 0.44, 0));
+        .addScaledVector(lookDir, -1.25)
+        .addScaledVector(rightVec, -0.34)
+        .add(new THREE.Vector3(0, 0.46, 0));
       camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
-      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
+      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.75);
       camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      const focusTarget = eyePos.clone().addScaledVector(rightVec, 0.14);
+      const focusTarget = eyePos.clone().addScaledVector(rightVec, -0.12);
       startTransition(camPos, focusTarget, true, false);
     } else {
       const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
@@ -223,13 +223,13 @@ export function initControls(
     if (viewMode === 'third') {
       const rightVec = new THREE.Vector3().crossVectors(lookDir, new THREE.Vector3(0, 1, 0)).normalize();
       const camPos = eyePos.clone()
-        .addScaledVector(lookDir, -1.18)
-        .addScaledVector(rightVec, 0.32)
-        .add(new THREE.Vector3(0, 0.38, 0));
+        .addScaledVector(lookDir, -1.35)
+        .addScaledVector(rightVec, -0.34)
+        .add(new THREE.Vector3(0, 0.42, 0));
       camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
-      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
+      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.75);
       camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      const focusTarget = eyePos.clone().addScaledVector(rightVec, 0.14);
+      const focusTarget = eyePos.clone().addScaledVector(rightVec, -0.12);
       startTransition(camPos, focusTarget, true, false);
     } else {
       const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
