@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=8';
+import { createMaterials, createStandMaterial } from './materials.js?v=9';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -749,8 +749,13 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   projLens.position.set(0, -0.01, -0.14);
   projGroup.add(projLens);
 
-  // Дуже легкий напівпрозорий конус світла від проєктора
-  const beamGeo = new THREE.ConeGeometry(0.85, 2.35, 16, 1, true);
+  // Дуже легкий напівпрозорий конус світла від об'єктива проєктора точно до центру екрана
+  const lensLocal = new THREE.Vector3(0, -0.01, -0.14);
+  const screenLocal = new THREE.Vector3(0, screenY - 2.58, (screenZ + 0.015) - (-1.25));
+  const beamDir = screenLocal.clone().sub(lensLocal);
+  const beamLen = beamDir.length();
+
+  const beamGeo = new THREE.ConeGeometry(0.78, beamLen, 16, 1, true);
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xeef6ff,
     transparent: true,
@@ -759,8 +764,8 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     side: THREE.DoubleSide
   });
   const beam = new THREE.Mesh(beamGeo, beamMat);
-  beam.position.set(0, -0.45, -1.25);
-  beam.rotation.x = -Math.PI / 2 + 0.35;
+  beam.position.copy(lensLocal).addScaledVector(beamDir, 0.5);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), beamDir.normalize());
   projGroup.add(beam);
 
   scene.add(projGroup);
