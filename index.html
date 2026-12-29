@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=8">
+  <link rel="stylesheet" href="./css/style.css?v=11">
   <script type="importmap">
     {
       "imports": {
@@ -18,9 +18,21 @@
 <body>
   <div id="hud" aria-live="polite">
     <div class="hud-top">
-      <div class="hud-badge">11room · Кабінет біології та екології №11</div>
-      <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
+      <div class="hud-top-left">
+        <div class="hud-badge">11room · Кабінет біології та екології №11</div>
+        <div id="speaking-badge" class="speaking-badge" hidden>
+          <span>🎤 В ефірі: <strong id="speaking-name"></strong></span>
+          <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути мікрофон</button>
+        </div>
+      </div>
+      <div class="hud-top-actions">
+        <button id="btn-avatar-editor" class="hud-toggle" type="button">Персонаж</button>
+        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false">Демо-учні</button>
+        <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
+      </div>
     </div>
+
+    <div id="hud-toast" class="hud-toast" hidden></div>
 
     <div class="hud-bottom-wrap">
       <div class="hud-zoom" role="group" aria-label="Масштабування">
@@ -29,11 +41,13 @@
         <button id="zoom-in" class="hud-btn hud-zoom-btn" type="button" title="Наблизити">＋</button>
       </div>
 
-      <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси камери">
+      <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси та дії">
         <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
         <button class="hud-btn" type="button" data-preset="board">Екран і дошка</button>
         <button class="hud-btn" type="button" data-preset="desk">Від парти</button>
         <button class="hud-btn" type="button" data-preset="teacher">Від учителя</button>
+        <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Підняти руку</button>
+        <button id="btn-camera-view" class="hud-btn" type="button" hidden>Від 1-ї особи</button>
       </div>
     </div>
   </div>
@@ -105,6 +119,82 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=10"></script>
+  <div id="avatar-modal" class="stand-modal avatar-modal" hidden role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title">
+    <div class="stand-modal-card avatar-card">
+      <div class="stand-modal-header">
+        <h2 id="avatar-modal-title" class="stand-modal-title">Вхід до кабінету №11 · Персонаж</h2>
+        <button id="avatar-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="avatar-editor-body">
+        <div class="avatar-preview-wrap">
+          <canvas id="avatar-preview-canvas" width="220" height="240"></canvas>
+        </div>
+        <div class="avatar-form">
+          <div class="avatar-role-switch" role="group" aria-label="Тестова роль">
+            <button type="button" class="hud-btn is-active" data-role-choice="student">Учень</button>
+            <button type="button" class="hud-btn" data-role-choice="teacher">Вчитель (тест)</button>
+          </div>
+
+          <label class="journal-field">
+            <span>ПІБ (для класу та журналу)</span>
+            <input id="avatar-name" type="text" placeholder="Введіть реальне Прізвище та Ім'я">
+            <small id="avatar-name-error" class="avatar-error"></small>
+          </label>
+
+          <div class="avatar-grid">
+            <label class="journal-field">
+              <span>Силует</span>
+              <select id="avatar-gender">
+                <option value="neutral">Нейтральний</option>
+                <option value="male">Чоловічий</option>
+                <option value="female">Жіночий</option>
+              </select>
+            </label>
+            <label class="journal-field">
+              <span>Вік</span>
+              <select id="avatar-age">
+                <option value="teen">Підліток</option>
+                <option value="youth">Юність</option>
+                <option value="adult">Дорослий</option>
+              </select>
+            </label>
+            <label class="journal-field">
+              <span>Зачіска</span>
+              <select id="avatar-hair">
+                <option value="short">Коротка</option>
+                <option value="long">Довга</option>
+                <option value="bob">Каре</option>
+                <option value="bun">Пучок</option>
+                <option value="none">Без волосся</option>
+              </select>
+            </label>
+            <label class="journal-field">
+              <span>Аксесуар</span>
+              <select id="avatar-accessory">
+                <option value="none">Немає</option>
+                <option value="glasses">Окуляри</option>
+                <option value="headphones">Навушники</option>
+                <option value="cap">Кепка</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="avatar-colors">
+            <label class="avatar-color-chip"><span>Шкіра</span><input id="avatar-skin" type="color" value="#f1c29b"></label>
+            <label class="avatar-color-chip"><span>Верх</span><input id="avatar-top" type="color" value="#2e7d57"></label>
+            <label class="avatar-color-chip"><span>Низ</span><input id="avatar-pants" type="color" value="#2f3e4e"></label>
+            <label class="avatar-color-chip"><span>Волосся</span><input id="avatar-hair-color" type="color" value="#3b281e"></label>
+          </div>
+
+          <div class="avatar-actions">
+            <button id="avatar-inspect-btn" class="hud-btn" type="button">Оглянути без аватара</button>
+            <button id="avatar-enter-btn" class="hud-btn is-active" type="button">Увійти в кабінет</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=11"></script>
 </body>
 </html>

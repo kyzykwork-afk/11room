@@ -1,12 +1,12 @@
 /**
  * Модуль журналу відвідувань кабінету №11:
  * - налаштування сесії вчителем (група, дата, тема уроку);
- * - фіксація присутніх (ПІБ, місце, час);
+ * - розумна фіксація присутніх за ключем uid із журналом подій events ([{ type: 'in'|'out', time }]);
  * - формування та завантаження звіту у форматі Word (.doc) з таблицею;
  * - друк звіту.
  */
 
-const STORAGE_KEY = '11room_journal_v1';
+const STORAGE_KEY = '11room_journal_v2';
 
 function getTodayDisplay() {
   return new Date().toLocaleDateString('uk-UA', {
@@ -31,7 +31,17 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-export function initJournal({ boardState } = {}) {
+function formatTimeSummary(item) {
+  const events = Array.isArray(item.events) ? item.events : [];
+  const inEvents = events.filter((e) => e.type === 'in');
+  const firstTime = inEvents[0]?.time || item.joinedAt || '';
+  if (inEvents.length > 1) {
+    return `${firstTime} (+${inEvents.length - 1} вх.)`;
+  }
+  return firstTime;
+}
+
+export function initJournal({ boardState, onBoardSync } = {}) {
   const modal = document.getElementById('journal-modal');
   const closeBtn = document.getElementById('journal-modal-close');
   const groupInput = document.getElementById('journal-group');
@@ -48,7 +58,7 @@ export function initJournal({ boardState } = {}) {
     group: '11-А',
     date: getTodayDisplay(),
     topic: '11room • Онлайн-кабінет біології та екології',
-    attendees: []
+    attendees: [] // { uid, fullName, seatLabel, seatId, joinedAt, events: [{ type: 'in'|'out', time }] }
   };
 
   try {
@@ -58,7 +68,7 @@ export function initJournal({ boardState } = {}) {
       state = {
         ...state,
         ...parsed,
-        date: getTodayDisplay(), // Дата завжди актуальна з системи при відкритті
+        date: getTodayDisplay(),
         attendees: Array.isArray(parsed.attendees) ? parsed.attendees : []
       };
     }
@@ -75,13 +85,17 @@ export function initJournal({ boardState } = {}) {
   }
 
   function syncScene() {
-    boardState?.updateChalkboard?.({
-      date: state.date,
-      topic: state.topic
-    });
-    boardState?.updateTeacherMonitor?.({
-      visits: state.attendees.length
-    });
+    if (onBoardSync) {
+      onBoardSync({ date: state.date, topic: state.topic, visits: state.attendees.length });
+    } else {
+      boardState?.updateChalkboard?.({
+        date: state.date,
+        topic: state.topic
+      });
+      boardState?.updateTeacherMonitor?.({
+        visits: state.attendees.length
+      });
+    }
   }
 
   function renderTable() {
@@ -90,7 +104,7 @@ export function initJournal({ boardState } = {}) {
 
     if (state.attendees.length === 0) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="5" class="journal-empty">Список присутніх порожній. Оберіть парту або додайте ПІБ учня вище.</td>';
+      tr.innerHTML = '<td colspan="5" class="journal-empty">Список присутніх порожній. Увійдіть як учень або додайте ПІБ учня вище.</td>';
       tableBody.appendChild(tr);
     } else {
       state.attendees.forEach((item, idx) => {
@@ -99,9 +113,9 @@ export function initJournal({ boardState } = {}) {
           <td>${idx + 1}</td>
           <td>${escapeHtml(item.fullName)}</td>
           <td>${escapeHtml(item.seatLabel || '—')}</td>
-          <td>${escapeHtml(item.joinedAt || '')}</td>
+          <td>${escapeHtml(formatTimeSummary(item))}</td>
           <td class="journal-no-print">
-            <button type="button" class="journal-del-btn" data-del-id="${escapeHtml(item.id)}" title="Видалити">✕</button>
+            <button type="button" class="journal-del-btn" data-del-uid="${escapeHtml(item.uid)}" title="Видалити">✕</button>
           </td>
         `;
         tableBody.appendChild(tr);
@@ -120,47 +134,58 @@ export function initJournal({ boardState } = {}) {
     renderTable();
   }
 
-  function addAttendee(fullName, seatLabel = '—', seatId = null) {
+  /**
+   * Реєструє або оновлює присутність користувача за його унікальним uid без дублювання рядків.
+   */
+  function upsertAttendee({ uid, fullName, seatLabel = '—', seatId = null, recordEvent = false }) {
     const cleanName = String(fullName || '').trim();
-    if (!cleanName) return;
+    if (!cleanName || !uid) return;
 
-    // Якщо фіксується те саме місце — оновлюємо запис, щоб не дублювати
-    if (seatId) {
-      const existing = state.attendees.find((a) => a.seatId === seatId);
-      if (existing) {
-        existing.joinedAt = getNowTime();
-        if (cleanName && !cleanName.startsWith('Учень (')) {
-          existing.fullName = cleanName;
-        }
-        persist();
-        renderTable();
-        syncScene();
-        return;
+    const now = getNowTime();
+    const existing = state.attendees.find((a) => a.uid === uid);
+
+    if (existing) {
+      existing.fullName = cleanName;
+      if (seatLabel && seatLabel !== '—') existing.seatLabel = seatLabel;
+      if (seatId) existing.seatId = seatId;
+      if (!Array.isArray(existing.events)) existing.events = [];
+      if (recordEvent) {
+        existing.events.push({ type: 'in', time: now });
       }
+    } else {
+      state.attendees.push({
+        uid,
+        fullName: cleanName,
+        seatLabel,
+        seatId,
+        joinedAt: now,
+        events: [{ type: 'in', time: now }]
+      });
     }
 
-    state.attendees.push({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      fullName: cleanName,
-      seatLabel,
-      seatId,
-      joinedAt: getNowTime()
-    });
     persist();
     renderTable();
     syncScene();
   }
 
-  function removeAttendee(id) {
-    state.attendees = state.attendees.filter((a) => a.id !== id);
+  function removeAttendee(uid) {
+    state.attendees = state.attendees.filter((a) => a.uid !== uid);
     persist();
     renderTable();
     syncScene();
   }
 
-  function recordSeatVisit(seat) {
+  function recordSeatVisit(seat, profile = null) {
     if (!seat || seat.role !== 'student') return;
-    addAttendee(`Учень (${seat.label})`, seat.label, seat.id);
+    const uid = profile?.uid || seat.id;
+    const name = profile?.displayName || `Учень (${seat.label})`;
+    upsertAttendee({
+      uid,
+      fullName: name,
+      seatLabel: seat.label,
+      seatId: seat.id,
+      recordEvent: false
+    });
   }
 
   function downloadWordReport() {
@@ -170,7 +195,7 @@ export function initJournal({ boardState } = {}) {
             <td style="text-align:center;">${idx + 1}</td>
             <td>${escapeHtml(item.fullName)}</td>
             <td>${escapeHtml(item.seatLabel || '—')}</td>
-            <td style="text-align:center;">${escapeHtml(item.joinedAt || '')}</td>
+            <td style="text-align:center;">${escapeHtml(formatTimeSummary(item))}</td>
           </tr>
         `).join('')
       : `<tr><td colspan="4" style="text-align:center;color:#666;">Присутніх не зафіксовано</td></tr>`;
@@ -203,9 +228,9 @@ export function initJournal({ boardState } = {}) {
           <thead>
             <tr>
               <th style="width: 8%;">№</th>
-              <th style="width: 48%;">ПІБ присутнього</th>
-              <th style="width: 26%;">Місце в кабінеті</th>
-              <th style="width: 18%;">Час фіксації</th>
+              <th style="width: 46%;">ПІБ присутнього</th>
+              <th style="width: 24%;">Місце в кабінеті</th>
+              <th style="width: 22%;">Час входу</th>
             </tr>
           </thead>
           <tbody>
@@ -240,7 +265,6 @@ export function initJournal({ boardState } = {}) {
     modal.hidden = true;
   }
 
-  // Події форми
   if (groupInput) {
     groupInput.addEventListener('input', () => {
       state.group = groupInput.value.trim() || '—';
@@ -266,7 +290,12 @@ export function initJournal({ boardState } = {}) {
     const handleAdd = () => {
       const val = studentNameInput.value.trim();
       if (!val) return;
-      addAttendee(val, 'Додано вчителем');
+      upsertAttendee({
+        uid: `manual-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        fullName: val,
+        seatLabel: 'Додано вчителем',
+        recordEvent: true
+      });
       studentNameInput.value = '';
       studentNameInput.focus();
     };
@@ -278,8 +307,8 @@ export function initJournal({ boardState } = {}) {
 
   if (tableBody) {
     tableBody.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-del-id]');
-      if (btn) removeAttendee(btn.dataset.delId);
+      const btn = e.target.closest('[data-del-uid]');
+      if (btn) removeAttendee(btn.dataset.delUid);
     });
   }
 
@@ -302,16 +331,16 @@ export function initJournal({ boardState } = {}) {
     }
   });
 
-  // Початкова синхронізація з дошкою та монітором
   syncForm();
   syncScene();
 
   return {
     openModal,
     closeModal,
+    upsertAttendee,
     recordSeatVisit,
-    addAttendee,
     downloadWordReport,
+    getVisitsCount: () => state.attendees.length,
     getState: () => ({ ...state })
   };
 }

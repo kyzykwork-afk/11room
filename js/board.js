@@ -59,7 +59,8 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     const {
       date = getSystemDateLabel(),
       topic = '11room • Онлайн-кабінет біології та екології',
-      notes = 'Підготувати зошити. Сьогодні вивчаємо будову клітини та екологічні системи.'
+      notes = 'Підготувати зошити. Сьогодні вивчаємо будову клітини та екологічні системи.',
+      raisedHandsCount = 0
     } = state;
 
     const w = boardCanvas.width;
@@ -86,11 +87,19 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     const contentW = w - leftX - 28;
     let y = 42;
 
-    // Системна дата уроку
+    // Системна дата уроку + компактний лічильник піднятих рук справа
     bCtx.fillStyle = 'rgba(235, 245, 238, 0.9)';
     bCtx.font = '600 20px system-ui, -apple-system, sans-serif';
     bCtx.textAlign = 'left';
     bCtx.fillText(`Дата: ${date}`, leftX, y);
+
+    if (raisedHandsCount > 0) {
+      bCtx.fillStyle = '#ffe082';
+      bCtx.font = '700 20px system-ui, -apple-system, sans-serif';
+      bCtx.textAlign = 'right';
+      bCtx.fillText(`✋ ${raisedHandsCount}`, w - 28, y);
+      bCtx.textAlign = 'left';
+    }
 
     // Розділювач крейдою
     y += 14;
@@ -155,8 +164,9 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
 
   function updateTeacherMonitor(state = {}) {
     const {
-      visits = 1,
-      raisedHands = []
+      visits = 0,
+      raisedHands = [],
+      speakingName = null
     } = state;
 
     const w = monitorCanvas.width;
@@ -222,10 +232,27 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
       }
     }
 
-    // Нижня підказка ліворуч
-    mCtx.fillStyle = 'rgba(207, 226, 216, 0.65)';
-    mCtx.font = '500 14px system-ui, -apple-system, sans-serif';
-    mCtx.fillText('Онлайн-урок активний', 18, 286);
+    // Нижній блок: В ефірі або статус уроку
+    if (speakingName) {
+      mCtx.fillStyle = 'rgba(52, 245, 197, 0.16)';
+      mCtx.fillRect(18, 188, 210, 112);
+      mCtx.strokeStyle = '#34f5c5';
+      mCtx.lineWidth = 2;
+      mCtx.strokeRect(18, 188, 210, 112);
+
+      mCtx.fillStyle = '#34f5c5';
+      mCtx.font = '700 14px system-ui, -apple-system, sans-serif';
+      mCtx.fillText('🎤 В ЕФІРІ:', 30, 216);
+
+      mCtx.fillStyle = '#ffffff';
+      mCtx.font = '700 17px system-ui, -apple-system, sans-serif';
+      const sLines = wrapLines(mCtx, speakingName, 186).slice(0, 2);
+      sLines.forEach((line, i) => mCtx.fillText(line, 30, 248 + i * 24));
+    } else {
+      mCtx.fillStyle = 'rgba(207, 226, 216, 0.65)';
+      mCtx.font = '500 14px system-ui, -apple-system, sans-serif';
+      mCtx.fillText('Онлайн-урок активний', 18, 286);
+    }
 
     monitorTex.needsUpdate = true;
   }
@@ -266,16 +293,16 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     sCtx.fillStyle = '#1b3b2b';
     sCtx.textAlign = 'center';
     sCtx.textBaseline = 'middle';
-    sCtx.font = '800 54px system-ui, -apple-system, sans-serif';
-    sCtx.fillText('11room', w / 2, h * 0.39);
+    sCtx.font = '800 56px system-ui, -apple-system, sans-serif';
+    sCtx.fillText('11room', w / 2, h * 0.38);
 
-    sCtx.fillStyle = '#2e7d57';
-    sCtx.font = '600 30px system-ui, -apple-system, sans-serif';
-    sCtx.fillText('Екран презентацій', w / 2, h * 0.50);
+    sCtx.fillStyle = '#1f6343';
+    sCtx.font = '700 32px system-ui, -apple-system, sans-serif';
+    sCtx.fillText('Екран презентацій', w / 2, h * 0.49);
 
-    sCtx.fillStyle = '#536b5f';
-    sCtx.font = '500 22px system-ui, -apple-system, sans-serif';
-    sCtx.fillText('Готовий до показу слайдів, зображень та демонстрації екрана', w / 2, h * 0.62);
+    sCtx.fillStyle = '#2c4237';
+    sCtx.font = '600 24px system-ui, -apple-system, sans-serif';
+    sCtx.fillText('Готовий до показу слайдів, зображень та демонстрації екрана', w / 2, h * 0.61);
 
     screenTex.needsUpdate = true;
   }

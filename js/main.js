@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=10';
-import { initControls } from './controls.js?v=10';
-import { initBoard } from './board.js?v=10';
-import { initJournal } from './journal.js?v=10';
-import { initAvatars } from './avatars.js?v=10';
-import { initNetwork } from './network.js?v=10';
+import { buildRoom } from './room.js?v=11';
+import { initControls } from './controls.js?v=11';
+import { initBoard } from './board.js?v=11';
+import { initJournal } from './journal.js?v=11';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=11';
+import { initNetwork } from './network.js?v=11';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -49,6 +49,262 @@ let boardState = null;
 let controlsState = null;
 let avatarsState = null;
 let networkState = null;
+let journalState = null;
+
+let userProfile = null;
+let userSeat = null;
+let userHandRaised = false;
+let demoEnabled = false;
+let speakingUid = null;
+const occupiedSeats = new Map(); // seatId -> uid
+const demoStudents = []; // { profile, seatId, handRaised }
+
+const DEMO_STUDENT_PRESETS = [
+  {
+    seatId: 'seat-d1-1',
+    handRaised: false,
+    profile: {
+      uid: 'demo-student-1',
+      displayName: 'Коваленко Анна',
+      accountName: 'Коваленко Анна',
+      role: 'student',
+      gender: 'female',
+      ageGroup: 'teen',
+      skinColor: '#f1c29b',
+      topColor: '#e05d6f',
+      pantsColor: '#354860',
+      hairStyle: 'long',
+      hairColor: '#3a261c',
+      accessory: 'glasses'
+    }
+  },
+  {
+    seatId: 'seat-d2-2',
+    handRaised: true,
+    profile: {
+      uid: 'demo-student-2',
+      displayName: 'Мельник Максим',
+      accountName: 'Мельник Максим',
+      role: 'student',
+      gender: 'male',
+      ageGroup: 'teen',
+      skinColor: '#e8b48a',
+      topColor: '#2e7d6b',
+      pantsColor: '#2c323b',
+      hairStyle: 'short',
+      hairColor: '#241c18',
+      accessory: 'none'
+    }
+  },
+  {
+    seatId: 'seat-d6-1',
+    handRaised: false,
+    profile: {
+      uid: 'demo-student-3',
+      displayName: 'Шевченко Софія',
+      accountName: 'Шевченко Софія',
+      role: 'student',
+      gender: 'female',
+      ageGroup: 'youth',
+      skinColor: '#f4ccb0',
+      topColor: '#5c6bc0',
+      pantsColor: '#343942',
+      hairStyle: 'bun',
+      hairColor: '#8c5230',
+      accessory: 'headphones'
+    }
+  },
+  {
+    seatId: 'seat-d9-2',
+    handRaised: true,
+    profile: {
+      uid: 'demo-student-4',
+      displayName: 'Бондаренко Ілля',
+      accountName: 'Бондаренко Ілля',
+      role: 'student',
+      gender: 'male',
+      ageGroup: 'teen',
+      skinColor: '#ecc098',
+      topColor: '#d9822b',
+      pantsColor: '#2f3540',
+      hairStyle: 'short',
+      hairColor: '#5a422b',
+      accessory: 'cap'
+    }
+  },
+  {
+    seatId: 'seat-d11-1',
+    handRaised: false,
+    profile: {
+      uid: 'demo-student-5',
+      displayName: 'Ткаченко Діана',
+      accountName: 'Ткаченко Діана',
+      role: 'student',
+      gender: 'female',
+      ageGroup: 'teen',
+      skinColor: '#f0c4a0',
+      topColor: '#7e57c2',
+      pantsColor: '#2e3846',
+      hairStyle: 'bob',
+      hairColor: '#1d1b1a',
+      accessory: 'none'
+    }
+  },
+  {
+    seatId: 'seat-d13-2',
+    handRaised: false,
+    profile: {
+      uid: 'demo-student-6',
+      displayName: 'Кравчук Артем',
+      accountName: 'Кравчук Артем',
+      role: 'student',
+      gender: 'male',
+      ageGroup: 'youth',
+      skinColor: '#e5b288',
+      topColor: '#3a6b8c',
+      pantsColor: '#30353d',
+      hairStyle: 'short',
+      hairColor: '#705038',
+      accessory: 'glasses'
+    }
+  }
+];
+
+const btnAvatarEditor = document.getElementById('btn-avatar-editor');
+const btnDemoStudents = document.getElementById('btn-demo-students');
+const btnRaiseHand = document.getElementById('btn-raise-hand');
+const btnCameraView = document.getElementById('btn-camera-view');
+const speakingBadge = document.getElementById('speaking-badge');
+const speakingNameEl = document.getElementById('speaking-name');
+const speakingMuteBtn = document.getElementById('speaking-mute-btn');
+
+function syncBoardAndMonitor() {
+  const raisedHands = [];
+  if (userProfile && userHandRaised) {
+    raisedHands.push(userProfile.displayName);
+  }
+  if (demoEnabled) {
+    for (const demo of demoStudents) {
+      if (demo.handRaised) {
+        raisedHands.push(demo.profile.displayName);
+      }
+    }
+  }
+
+  const speakingAvatar = speakingUid ? avatarsState?.getAvatar(speakingUid) : null;
+  const speakingName = speakingAvatar?.profile?.displayName || null;
+
+  boardState?.updateChalkboard({
+    raisedHandsCount: raisedHands.length
+  });
+  boardState?.updateTeacherMonitor({
+    visits: journalState?.getVisitsCount?.() || 0,
+    raisedHands,
+    speakingName
+  });
+
+  if (speakingBadge && speakingNameEl) {
+    if (speakingName) {
+      speakingNameEl.textContent = speakingName;
+      speakingBadge.hidden = false;
+    } else {
+      speakingNameEl.textContent = '';
+      speakingBadge.hidden = true;
+    }
+  }
+}
+
+function updateHudControls() {
+  const hasAvatar = Boolean(userProfile);
+  if (btnRaiseHand) {
+    btnRaiseHand.hidden = !hasAvatar;
+    btnRaiseHand.classList.toggle('is-active', userHandRaised);
+    btnRaiseHand.setAttribute('aria-pressed', String(userHandRaised));
+    btnRaiseHand.textContent = userHandRaised ? '👇 Опустити руку' : '✋ Підняти руку';
+  }
+
+  if (btnCameraView) {
+    btnCameraView.hidden = !hasAvatar;
+    const mode = controlsState?.getViewMode?.() || 'first';
+    btnCameraView.textContent = mode === 'first' ? '👁️ Від 1-ї особи' : '🎥 Від 3-ї особи';
+    btnCameraView.classList.toggle('is-active', mode === 'third');
+  }
+}
+
+function applyUserSeat(seat) {
+  if (userSeat && userProfile && occupiedSeats.get(userSeat.id) === userProfile.uid) {
+    occupiedSeats.delete(userSeat.id);
+  }
+  userSeat = seat || null;
+  if (userSeat && userProfile) {
+    occupiedSeats.set(userSeat.id, userProfile.uid);
+  }
+
+  if (userProfile) {
+    const avatar = avatarsState?.getAvatar(userProfile.uid);
+    if (avatar) {
+      avatar.setSeated(Boolean(userSeat), userSeat);
+      const viewMode = controlsState?.getViewMode?.() || 'first';
+      avatar.setVisible(!userSeat || viewMode !== 'first');
+    }
+  }
+}
+
+function clearSpeaking() {
+  if (speakingUid) {
+    avatarsState?.getAvatar(speakingUid)?.setSpeaking(false);
+    speakingUid = null;
+  }
+  syncBoardAndMonitor();
+}
+
+function toggleDemoStudents() {
+  demoEnabled = !demoEnabled;
+  btnDemoStudents?.classList.toggle('is-active', demoEnabled);
+  btnDemoStudents?.setAttribute('aria-pressed', String(demoEnabled));
+
+  if (demoEnabled) {
+    const allStudentSeats = (roomData.seats || []).filter((s) => s.role === 'student');
+    for (const preset of DEMO_STUDENT_PRESETS) {
+      let seat = allStudentSeats.find((s) => s.id === preset.seatId && !occupiedSeats.has(s.id));
+      if (!seat) {
+        seat = allStudentSeats.find((s) => !occupiedSeats.has(s.id));
+      }
+      if (!seat) continue;
+
+      occupiedSeats.set(seat.id, preset.profile.uid);
+      const avatar = avatarsState.spawnAvatar(preset.profile);
+      avatar.setSeated(true, seat);
+      avatar.setHandRaised(preset.handRaised);
+      demoStudents.push({
+        profile: preset.profile,
+        seatId: seat.id,
+        handRaised: preset.handRaised
+      });
+    }
+  } else {
+    if (speakingUid && demoStudents.some((d) => d.profile.uid === speakingUid)) {
+      speakingUid = null;
+    }
+    for (const demo of demoStudents) {
+      avatarsState.removeAvatar(demo.profile.uid);
+      if (occupiedSeats.get(demo.seatId) === demo.profile.uid) {
+        occupiedSeats.delete(demo.seatId);
+      }
+    }
+    demoStudents.length = 0;
+  }
+
+  syncBoardAndMonitor();
+}
+
+function toggleHandRaise() {
+  if (!userProfile) return;
+  userHandRaised = !userHandRaised;
+  avatarsState?.getAvatar(userProfile.uid)?.setHandRaised(userHandRaised);
+  updateHudControls();
+  syncBoardAndMonitor();
+}
 
 try {
   roomData = buildRoom(scene, maxAnisotropy);
@@ -60,7 +316,12 @@ try {
     },
     maxAnisotropy
   );
-  const journalState = initJournal({ boardState });
+  journalState = initJournal({
+    boardState,
+    onBoardSync: () => syncBoardAndMonitor()
+  });
+
+  avatarsState = initAvatars(scene);
 
   controlsState = initControls(camera, renderer.domElement, {
     seats: roomData.seats,
@@ -68,8 +329,52 @@ try {
     standMeshes: roomData.standMeshes,
     switchMeshes: roomData.switchMeshes,
     journalMeshes: roomData.journalMeshes,
+    getAvatarHitMeshes: () => avatarsState?.getHitMeshes?.() || [],
     onOpenJournal: () => journalState.openModal(),
-    onSeatSelect: (seat) => journalState.recordSeatVisit(seat),
+    onSeatSelect: (seat) => {
+      if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
+        return { ok: false, reason: 'Місце викладача недоступне' };
+      }
+      const occupantUid = occupiedSeats.get(seat.id);
+      if (occupantUid && occupantUid !== userProfile?.uid) {
+        return { ok: false, reason: 'Це місце вже зайняте' };
+      }
+      applyUserSeat(seat);
+      if (userProfile) {
+        journalState.recordSeatVisit(seat, userProfile);
+      }
+      syncBoardAndMonitor();
+      return { ok: true };
+    },
+    onStandUp: () => {
+      applyUserSeat(null);
+      updateHudControls();
+    },
+    onViewModeChange: (viewMode) => {
+      if (userProfile) {
+        const avatar = avatarsState?.getAvatar(userProfile.uid);
+        avatar?.setVisible(!userSeat || viewMode !== 'first');
+      }
+      updateHudControls();
+    },
+    onAvatarClick: (uid) => {
+      if (userProfile?.role !== 'teacher') return;
+      if (uid === userProfile.uid) return;
+      const target = avatarsState?.getAvatar(uid);
+      if (!target) return;
+
+      if (speakingUid === uid) {
+        target.setSpeaking(false);
+        speakingUid = null;
+      } else {
+        if (speakingUid) {
+          avatarsState?.getAvatar(speakingUid)?.setSpeaking(false);
+        }
+        target.setSpeaking(true);
+        speakingUid = uid;
+      }
+      syncBoardAndMonitor();
+    },
     toggleLightZone: (zone) => {
       const next = roomData.toggleLightZone?.(zone);
       renderer.shadowMap.needsUpdate = true;
@@ -78,8 +383,96 @@ try {
     chalkboardMesh: roomData.chalkboardMesh,
     projectionScreenMesh: roomData.projectionScreenMesh
   });
-  avatarsState = initAvatars(scene);
+
   networkState = initNetwork();
+
+  const editor = initAvatarEditor({
+    onEnter: (profile) => {
+      if (userProfile && userProfile.uid !== profile.uid) {
+        avatarsState.removeAvatar(userProfile.uid);
+        if (userSeat && occupiedSeats.get(userSeat.id) === userProfile.uid) {
+          occupiedSeats.delete(userSeat.id);
+          userSeat = null;
+        }
+      }
+
+      userProfile = profile;
+      const avatar = avatarsState.spawnAvatar(profile);
+      avatar.setHandRaised(userHandRaised);
+
+      journalState.upsertAttendee({
+        uid: profile.uid,
+        fullName: profile.displayName,
+        role: profile.role,
+        recordEvent: true
+      });
+
+      if (profile.role === 'teacher') {
+        const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
+        if (teacherSeat) {
+          applyUserSeat(teacherSeat);
+          controlsState.sitAtSeat(teacherSeat);
+          journalState.recordSeatVisit(teacherSeat, profile);
+        }
+      } else {
+        if (userSeat && userSeat.role === 'teacher') {
+          applyUserSeat(null);
+        }
+        if (!userSeat) {
+          const freeStudentSeat = (roomData.seats || []).find(
+            (s) => s.role === 'student' && !occupiedSeats.has(s.id)
+          );
+          if (freeStudentSeat) {
+            applyUserSeat(freeStudentSeat);
+            controlsState.sitAtSeat(freeStudentSeat);
+            journalState.recordSeatVisit(freeStudentSeat, profile);
+          }
+        } else {
+          applyUserSeat(userSeat);
+        }
+      }
+
+      if (profile.role !== 'teacher' && speakingUid) {
+        clearSpeaking();
+      }
+
+      updateHudControls();
+      syncBoardAndMonitor();
+    },
+    onInspectWithoutAvatar: () => {
+      if (userProfile) {
+        avatarsState.removeAvatar(userProfile.uid);
+        applyUserSeat(null);
+        userProfile = null;
+      }
+      userHandRaised = false;
+      clearSpeaking();
+      updateHudControls();
+      controlsState.setPreset('overview');
+    }
+  });
+
+  btnAvatarEditor?.addEventListener('click', () => editor.open());
+  btnDemoStudents?.addEventListener('click', () => toggleDemoStudents());
+  btnRaiseHand?.addEventListener('click', () => toggleHandRaise());
+  btnCameraView?.addEventListener('click', () => {
+    const next = controlsState.getViewMode() === 'first' ? 'third' : 'first';
+    controlsState.setViewMode(next);
+  });
+  speakingMuteBtn?.addEventListener('click', () => clearSpeaking());
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyH') return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const avatarModal = document.getElementById('avatar-modal');
+    if (avatarModal && !avatarModal.hidden) return;
+    toggleHandRaise();
+  });
+
+  updateHudControls();
+  syncBoardAndMonitor();
+  editor.open();
 
   // Заморожуємо карту тіней після першого рендера (0 витрат FPS при русі камери)
   renderer.shadowMap.autoUpdate = false;

@@ -19,8 +19,8 @@ const PRESETS = {
     target: new THREE.Vector3(-0.35, 1.45, -3.5)
   },
   teacher: {
-    position: new THREE.Vector3(-2.23, 1.24, -2.69),
-    target: new THREE.Vector3(0.4, 0.95, 1.2)
+    position: new THREE.Vector3(-2.28, 1.32, -2.85),
+    target: new THREE.Vector3(-0.12, 0.94, 1.0)
   }
 };
 
@@ -28,16 +28,7 @@ const DEFAULT_BADGE = '11room · Кабінет біології та еколо
 
 /**
  * Ініціалізує вільне керування камерою (Orbit + Pan + WASD),
- * посадку на стільці кліком та оптичне масштабування (FOV) для перегляду екрана й дошки з місця.
- *
- * @param {THREE.PerspectiveCamera} camera
- * @param {HTMLElement} domElement
- * @param {{
- *   seats?: Array,
- *   chairMeshes?: Array,
- *   chalkboardMesh?: THREE.Mesh,
- *   projectionScreenMesh?: THREE.Mesh
- * }} options
+ * посадку на стільці кліком, перемикання 1-ї/3-ї особи та оптичне масштабування (FOV).
  */
 export function initControls(
   camera,
@@ -48,9 +39,13 @@ export function initControls(
     standMeshes = [],
     switchMeshes = [],
     journalMeshes = [],
+    getAvatarHitMeshes = () => [],
     toggleLightZone = null,
     onOpenJournal = null,
     onSeatSelect = null,
+    onStandUp = null,
+    onAvatarClick = null,
+    onViewModeChange = null,
     chalkboardMesh = null,
     projectionScreenMesh = null
   } = {}
@@ -67,6 +62,7 @@ export function initControls(
   controls.minPolarAngle = 0.12;
 
   const badgeEl = document.querySelector('.hud-badge');
+  const toastEl = document.getElementById('hud-toast');
   const zoomResetBtn = document.getElementById('zoom-reset');
   const zoomInBtn = document.getElementById('zoom-in');
   const zoomOutBtn = document.getElementById('zoom-out');
@@ -78,18 +74,30 @@ export function initControls(
 
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
-  const allHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...boardTargets];
+  const staticHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...boardTargets];
 
   let activeSeat = null;
+  let viewMode = 'first'; // 'first' | 'third'
   let transition = null;
   let targetFov = DEFAULT_FOV;
   let pinchStartDist = null;
   let pinchStartFov = DEFAULT_FOV;
+  let toastTimer = null;
 
   const keys = new Set();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let pointerDownPos = null;
+
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.hidden = true;
+    }, 2600);
+  }
 
   function updateBadge(text) {
     if (badgeEl) badgeEl.textContent = text;
@@ -140,6 +148,7 @@ export function initControls(
       startTransition(preset.position, shortTarget, true);
     } else {
       activeSeat = null;
+      onStandUp?.();
       updateBadge(DEFAULT_BADGE);
       startTransition(preset.position, preset.target, false);
     }
@@ -149,11 +158,8 @@ export function initControls(
     });
   }
 
-  function sitAtSeat(seat) {
+  function applySeatCamera(seat) {
     if (!seat) return;
-    activeSeat = seat;
-    setTargetFov(DEFAULT_FOV);
-
     const eyeY = seat.position.y + 0.74;
     const eyePos = new THREE.Vector3(seat.position.x, eyeY, seat.position.z);
     const lookDir = new THREE.Vector3(
@@ -162,15 +168,44 @@ export function initControls(
       seat.lookAt.z - eyePos.z
     ).normalize();
 
-    // Ціль на 0.25 м попереду камери — дає змогу вільно озиратися з місця
-    const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.25);
+    if (viewMode === 'third') {
+      const camPos = eyePos.clone()
+        .addScaledVector(lookDir, -0.82)
+        .add(new THREE.Vector3(0, 0.42, 0));
+      camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
+      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.7);
+      camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
+      const shortTarget = camPos.clone().addScaledVector(
+        new THREE.Vector3(seat.lookAt.x, seat.lookAt.y, seat.lookAt.z).sub(camPos).normalize(),
+        0.3
+      );
+      startTransition(camPos, shortTarget, true);
+    } else {
+      const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.25);
+      startTransition(eyePos, shortTarget, true);
+    }
+  }
 
-    startTransition(eyePos, shortTarget, true);
+  function sitAtSeat(seat) {
+    if (!seat) return;
+    activeSeat = seat;
+    setTargetFov(DEFAULT_FOV);
+    applySeatCamera(seat);
+    onViewModeChange?.(viewMode, activeSeat);
     updateBadge(`11room · ${seat.label}`);
 
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.classList.remove('is-active');
     });
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode === 'third' ? 'third' : 'first';
+    if (activeSeat) {
+      applySeatCamera(activeSeat);
+    }
+    onViewModeChange?.(viewMode, activeSeat);
+    return viewMode;
   }
 
   function focusBoardPointFromSeat(worldPoint) {
@@ -306,10 +341,11 @@ export function initControls(
   });
 
   domElement.addEventListener('pointermove', (e) => {
-    if (!allHoverTargets.length) return;
+    const hoverTargets = [...staticHoverTargets, ...getAvatarHitMeshes()];
+    if (!hoverTargets.length) return;
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(allHoverTargets, false);
+    const hits = raycaster.intersectObjects(hoverTargets, false);
     if (hits.length) {
       const obj = hits[0].object;
       if (
@@ -317,6 +353,7 @@ export function initControls(
         obj.userData.standId ||
         obj.userData.lightZone ||
         obj.userData.isJournal ||
+        obj.userData.avatarUid ||
         (activeSeat && boardTargets.includes(obj))
       ) {
         domElement.style.cursor = 'pointer';
@@ -336,6 +373,16 @@ export function initControls(
 
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
+
+    // Клік по 3D-аватару (симуляція мікрофона для вчителя)
+    const avatarMeshes = getAvatarHitMeshes();
+    if (avatarMeshes.length && onAvatarClick) {
+      const avHits = raycaster.intersectObjects(avatarMeshes, false);
+      if (avHits.length) {
+        onAvatarClick(avHits[0].object.userData.avatarUid);
+        return;
+      }
+    }
 
     // Клік по класному журналу на столі вчителя
     if (journalMeshes.length && onOpenJournal) {
@@ -379,15 +426,21 @@ export function initControls(
       }
     }
 
-    // Клік по будь-якому стільцю
+    // Клік по будь-якому стільцю з перевіркою ролі та зайнятості
     if (chairMeshes.length) {
       const chairHits = raycaster.intersectObjects(chairMeshes, false);
       if (chairHits.length) {
         const seatId = chairHits[0].object.userData.seatId;
         const seat = seatMap.get(seatId);
         if (seat) {
+          if (onSeatSelect) {
+            const res = onSeatSelect(seat);
+            if (res && res.ok === false) {
+              if (res.reason) showToast(res.reason);
+              return;
+            }
+          }
           sitAtSeat(seat);
-          onSeatSelect?.(seat);
         }
       }
     }
@@ -417,6 +470,9 @@ export function initControls(
     controls,
     setPreset,
     sitAtSeat,
+    setViewMode,
+    getViewMode: () => viewMode,
+    showToast,
     setTargetFov,
     update(delta) {
       // Плавне оптичне масштабування (FOV)
