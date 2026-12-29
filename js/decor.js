@@ -299,15 +299,29 @@ export function createWindowPlant(kind, decorMeshes = []) {
 /**
  * Створює деталізований анатомічний скелет людини на підставці, розвернутий обличчям у клас.
  */
+function makeBoneBetween(pTop, pBot, rTop, rBot, mat, segs = 7) {
+  const dir = new THREE.Vector3().subVectors(pTop, pBot);
+  const len = dir.length();
+  if (len < 0.0001) return null;
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, segs), mat);
+  mesh.position.addVectors(pTop, pBot).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Створює деталізований анатомічний скелет людини на підставці, розвернутий обличчям у клас.
+ */
 function createHumanSkeleton(decorMeshes) {
   const group = new THREE.Group();
 
   const boneMat = new THREE.MeshStandardMaterial({ color: 0xe3d1ae, roughness: 0.58, metalness: 0.04 });
-  const boneShadeMat = new THREE.MeshStandardMaterial({ color: 0xcab48c, roughness: 0.65, metalness: 0.04 });
+  const boneShadeMat = new THREE.MeshStandardMaterial({ color: 0xc8b087, roughness: 0.66, metalness: 0.04 });
   const darkVoidMat = new THREE.MeshStandardMaterial({ color: 0x241d16, roughness: 0.92 });
   const standMat = new THREE.MeshStandardMaterial({ color: 0xc2c9d0, roughness: 0.35, metalness: 0.72 });
 
-  // Підставка на коліщатках/хрестовині
+  // Підставка на хрестовині
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.06, 10), standMat);
   hub.position.y = 0.04;
   group.add(hub);
@@ -319,129 +333,212 @@ function createHumanSkeleton(decorMeshes) {
     group.add(leg);
   }
 
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 1.04, 8), standMat);
-  pole.position.set(0, 0.56, -0.052);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 1.06, 8), standMat);
+  pole.position.set(0, 0.57, -0.056);
   group.add(pole);
 
   const skel = new THREE.Group();
   group.add(skel);
 
-  // --- Ноги: стопи з пальцями, великогомілкова + малогомілкова, коліно з надколінком, стегно з вертлюгом ---
+  // --- Таз: крижі з куприком, анатомічні крила клубових кісток (ExtrudeGeometry) та лобково-сідничні дуги ---
+  const sacrumShape = new THREE.Shape();
+  sacrumShape.moveTo(-0.040, 0.055);
+  sacrumShape.quadraticCurveTo(0, 0.064, 0.040, 0.055);
+  sacrumShape.quadraticCurveTo(0.034, 0.005, 0.009, -0.052);
+  sacrumShape.lineTo(0, -0.072);
+  sacrumShape.lineTo(-0.009, -0.052);
+  sacrumShape.quadraticCurveTo(-0.034, 0.005, -0.040, 0.055);
+
+  const sacrumGeo = new THREE.ExtrudeGeometry(sacrumShape, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 8
+  });
+  sacrumGeo.center();
+  const sacrum = new THREE.Mesh(sacrumGeo, boneShadeMat);
+  sacrum.position.set(0, 0.910, -0.032);
+  sacrum.rotation.x = 0.14;
+  sacrum.castShadow = true;
+  skel.add(sacrum);
+
+  // Форма крила клубової кістки (від крижів назовні-вперед, вниз до кульшової западини)
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0.0, 0.015);
+  wingShape.quadraticCurveTo(0.016, 0.065, 0.048, 0.095);   // гребінь клубової кістки
+  wingShape.quadraticCurveTo(0.088, 0.106, 0.102, 0.068);   // верхній передній виступ (ASIS)
+  wingShape.quadraticCurveTo(0.092, 0.032, 0.068, 0.010);   // передній край до суглоба
+  wingShape.quadraticCurveTo(0.056, -0.018, 0.032, -0.016); // кульшова западина
+  wingShape.quadraticCurveTo(0.018, 0.002, 0.0, 0.015);     // велика сіднична вирізка
+
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 10
+  });
+
+  // Лобковий симфіз (зрощення спереду по центру)
+  const symphysis = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.030, 0.020), boneShadeMat);
+  symphysis.position.set(0, 0.842, 0.046);
+  skel.add(symphysis);
+
   for (const side of [-1, 1]) {
-    // Стопа (п'ятка + плесно + 4 фаланги)
-    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.032, 0.055), boneMat);
-    heel.position.set(side * 0.078, 0.064, -0.005);
-    heel.castShadow = true;
-    skel.add(heel);
+    const wingPivot = new THREE.Group();
+    wingPivot.position.set(side * 0.028, 0.885, -0.028);
+    wingPivot.rotation.order = 'YXZ';
+    wingPivot.rotation.y = -side * 0.44;
+    wingPivot.rotation.x = 0.18;
+    wingPivot.rotation.z = -side * 0.16;
 
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.022, 0.075), boneMat);
-    arch.position.set(side * 0.080, 0.058, 0.052);
-    arch.rotation.x = 0.16;
-    arch.castShadow = true;
-    skel.add(arch);
-
-    for (let t = 0; t < 4; t++) {
-      const toe = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0038, 0.042, 5), boneShadeMat);
-      toe.rotation.x = Math.PI / 2;
-      toe.position.set(side * (0.062 + t * 0.012), 0.048, 0.105);
-      skel.add(toe);
+    const wingMesh = new THREE.Mesh(wingGeo, boneMat);
+    if (side === -1) {
+      wingMesh.rotation.y = Math.PI;
+      wingMesh.position.z = 0.012;
     }
+    wingMesh.castShadow = true;
+    wingPivot.add(wingMesh);
+    skel.add(wingPivot);
 
-    // Гомілка: великогомілкова (tibia, медіальна) + малогомілкова (fibula, латеральна)
-    const tibia = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.012, 0.39, 7), boneMat);
-    tibia.position.set(side * 0.072, 0.275, 0.002);
-    tibia.castShadow = true;
-    skel.add(tibia);
+    // Кульшова западина (суглобова сумка тазу)
+    const acetabulumPos = new THREE.Vector3(side * 0.070, 0.874, 0.008);
+    const acetabulum = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 7), boneShadeMat);
+    acetabulum.scale.set(0.85, 1.0, 1.0);
+    acetabulum.position.copy(acetabulumPos);
+    skel.add(acetabulum);
 
-    const fibula = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.006, 0.37, 6), boneShadeMat);
-    fibula.position.set(side * 0.095, 0.270, -0.006);
-    fibula.castShadow = true;
-    skel.add(fibula);
+    // Нижні тазові дуги навколо затульного отвору
+    const pubisTop = new THREE.Vector3(side * 0.011, 0.850, 0.044);
+    const pubisBot = new THREE.Vector3(side * 0.011, 0.832, 0.042);
+    const ischiumPos = new THREE.Vector3(side * 0.056, 0.816, -0.004);
 
-    // Коліно: виростки + надколінок (patella)
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), boneMat);
-    knee.scale.set(1.15, 0.85, 0.95);
-    knee.position.set(side * 0.078, 0.478, 0.004);
+    skel.add(makeBoneBetween(acetabulumPos, pubisTop, 0.009, 0.008, boneMat));
+    skel.add(makeBoneBetween(acetabulumPos, ischiumPos, 0.011, 0.013, boneMat));
+    skel.add(makeBoneBetween(ischiumPos, pubisBot, 0.009, 0.008, boneShadeMat));
+
+    const ischialKnob = new THREE.Mesh(new THREE.SphereGeometry(0.014, 7, 6), boneMat);
+    ischialKnob.position.copy(ischiumPos);
+    skel.add(ischialKnob);
+  }
+
+  // --- Ноги: правильний кут шийки стегна, звуження до колін, великогомілкова + малогомілкова, стопа з 5 пальцями ---
+  for (const side of [-1, 1]) {
+    const hipHeadPos = new THREE.Vector3(side * 0.074, 0.872, 0.009);
+    const trochanterPos = new THREE.Vector3(side * 0.114, 0.860, -0.002);
+    const kneePos = new THREE.Vector3(side * 0.072, 0.478, 0.006);
+
+    // Головка стегнової кістки в кульшовій западині + шийка назовні до великого вертлюга
+    const femoralHead = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 7), boneMat);
+    femoralHead.position.copy(hipHeadPos);
+    skel.add(femoralHead);
+
+    skel.add(makeBoneBetween(hipHeadPos, trochanterPos, 0.011, 0.013, boneShadeMat));
+
+    const trochanter = new THREE.Mesh(new THREE.SphereGeometry(0.020, 8, 6), boneMat);
+    trochanter.scale.set(0.95, 1.15, 0.9);
+    trochanter.position.copy(trochanterPos);
+    skel.add(trochanter);
+
+    // Стегнова кістка: від широкого вертлюга (0.114) сходиться всередину до коліна (0.072)
+    skel.add(makeBoneBetween(trochanterPos, kneePos, 0.018, 0.015, boneMat));
+
+    // Коліно: виростки стегнової/великогомілкової + надколінок (patella)
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), boneMat);
+    knee.scale.set(1.18, 0.85, 0.96);
+    knee.position.copy(kneePos);
     skel.add(knee);
 
     const patella = new THREE.Mesh(new THREE.SphereGeometry(0.014, 7, 6), boneShadeMat);
-    patella.scale.set(1.0, 1.1, 0.55);
-    patella.position.set(side * 0.078, 0.482, 0.025);
+    patella.scale.set(0.95, 1.12, 0.52);
+    patella.position.set(kneePos.x, kneePos.y + 0.004, kneePos.z + 0.022);
     skel.add(patella);
 
-    // Стегнова кістка (femur) + великий вертлюг
-    const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.40, 7), boneMat);
-    femur.position.set(side * 0.092, 0.68, 0);
-    femur.rotation.z = side * 0.065;
-    femur.castShadow = true;
-    skel.add(femur);
+    // Гомілка: великогомілкова (внутрішня) + малогомілкова (зовнішня)
+    const tibiaTop = new THREE.Vector3(side * 0.066, 0.466, 0.004);
+    const tibiaBot = new THREE.Vector3(side * 0.064, 0.088, 0.002);
+    skel.add(makeBoneBetween(tibiaTop, tibiaBot, 0.016, 0.012, boneMat));
 
-    const trochanter = new THREE.Mesh(new THREE.SphereGeometry(0.020, 7, 6), boneMat);
-    trochanter.position.set(side * 0.112, 0.875, -0.002);
-    skel.add(trochanter);
+    const fibulaTop = new THREE.Vector3(side * 0.088, 0.454, -0.008);
+    const fibulaBot = new THREE.Vector3(side * 0.084, 0.084, -0.006);
+    skel.add(makeBoneBetween(fibulaTop, fibulaBot, 0.007, 0.006, boneShadeMat));
 
-    const femoralNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.042, 6), boneShadeMat);
-    femoralNeck.rotation.z = side * 0.95;
-    femoralNeck.position.set(side * 0.095, 0.885, 0);
-    skel.add(femoralNeck);
-  }
+    // Стопа (тарзальний суглоб, п'ята, передплюсно та 5 плеснових кісток із 5 пальцями)
+    const footGroup = new THREE.Group();
+    footGroup.position.set(side * 0.072, 0.086, 0.0);
+    footGroup.rotation.y = side * 0.08;
+    skel.add(footGroup);
 
-  // --- Таз: крижі, клубові крила (з вирізом) та нижні лобково-сідничні кільця ---
-  const sacrum = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.11, 6), boneShadeMat);
-  sacrum.rotation.x = Math.PI;
-  sacrum.scale.set(1.1, 1.0, 0.55);
-  sacrum.position.set(0, 0.905, -0.025);
-  skel.add(sacrum);
+    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.018, 7, 6), boneShadeMat);
+    ankleJoint.scale.set(1.15, 0.85, 1.0);
+    ankleJoint.position.set(0, -0.006, 0);
+    footGroup.add(ankleJoint);
 
-  const pubisBridge = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.024, 0.026), boneMat);
-  pubisBridge.position.set(0, 0.855, 0.036);
-  skel.add(pubisBridge);
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, 0.048), boneMat);
+    heel.position.set(0, -0.034, -0.018);
+    heel.castShadow = true;
+    footGroup.add(heel);
 
-  for (const side of [-1, 1]) {
-    // Клубова кістка (широке крило, розгорнуте вперед і назовні)
-    const ilium = new THREE.Mesh(new THREE.SphereGeometry(0.068, 9, 7), boneMat);
-    ilium.scale.set(0.95, 0.88, 0.34);
-    ilium.position.set(side * 0.078, 0.945, 0.002);
-    ilium.rotation.set(0.15, side * -0.45, side * -0.30);
-    ilium.castShadow = true;
-    skel.add(ilium);
+    const tarsus = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.022, 0.046), boneMat);
+    tarsus.position.set(0, -0.026, 0.018);
+    tarsus.rotation.x = 0.22;
+    tarsus.castShadow = true;
+    footGroup.add(tarsus);
 
-    // Сіднично-лобкове кільце з отвором (obturator foramen)
-    const pelvicRing = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0085, 6, 12), boneMat);
-    pelvicRing.position.set(side * 0.048, 0.855, 0.024);
-    pelvicRing.rotation.y = side * 0.35;
-    skel.add(pelvicRing);
+    // 5 плеснових кісток та 5 пальців (t=0 великий палець всередині, t=4 мізинець зовні)
+    for (let t = 0; t < 5; t++) {
+      const u = t / 4;
+      const isBig = t === 0;
+      const xStart = side * (-0.016 + u * 0.034);
+      const xBall = side * (-0.022 + u * 0.046);
+      const zBall = 0.076 + (1 - u) * 0.010;
+      const zTip = zBall + (isBig ? 0.032 : 0.028 - u * 0.008);
+
+      const pStart = new THREE.Vector3(xStart, -0.032, 0.032);
+      const pBall = new THREE.Vector3(xBall, -0.045, zBall);
+      const pTip = new THREE.Vector3(xBall * 1.04, -0.047, zTip);
+
+      footGroup.add(makeBoneBetween(pStart, pBall, isBig ? 0.0065 : 0.0048, isBig ? 0.006 : 0.0042, boneMat, 5));
+
+      const mtpJoint = new THREE.Mesh(new THREE.SphereGeometry(isBig ? 0.0062 : 0.0046, 5, 5), boneShadeMat);
+      mtpJoint.position.copy(pBall);
+      footGroup.add(mtpJoint);
+
+      footGroup.add(makeBoneBetween(pBall, pTip, isBig ? 0.0058 : 0.004, isBig ? 0.0045 : 0.003, boneShadeMat, 5));
+    }
   }
 
   // --- Хребет: шийний, грудний та поперековий відділи з відростками ---
   for (let i = 0; i < 15; i++) {
-    const vy = 0.94 + i * 0.037;
+    const vy = 0.96 + i * 0.036;
     const isNeck = i >= 12;
-    const radius = isNeck ? 0.013 : (0.022 - i * 0.0005);
-    const vz = isNeck ? -0.012 : (-0.028 + Math.sin((i / 11) * Math.PI) * -0.014);
+    const radius = isNeck ? 0.0125 : (0.021 - i * 0.00045);
+    const vz = isNeck ? -0.010 : (-0.026 + Math.sin((i / 11) * Math.PI) * -0.014);
 
-    const vert = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.06, 0.025, 7), boneMat);
+    const vert = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.06, 0.024, 7), boneMat);
     vert.position.set(0, vy, vz);
     skel.add(vert);
 
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.88, radius * 0.88, 0.009, 7), darkVoidMat);
-    disc.position.set(0, vy + 0.017, vz);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.88, radius * 0.88, 0.0085, 7), darkVoidMat);
+    disc.position.set(0, vy + 0.016, vz);
     skel.add(disc);
 
     if (!isNeck) {
-      const proc = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.7, 0.009, 0.010), boneShadeMat);
+      const proc = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.6, 0.0085, 0.010), boneShadeMat);
       proc.position.set(0, vy, vz - 0.014);
       skel.add(proc);
     }
   }
 
-  // --- Грудна клітка: грудина + 8 пар відкритих спереду вигнутих ребер + підреберна дуга ---
-  const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.19, 0.016), boneMat);
-  sternum.position.set(0, 1.29, 0.072);
+  // --- Грудна клітка: грудина + 8 пар відкритих спереду вигнутих ребер + лопатки ---
+  const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.19, 0.015), boneMat);
+  sternum.position.set(0, 1.30, 0.072);
   sternum.rotation.x = -0.10;
   skel.add(sternum);
 
-  // Лопатки (scapulae) на спині
   for (const side of [-1, 1]) {
     const scapula = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.11, 3), boneShadeMat);
     scapula.rotation.set(Math.PI, side * 0.25, side * 0.12);
@@ -450,10 +547,9 @@ function createHumanSkeleton(decorMeshes) {
     skel.add(scapula);
   }
 
-  // Ребра (верхні сходяться до грудини, нижні утворюють трикутну підреберну дугу)
   for (let r = 0; r < 8; r++) {
-    const t = r / 7; // 0 = нижнє ребро, 1 = верхнє
-    const ry = 1.11 + r * 0.036;
+    const t = r / 7;
+    const ry = 1.12 + r * 0.036;
     const radius = 0.082 + Math.sin(t * Math.PI * 0.88 + 0.2) * 0.038;
     const arcLen = r < 3 ? Math.PI * (0.62 + r * 0.08) : Math.PI * 0.88;
 
@@ -471,65 +567,96 @@ function createHumanSkeleton(decorMeshes) {
     }
   }
 
-  // --- Ключиці та руки: плече, лікоть, 2 кістки передпліччя (променева + ліктьова), кисть з пальцями ---
+  // --- Ключиці, руки (плече + ліктьова/променева) та повністю з'єднана кисть з 5 пальцями ---
   for (const side of [-1, 1]) {
-    const clavicle = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0085, 0.155, 6), boneMat);
-    clavicle.rotation.z = Math.PI / 2 - side * 0.10;
-    clavicle.rotation.y = side * -0.18;
-    clavicle.position.set(side * 0.088, 1.395, 0.032);
-    skel.add(clavicle);
+    const sternoClav = new THREE.Vector3(side * 0.016, 1.392, 0.066);
+    const midClav = new THREE.Vector3(side * 0.092, 1.402, 0.044);
+    const acromion = new THREE.Vector3(side * 0.168, 1.394, -0.004);
+    skel.add(makeBoneBetween(sternoClav, midClav, 0.008, 0.0075, boneMat, 6));
+    skel.add(makeBoneBetween(midClav, acromion, 0.0075, 0.0085, boneMat, 6));
 
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.023, 7, 6), boneMat);
-    shoulder.position.set(side * 0.172, 1.385, 0);
+    const shoulderPos = new THREE.Vector3(side * 0.172, 1.375, -0.004);
+    const elbowPos = new THREE.Vector3(side * 0.194, 1.104, -0.002);
+    const wristPos = new THREE.Vector3(side * 0.212, 0.846, 0.028);
+
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), boneMat);
+    shoulder.position.copy(shoulderPos);
     skel.add(shoulder);
 
-    const humerus = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.27, 7), boneMat);
-    humerus.position.set(side * 0.182, 1.24, 0);
-    humerus.rotation.z = side * 0.055;
-    humerus.castShadow = true;
-    skel.add(humerus);
+    skel.add(makeBoneBetween(shoulderPos, elbowPos, 0.014, 0.012, boneMat));
 
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.017, 7, 6), boneShadeMat);
-    elbow.scale.set(1.2, 0.85, 0.9);
-    elbow.position.set(side * 0.190, 1.10, 0);
+    elbow.scale.set(1.22, 0.85, 0.9);
+    elbow.position.copy(elbowPos);
     skel.add(elbow);
 
-    // Передпліччя: ліктьова (ulna) і променева (radius)
-    const ulna = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.007, 0.245, 6), boneMat);
-    ulna.position.set(side * 0.188, 0.975, 0.016);
-    ulna.rotation.x = -0.12;
-    ulna.castShadow = true;
-    skel.add(ulna);
+    // Передпліччя: ліктьова (внутрішня) і променева (зовнішня)
+    const ulnaTop = new THREE.Vector3(side * 0.184, 1.102, -0.004);
+    const ulnaBot = new THREE.Vector3(side * 0.200, 0.848, 0.025);
+    skel.add(makeBoneBetween(ulnaTop, ulnaBot, 0.0095, 0.0065, boneMat, 6));
 
-    const radiusBone = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.009, 0.245, 6), boneShadeMat);
-    radiusBone.position.set(side * 0.205, 0.975, 0.024);
-    radiusBone.rotation.x = -0.12;
-    radiusBone.castShadow = true;
-    skel.add(radiusBone);
+    const radiusTop = new THREE.Vector3(side * 0.203, 1.100, 0.002);
+    const radiusBot = new THREE.Vector3(side * 0.222, 0.846, 0.030);
+    skel.add(makeBoneBetween(radiusTop, radiusBot, 0.007, 0.0095, boneShadeMat, 6));
 
-    // Зап'ястя та 5 пальців
-    const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.028, 0.016), boneMat);
-    wrist.position.set(side * 0.198, 0.842, 0.036);
-    wrist.rotation.y = side * 0.35;
-    skel.add(wrist);
+    // Єдина група кисті, закріплена на зап'ясті (жодна фаланга не висить окремо!)
+    const handGroup = new THREE.Group();
+    handGroup.position.copy(wristPos);
+    handGroup.rotation.order = 'YXZ';
+    handGroup.rotation.y = side * -1.05; // долоня дивиться всередину та трохи вперед (як на референсі)
+    handGroup.rotation.x = -0.10;
+    handGroup.rotation.z = side * 0.06;
+    skel.add(handGroup);
 
+    const carpals = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.016, 0.014), boneMat);
+    carpals.position.set(0, -0.008, 0);
+    handGroup.add(carpals);
+
+    // 5 пальців (f=0 великий спереду/вправо у локальній системі, f=1..4 вказівний..мізинець)
     for (let f = 0; f < 5; f++) {
-      const fLen = f === 0 ? 0.034 : (0.048 - Math.abs(f - 2.5) * 0.006);
-      const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0028, fLen, 5), boneShadeMat);
-      finger.position.set(
-        side * (0.196 + (f - 2) * 0.0065),
-        0.805 - (f === 0 ? -0.008 : 0),
-        0.038 + (f === 0 ? 0.010 : 0)
+      const isThumb = f === 0;
+      const rootX = isThumb ? side * 0.012 : side * (0.012 - (f - 1) * 0.008);
+      const knuckleX = isThumb ? side * 0.024 : side * (0.015 - (f - 1) * 0.010);
+      const knuckleY = isThumb ? -0.030 : -0.044;
+      const knuckleZ = isThumb ? 0.006 : 0.002;
+
+      const pRoot = new THREE.Vector3(rootX, -0.012, 0);
+      const pKnuckle = new THREE.Vector3(knuckleX, knuckleY, knuckleZ);
+
+      // П'ясткова кістка (від зап'ястка до суглоба пальця)
+      handGroup.add(makeBoneBetween(pRoot, pKnuckle, 0.0042, 0.0038, boneMat, 5));
+
+      const kJoint = new THREE.Mesh(new THREE.SphereGeometry(0.0040, 5, 5), boneShadeMat);
+      kJoint.position.copy(pKnuckle);
+      handGroup.add(kJoint);
+
+      // Проксимальна фаланга (з'єднана безпосередньо з суглобом)
+      const p1Len = isThumb ? 0.022 : (0.030 - Math.abs(f - 2.3) * 0.004);
+      const pMid = new THREE.Vector3(
+        knuckleX + (isThumb ? side * 0.008 : side * (2.5 - f) * 0.0015),
+        knuckleY - p1Len * 0.94,
+        knuckleZ + (isThumb ? 0.006 : 0.005)
       );
-      finger.rotation.z = side * (f === 0 ? 0.35 : (f - 2) * 0.06);
-      finger.rotation.x = -0.18;
-      skel.add(finger);
+      handGroup.add(makeBoneBetween(pKnuckle, pMid, 0.0036, 0.0032, boneShadeMat, 5));
+
+      const mJoint = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 5, 5), boneMat);
+      mJoint.position.copy(pMid);
+      handGroup.add(mJoint);
+
+      // Дистальна фаланга (кінцева, з'єднана з середньою)
+      const p2Len = isThumb ? 0.016 : (0.024 - Math.abs(f - 2.3) * 0.003);
+      const pTip = new THREE.Vector3(
+        pMid.x + (isThumb ? side * 0.004 : side * (2.5 - f) * 0.001),
+        pMid.y - p2Len * 0.88,
+        pMid.z + (isThumb ? 0.005 : 0.009)
+      );
+      handGroup.add(makeBoneBetween(pMid, pTip, 0.0030, 0.0022, boneMat, 5));
     }
   }
 
-  // --- Деталізований череп (черепна коробка, вилиці, щелепи з проміжком і зубами) ---
+  // --- Деталізований череп ---
   const skullGroup = new THREE.Group();
-  skullGroup.position.set(0, 1.545, 0.008);
+  skullGroup.position.set(0, 1.555, 0.008);
   skel.add(skullGroup);
 
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 9), boneMat);
@@ -537,8 +664,7 @@ function createHumanSkeleton(decorMeshes) {
   cranium.castShadow = true;
   skullGroup.add(cranium);
 
-  // Надбрівна дуга та вилиці
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.014, 0.028), boneMat);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.090, 0.014, 0.028), boneMat);
   brow.position.set(0, 0.024, 0.076);
   skullGroup.add(brow);
 
@@ -548,12 +674,11 @@ function createHumanSkeleton(decorMeshes) {
     skullGroup.add(cheek);
   }
 
-  // Верхня щелепа (maxilla) та нижня щелепа (mandible) з лінією зубів
-  const maxilla = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.034, 0.065), boneMat);
+  const maxilla = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.032, 0.064), boneMat);
   maxilla.position.set(0, -0.040, 0.042);
   skullGroup.add(maxilla);
 
-  const mandible = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.028, 0.066), boneMat);
+  const mandible = new THREE.Mesh(new THREE.BoxGeometry(0.070, 0.026, 0.066), boneMat);
   mandible.position.set(0, -0.084, 0.034);
   skullGroup.add(mandible);
 
@@ -568,15 +693,15 @@ function createHumanSkeleton(decorMeshes) {
   noseHole.position.set(0, -0.024, 0.090);
   skullGroup.add(noseHole);
 
-  const mouthGap = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.006, 0.020), darkVoidMat);
+  const mouthGap = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.006, 0.020), darkVoidMat);
   mouthGap.position.set(0, -0.064, 0.068);
   skullGroup.add(mouthGap);
 
-  const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.010, 0.016), boneMat);
+  const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.010, 0.016), boneMat);
   upperTeeth.position.set(0, -0.056, 0.072);
   skullGroup.add(upperTeeth);
 
-  const lowerTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.009, 0.016), boneMat);
+  const lowerTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.009, 0.016), boneMat);
   lowerTeeth.position.set(0, -0.071, 0.068);
   skullGroup.add(lowerTeeth);
 
