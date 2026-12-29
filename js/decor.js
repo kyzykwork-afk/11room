@@ -655,56 +655,217 @@ function createHumanSkeleton(decorMeshes) {
     }
   }
 
-  // --- Деталізований череп ---
+  // --- Деталізований анатомічний череп (максимально наближений до референсу) ---
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0xf4edd8, roughness: 0.35, metalness: 0.02 });
   const skullGroup = new THREE.Group();
-  skullGroup.position.set(0, 1.555, 0.008);
+  skullGroup.position.set(0, 1.562, 0.006);
   skel.add(skullGroup);
 
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 9), boneMat);
-  cranium.scale.set(0.88, 1.04, 1.06);
+  // 1. Мозковий відділ (лобова, тім'яні, скроневі та потилична кістки з впадинами у скронях)
+  const craniumGeo = new THREE.SphereGeometry(0.084, 20, 14);
+  const posAttr = craniumGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    let x = posAttr.getX(i);
+    let y = posAttr.getY(i);
+    let z = posAttr.getZ(i);
+    const len = Math.hypot(x, y, z) || 1;
+    const nx = x / len;
+    const ny = y / len;
+    const nz = z / len;
+
+    // Подовжений спереду назад овал черепа
+    x *= 0.86;
+    y *= 0.98;
+    z *= 1.14;
+
+    // Легкий вигин лобової кістки спереду
+    if (nz > 0.25 && ny > 0.24) {
+      z += 0.005 * nz;
+    }
+    // Плоска/заглиблена передня стінка під очницями та носом (щоб темні очниці не ховались усередину черепа)
+    if (nz > 0.15 && ny < 0.26) {
+      const fMask = Math.min(1, (nz - 0.15) / 0.45) * Math.min(1, (0.26 - ny) / 0.35);
+      z *= 1 - fMask * 0.42;
+    }
+    // Скроневі ямки (звуження за орбітами)
+    if (nz > -0.05 && nz < 0.55 && Math.abs(nx) > 0.45 && ny > -0.35 && ny < 0.42) {
+      const pinch = Math.sin(((nz + 0.05) / 0.60) * Math.PI) * 0.0085;
+      x -= Math.sign(x) * pinch;
+    }
+    // Звуження основи потилиці до шиї
+    if (ny < -0.32) {
+      const tBase = Math.min(1, (-ny - 0.32) / 0.68);
+      x *= 1 - tBase * 0.24;
+      y += tBase * 0.014;
+    }
+
+    posAttr.setXYZ(i, x, y, z - 0.012);
+  }
+  craniumGeo.computeVertexNormals();
+  const cranium = new THREE.Mesh(craniumGeo, boneMat);
   cranium.castShadow = true;
   skullGroup.add(cranium);
 
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.090, 0.014, 0.028), boneMat);
-  brow.position.set(0, 0.024, 0.076);
-  skullGroup.add(brow);
+  // Надперенісся (glabella)
+  const glabella = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), boneMat);
+  glabella.scale.set(1.0, 0.9, 0.75);
+  glabella.position.set(0, 0.018, 0.072);
+  skullGroup.add(glabella);
 
-  for (const ex of [-0.046, 0.046]) {
-    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.026, 0.048), boneShadeMat);
-    cheek.position.set(ex, -0.018, 0.056);
-    skullGroup.add(cheek);
+  // Порожнина носа (грушоподібний отвір) + носові кістки + леміш (перегородка)
+  const nasalCavity = new THREE.Mesh(new THREE.ConeGeometry(0.0135, 0.032, 6), darkVoidMat);
+  nasalCavity.scale.set(1.0, 1.0, 0.75);
+  nasalCavity.position.set(0, -0.028, 0.068);
+  skullGroup.add(nasalCavity);
+
+  const nasalBridge = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.028, 0.016), boneMat);
+  nasalBridge.position.set(0, 0.002, 0.079);
+  nasalBridge.rotation.x = -0.46;
+  skullGroup.add(nasalBridge);
+
+  const vomer = new THREE.Mesh(new THREE.BoxGeometry(0.0028, 0.024, 0.016), boneShadeMat);
+  vomer.position.set(0, -0.029, 0.073);
+  skullGroup.add(vomer);
+
+  // Передня частина верхньої щелепи (maxilla) у вигляді підкови
+  const maxillaBodyCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.038, -0.052, 0.040),
+    new THREE.Vector3(-0.030, -0.054, 0.064),
+    new THREE.Vector3(0, -0.055, 0.075),
+    new THREE.Vector3(0.030, -0.054, 0.064),
+    new THREE.Vector3(0.038, -0.052, 0.040)
+  ]);
+  const maxillaArch = new THREE.Mesh(new THREE.TubeGeometry(maxillaBodyCurve, 14, 0.0125, 7, false), boneMat);
+  skullGroup.add(maxillaArch);
+
+  const maxillaCore = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.032, 0.044), boneShadeMat);
+  maxillaCore.position.set(0, -0.038, 0.044);
+  skullGroup.add(maxillaCore);
+
+  // Очниці, виличні кістки та виличні дуги (ліва/права)
+  for (const side of [-1, 1]) {
+    // Темна заглиблена очниця (тепер чітко відкрита спереду і в обрамленні кісткових країв!)
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), darkVoidMat);
+    socket.scale.set(1.06, 0.92, 0.55);
+    socket.position.set(side * 0.027, -0.002, 0.062);
+    skullGroup.add(socket);
+
+    // Верхній надбрівний край очниці
+    const browCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.010, 0.017, 0.075),
+      new THREE.Vector3(side * 0.028, 0.021, 0.076),
+      new THREE.Vector3(side * 0.046, 0.011, 0.066)
+    ]);
+    skullGroup.add(new THREE.Mesh(new THREE.TubeGeometry(browCurve, 8, 0.0058, 6, false), boneMat));
+
+    // Лобовий відросток верхньої щелепи (між оком і носом)
+    skullGroup.add(
+      makeBoneBetween(
+        new THREE.Vector3(side * 0.010, 0.012, 0.075),
+        new THREE.Vector3(side * 0.015, -0.036, 0.072),
+        0.0052,
+        0.0065,
+        boneMat,
+        6
+      )
+    );
+
+    // Вилична кістка (os zygomaticum) + нижньо-зовнішній край очниці
+    const malar = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 7), boneMat);
+    malar.scale.set(0.95, 1.05, 0.85);
+    malar.position.set(side * 0.045, -0.021, 0.058);
+    skullGroup.add(malar);
+
+    const lowerRimCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.014, -0.023, 0.071),
+      new THREE.Vector3(side * 0.032, -0.024, 0.070),
+      new THREE.Vector3(side * 0.047, -0.015, 0.062),
+      new THREE.Vector3(side * 0.047, 0.009, 0.064)
+    ]);
+    skullGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lowerRimCurve, 10, 0.0052, 6, false), boneMat));
+
+    // Вилична дуга (arcus zygomaticus — місток від щоки до скроні)
+    const zygomaticArchCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.049, -0.022, 0.050),
+      new THREE.Vector3(side * 0.065, -0.021, 0.022),
+      new THREE.Vector3(side * 0.066, -0.020, -0.012)
+    ]);
+    skullGroup.add(new THREE.Mesh(new THREE.TubeGeometry(zygomaticArchCurve, 8, 0.0048, 6, false), boneShadeMat));
+
+    // Слуховий отвір та соскоподібний відросток за вухом
+    const earPit = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 6, 6), darkVoidMat);
+    earPit.position.set(side * 0.062, -0.032, -0.018);
+    skullGroup.add(earPit);
+
+    const mastoid = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.024, 6), boneShadeMat);
+    mastoid.rotation.x = Math.PI;
+    mastoid.position.set(side * 0.056, -0.050, -0.030);
+    skullGroup.add(mastoid);
   }
 
-  const maxilla = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.032, 0.064), boneMat);
-  maxilla.position.set(0, -0.040, 0.042);
-  skullGroup.add(maxilla);
-
-  const mandible = new THREE.Mesh(new THREE.BoxGeometry(0.070, 0.026, 0.066), boneMat);
-  mandible.position.set(0, -0.084, 0.034);
+  // Нижня щелепа (mandibula): підковоподібне тіло, підборіддя, кути та висхідні гілки до СНЩС
+  const mandibleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.055, -0.030, -0.004), // лівий виростковий відросток (у суглобі)
+    new THREE.Vector3(-0.050, -0.078, 0.004),  // лівий кут щелепи (gonion)
+    new THREE.Vector3(-0.034, -0.092, 0.042),  // ліве тіло щелепи
+    new THREE.Vector3(0, -0.098, 0.067),       // підборіддя (mentum)
+    new THREE.Vector3(0.034, -0.092, 0.042),   // праве тіло щелепи
+    new THREE.Vector3(0.050, -0.078, 0.004),   // правий кут щелепи
+    new THREE.Vector3(0.055, -0.030, -0.004)   // правий виростковий відросток
+  ]);
+  const mandible = new THREE.Mesh(new THREE.TubeGeometry(mandibleCurve, 22, 0.0095, 7, false), boneMat);
+  mandible.castShadow = true;
   skullGroup.add(mandible);
 
-  for (const ex of [-0.028, 0.028]) {
-    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.020, 8, 6), darkVoidMat);
-    socket.scale.set(1.05, 0.92, 0.52);
-    socket.position.set(ex, 0.002, 0.084);
-    skullGroup.add(socket);
+  // Підборідний виступ (chin prominence) та суцільні пластини гілок нижньої щелепи
+  const chin = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), boneMat);
+  chin.scale.set(1.25, 0.88, 0.72);
+  chin.position.set(0, -0.096, 0.068);
+  skullGroup.add(chin);
+
+  for (const side of [-1, 1]) {
+    const ramus = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.046, 0.024), boneShadeMat);
+    ramus.position.set(side * 0.052, -0.054, 0.004);
+    ramus.rotation.x = 0.14;
+    ramus.rotation.z = side * 0.08;
+    skullGroup.add(ramus);
+
+    // Вінцевий відросток (під виличну дугу)
+    skullGroup.add(
+      makeBoneBetween(
+        new THREE.Vector3(side * 0.051, -0.030, 0.018),
+        new THREE.Vector3(side * 0.050, -0.064, 0.012),
+        0.0055,
+        0.0085,
+        boneShadeMat,
+        5
+      )
+    );
   }
 
-  const noseHole = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.026, 4), darkVoidMat);
-  noseHole.position.set(0, -0.024, 0.090);
-  skullGroup.add(noseHole);
+  // Темний проміжок рота всередині зубної дуги
+  const mouthVoid = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.024, 10), darkVoidMat);
+  mouthVoid.position.set(0, -0.070, 0.042);
+  skullGroup.add(mouthVoid);
 
-  const mouthGap = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.006, 0.020), darkVoidMat);
-  mouthGap.position.set(0, -0.064, 0.068);
-  skullGroup.add(mouthGap);
+  // Верхня та нижня зубні дуги (по 10 скульптурних зубів)
+  for (let ti = 0; ti < 10; ti++) {
+    const a = ((ti - 4.5) / 4.5) * 1.12;
+    const tx = Math.sin(a) * 0.033;
+    const tz = 0.046 + Math.cos(a) * 0.027;
+    const isFront = Math.abs(ti - 4.5) < 2.2;
+    const tW = isFront ? 0.0056 : 0.0062;
 
-  const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.010, 0.016), boneMat);
-  upperTeeth.position.set(0, -0.056, 0.072);
-  skullGroup.add(upperTeeth);
+    const uTooth = new THREE.Mesh(new THREE.BoxGeometry(tW, 0.010, 0.0055), toothMat);
+    uTooth.position.set(tx, -0.064, tz);
+    uTooth.rotation.y = a;
+    skullGroup.add(uTooth);
 
-  const lowerTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.009, 0.016), boneMat);
-  lowerTeeth.position.set(0, -0.071, 0.068);
-  skullGroup.add(lowerTeeth);
+    const lTooth = new THREE.Mesh(new THREE.BoxGeometry(tW * 0.90, 0.009, 0.0050), toothMat);
+    lTooth.position.set(tx * 0.95, -0.077, tz - 0.002);
+    lTooth.rotation.y = a;
+    skullGroup.add(lTooth);
+  }
 
   tagDecor(group, 'skeleton', '🦴 Скелет людини (навчальний макет)', decorMeshes);
   return { group };
