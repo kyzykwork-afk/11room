@@ -364,65 +364,66 @@ function createHumanSkeleton(decorMeshes) {
   sacrum.castShadow = true;
   skel.add(sacrum);
 
-  // Форма крила клубової кістки (від крижів назовні-вперед, вниз до кульшової западини)
+  // Форма крила клубової кістки (від крижів назовні-вперед, плавно переходить у кульшову западину)
   const wingShape = new THREE.Shape();
-  wingShape.moveTo(0.0, 0.015);
-  wingShape.quadraticCurveTo(0.016, 0.065, 0.048, 0.095);   // гребінь клубової кістки
-  wingShape.quadraticCurveTo(0.088, 0.106, 0.102, 0.068);   // верхній передній виступ (ASIS)
-  wingShape.quadraticCurveTo(0.092, 0.032, 0.068, 0.010);   // передній край до суглоба
-  wingShape.quadraticCurveTo(0.056, -0.018, 0.032, -0.016); // кульшова западина
-  wingShape.quadraticCurveTo(0.018, 0.002, 0.0, 0.015);     // велика сіднична вирізка
+  wingShape.moveTo(0.0, 0.018);
+  wingShape.quadraticCurveTo(0.014, 0.072, 0.052, 0.102);   // гребінь клубової кістки
+  wingShape.quadraticCurveTo(0.094, 0.112, 0.108, 0.068);   // верхній передній виступ (ASIS)
+  wingShape.quadraticCurveTo(0.096, 0.026, 0.066, -0.002);  // передній край до кульшової западини
+  wingShape.quadraticCurveTo(0.054, -0.026, 0.032, -0.022); // опора над кульшовою западиною
+  wingShape.quadraticCurveTo(0.016, -0.002, 0.0, 0.018);    // велика сіднична вирізка
 
   const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
-    depth: 0.012,
+    depth: 0.014,
     bevelEnabled: true,
     bevelThickness: 0.005,
     bevelSize: 0.004,
     bevelSegments: 2,
     curveSegments: 10
   });
+  wingGeo.translate(0, 0, -0.007);
 
   // Лобковий симфіз (зрощення спереду по центру)
-  const symphysis = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.030, 0.020), boneShadeMat);
-  symphysis.position.set(0, 0.842, 0.046);
+  const symphysis = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.022), boneShadeMat);
+  symphysis.position.set(0, 0.842, 0.044);
   skel.add(symphysis);
 
   for (const side of [-1, 1]) {
     const wingPivot = new THREE.Group();
-    wingPivot.position.set(side * 0.028, 0.885, -0.028);
+    wingPivot.position.set(side * 0.022, 0.888, -0.024);
     wingPivot.rotation.order = 'YXZ';
-    wingPivot.rotation.y = -side * 0.44;
-    wingPivot.rotation.x = 0.18;
-    wingPivot.rotation.z = -side * 0.16;
+    wingPivot.rotation.y = -side * 0.42;
+    wingPivot.rotation.x = 0.16;
+    wingPivot.rotation.z = -side * 0.12;
 
     const wingMesh = new THREE.Mesh(wingGeo, boneMat);
     if (side === -1) {
       wingMesh.rotation.y = Math.PI;
-      wingMesh.position.z = 0.012;
     }
     wingMesh.castShadow = true;
     wingPivot.add(wingMesh);
     skel.add(wingPivot);
 
     // Кульшова западина (суглобова сумка тазу)
-    const acetabulumPos = new THREE.Vector3(side * 0.070, 0.874, 0.008);
+    const acetabulumPos = new THREE.Vector3(side * 0.068, 0.872, 0.008);
     const acetabulum = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 7), boneShadeMat);
-    acetabulum.scale.set(0.85, 1.0, 1.0);
+    acetabulum.scale.set(0.88, 1.0, 1.0);
     acetabulum.position.copy(acetabulumPos);
     skel.add(acetabulum);
 
-    // Нижні тазові дуги навколо затульного отвору
-    const pubisTop = new THREE.Vector3(side * 0.011, 0.850, 0.044);
-    const pubisBot = new THREE.Vector3(side * 0.011, 0.832, 0.042);
-    const ischiumPos = new THREE.Vector3(side * 0.056, 0.816, -0.004);
-
-    skel.add(makeBoneBetween(acetabulumPos, pubisTop, 0.009, 0.008, boneMat));
-    skel.add(makeBoneBetween(acetabulumPos, ischiumPos, 0.011, 0.013, boneMat));
-    skel.add(makeBoneBetween(ischiumPos, pubisBot, 0.009, 0.008, boneShadeMat));
-
-    const ischialKnob = new THREE.Mesh(new THREE.SphereGeometry(0.014, 7, 6), boneMat);
-    ischialKnob.position.copy(ischiumPos);
-    skel.add(ischialKnob);
+    // Плавне анатомічне лобково-сідничне кільце (TubeGeometry) навколо затульного отвору
+    const pelvicLoopCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.064, 0.874, 0.010), // кульшова западина
+      new THREE.Vector3(side * 0.038, 0.860, 0.032), // верхня гілка лобкової кістки
+      new THREE.Vector3(side * 0.011, 0.850, 0.044), // верх симфізу
+      new THREE.Vector3(side * 0.011, 0.830, 0.040), // низ симфізу
+      new THREE.Vector3(side * 0.034, 0.814, 0.018), // нижня гілка лобкової кістки
+      new THREE.Vector3(side * 0.058, 0.816, -0.006), // сідничний горб
+      new THREE.Vector3(side * 0.066, 0.848, -0.002)  // тіло сідничної кістки до суглоба
+    ], true);
+    const pelvicLoop = new THREE.Mesh(new THREE.TubeGeometry(pelvicLoopCurve, 18, 0.0105, 6, true), boneMat);
+    pelvicLoop.castShadow = true;
+    skel.add(pelvicLoop);
   }
 
   // --- Ноги: правильний кут шийки стегна, звуження до колін, великогомілкова + малогомілкова, стопа з 5 пальцями ---
