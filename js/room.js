@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=5';
+import { createMaterials, createStandMaterial } from './materials.js?v=6';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -387,9 +387,20 @@ function createStand(mats, { id, title, width, height, isPortrait = false }) {
   const posterMat = createStandMaterial(id, title, isPortrait, mats.anisotropy);
   const poster = new THREE.Mesh(new THREE.PlaneGeometry(width, height), posterMat);
   poster.position.set(0, 0, 0.032);
+
+  const standMeta = {
+    standId: id,
+    standTitle: title,
+    standMaterial: posterMat,
+    standImageUrl: posterMat.userData.textureUrl || null,
+    standFallbackCanvas: posterMat.userData.fallbackCanvas || null
+  };
+  Object.assign(backing.userData, standMeta);
+  Object.assign(poster.userData, standMeta);
+
   group.add(poster);
 
-  return { group, poster };
+  return { group, poster, backing };
 }
 
 /**
@@ -765,8 +776,8 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   // --- 8. Стенди-заглушки (15 рамок + 1 малий плакат = 16 елементів) ---
   const standDefs = [
     // Фронтальна стіна (на виступі, Z = -3.85)
-    { id: 'bio-safety', title: 'Техніка безпеки в кабінеті біології', x: -2.02, y: 1.90, z: -3.85, ry: 0, width: 0.86, height: 0.62 },
-    { id: 'front-leaflet', title: 'Інструктаж / Пам’ятка', x: -2.80, y: 1.92, z: -3.85, ry: 0, width: 0.38, height: 0.54, isPortrait: true },
+    { id: 'bio-safety', title: 'Техніка безпеки в кабінеті біології', x: -2.00, y: 1.90, z: -3.85, ry: 0, width: 0.86, height: 0.64 },
+    { id: 'front-leaflet', title: 'Куточок з охорони праці, БЖД та ЦЗ', x: -2.76, y: 1.92, z: -3.85, ry: 0, width: 0.46, height: 0.34, isPortrait: false },
 
     // Права стіна (X = +3.1, від переднього кута до заднього)
     { id: 'chem-periodic', title: 'Періодична система хімічних елементів', x: 3.1, y: 1.92, z: -3.55, ry: -Math.PI / 2, width: 0.95, height: 0.65 },
@@ -789,11 +800,13 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     { id: 'bio-plant-cell', title: 'Будова рослинної клітини', x: -3.1, y: 1.90, z: -0.98, ry: Math.PI / 2, width: 0.76, height: 0.64 }
   ];
 
+  const standMeshes = [];
   const stands = standDefs.map((def) => {
-    const { group, poster } = createStand(mats, def);
+    const { group, poster, backing } = createStand(mats, def);
     group.position.set(def.x, def.y, def.z);
     group.rotation.y = def.ry;
     scene.add(group);
+    standMeshes.push(poster, backing);
     return { id: def.id, title: def.title, mesh: poster };
   });
 
@@ -903,6 +916,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   return {
     seats,
     chairMeshes,
+    standMeshes,
     switchMeshes,
     toggleLightZone,
     lightState,

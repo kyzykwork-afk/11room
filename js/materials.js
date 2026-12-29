@@ -413,10 +413,48 @@ function wrapText(ctx, text, maxWidth) {
   return lines;
 }
 
+export const READY_STAND_TEXTURES = new Set([
+  'front-leaflet',
+  'bio-safety',
+  'bio-plant-cell',
+  'bio-carbon-cycle',
+  'bio-animal-cell',
+  'bio-evolution',
+  'bio-genetics',
+  'bio-bacteria',
+  'bio-mitosis',
+  'bio-kingdoms'
+]);
+
+export function getStandTextureUrl(id) {
+  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=6` : null;
+}
+
+const standTextureLoader = new THREE.TextureLoader();
+
 /**
- * Створює матеріал для стенда-заглушки з чіткою українською назвою та standId.
+ * Створює матеріал для стенда (завантажує реальну текстуру з assets/textures/ або генерує заглушку).
  */
 export function createStandMaterial(id, title, isPortrait = false, anisotropy = 4) {
+  const realUrl = getStandTextureUrl(id);
+  if (realUrl) {
+    const tex = standTextureLoader.load(realUrl);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = anisotropy;
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.48,
+      metalness: 0.02,
+      envMapIntensity: 0.45
+    });
+    mat.userData.textureUrl = realUrl;
+    return mat;
+  }
+
   const width = isPortrait ? 384 : 512;
   const height = isPortrait ? 512 : 384;
   const canvas = document.createElement('canvas');
@@ -467,12 +505,14 @@ export function createStandMaterial(id, title, isPortrait = false, anisotropy = 
   map.anisotropy = anisotropy;
   map.needsUpdate = true;
 
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     map,
     roughness: 0.55,
     metalness: 0.02,
     envMapIntensity: 0.4
   });
+  mat.userData.fallbackCanvas = canvas;
+  return mat;
 }
 
 /**

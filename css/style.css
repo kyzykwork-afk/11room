@@ -157,3 +157,83 @@ canvas {
     text-align: center;
   }
 }
+
+.stand-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 16, 13, 0.84);
+  backdrop-filter: blur(6px);
+  touch-action: pinch-zoom pan-x pan-y;
+}
+
+.stand-modal[hidden] {
+  display: none;
+}
+
+.stand-modal-card {
+  display: flex;
+  flex-direction: column;
+  max-width: min(94vw, 980px);
+  max-height: 92vh;
+  background: #18221e;
+  border: 1px solid rgba(129, 201, 149, 0.28);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.stand-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.stand-modal-title {
+  color: #eef5f1;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.stand-modal-close {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.stand-modal-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.stand-modal-body {
+  padding: 12px;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  touch-action: pinch-zoom pan-x pan-y;
+}
+
+.stand-modal-img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #ffffff;
+}

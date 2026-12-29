@@ -45,6 +45,7 @@ export function initControls(
   {
     seats = [],
     chairMeshes = [],
+    standMeshes = [],
     switchMeshes = [],
     toggleLightZone = null,
     chalkboardMesh = null,
@@ -67,9 +68,14 @@ export function initControls(
   const zoomInBtn = document.getElementById('zoom-in');
   const zoomOutBtn = document.getElementById('zoom-out');
 
+  const standModal = document.getElementById('stand-modal');
+  const standModalTitle = document.getElementById('stand-modal-title');
+  const standModalImg = document.getElementById('stand-modal-img');
+  const standModalClose = document.getElementById('stand-modal-close');
+
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
-  const allHoverTargets = [...chairMeshes, ...switchMeshes, ...boardTargets];
+  const allHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...boardTargets];
 
   let activeSeat = null;
   let transition = null;
@@ -248,6 +254,49 @@ export function initControls(
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  function openStandModal(meta) {
+    if (!standModal || !standModalImg || !standModalTitle) return;
+    standModalTitle.textContent = meta.standTitle || 'Стенд';
+    standModalImg.alt = meta.standTitle || 'Стенд';
+
+    const loadedImg = meta.standMaterial?.map?.image;
+    if (loadedImg && (loadedImg.complete === undefined || (loadedImg.complete && loadedImg.naturalWidth > 0))) {
+      try {
+        const c = document.createElement('canvas');
+        c.width = loadedImg.naturalWidth || loadedImg.width;
+        c.height = loadedImg.naturalHeight || loadedImg.height;
+        c.getContext('2d').drawImage(loadedImg, 0, 0);
+        standModalImg.src = c.toDataURL('image/webp', 0.92);
+      } catch {
+        if (meta.standImageUrl) standModalImg.src = meta.standImageUrl;
+      }
+    } else if (meta.standFallbackCanvas) {
+      standModalImg.src = meta.standFallbackCanvas.toDataURL('image/png');
+    } else if (meta.standImageUrl) {
+      standModalImg.src = meta.standImageUrl;
+    }
+    standModal.hidden = false;
+  }
+
+  function closeStandModal() {
+    if (!standModal) return;
+    standModal.hidden = true;
+  }
+
+  if (standModalClose) {
+    standModalClose.addEventListener('click', closeStandModal);
+  }
+  if (standModal) {
+    standModal.addEventListener('click', (e) => {
+      if (e.target === standModal) closeStandModal();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && standModal && !standModal.hidden) {
+      closeStandModal();
+    }
+  });
+
   domElement.addEventListener('pointerdown', (e) => {
     pointerDownPos = { x: e.clientX, y: e.clientY };
     transition = null;
@@ -260,7 +309,12 @@ export function initControls(
     const hits = raycaster.intersectObjects(allHoverTargets, false);
     if (hits.length) {
       const obj = hits[0].object;
-      if (obj.userData.seatId || obj.userData.lightZone || (activeSeat && boardTargets.includes(obj))) {
+      if (
+        obj.userData.seatId ||
+        obj.userData.standId ||
+        obj.userData.lightZone ||
+        (activeSeat && boardTargets.includes(obj))
+      ) {
         domElement.style.cursor = 'pointer';
         return;
       }
@@ -290,6 +344,15 @@ export function initControls(
           const b = state.back ? 'вкл' : 'викл';
           updateBadge(`11room · Світло: перед ${f}, зад ${b}`);
         }
+        return;
+      }
+    }
+
+    // Клік по стенду — відкриває детальний перегляд
+    if (standMeshes.length) {
+      const standHits = raycaster.intersectObjects(standMeshes, false);
+      if (standHits.length) {
+        openStandModal(standHits[0].object.userData);
         return;
       }
     }

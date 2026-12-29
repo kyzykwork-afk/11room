@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=5';
-import { initControls } from './controls.js?v=5';
-import { initBoard } from './board.js?v=5';
-import { initAvatars } from './avatars.js?v=5';
-import { initNetwork } from './network.js?v=5';
+import { buildRoom } from './room.js?v=6';
+import { initControls } from './controls.js?v=6';
+import { initBoard } from './board.js?v=6';
+import { initAvatars } from './avatars.js?v=6';
+import { initNetwork } from './network.js?v=6';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -62,6 +62,7 @@ try {
   controlsState = initControls(camera, renderer.domElement, {
     seats: roomData.seats,
     chairMeshes: roomData.chairMeshes,
+    standMeshes: roomData.standMeshes,
     switchMeshes: roomData.switchMeshes,
     toggleLightZone: (zone) => {
       const next = roomData.toggleLightZone?.(zone);

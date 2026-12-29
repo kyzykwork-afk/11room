@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=2">
+  <link rel="stylesheet" href="./css/style.css?v=6">
   <script type="importmap">
     {
       "imports": {
@@ -38,6 +38,18 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=5"></script>
+  <div id="stand-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="stand-modal-title">
+    <div class="stand-modal-card">
+      <div class="stand-modal-header">
+        <h2 id="stand-modal-title" class="stand-modal-title"></h2>
+        <button id="stand-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="stand-modal-body">
+        <img id="stand-modal-img" class="stand-modal-img" alt="">
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>
