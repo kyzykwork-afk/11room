@@ -634,6 +634,15 @@ export function createAvatar(profile) {
   let activeReaction = '';
   let reactionTimer = null;
   let nodPhase = 0;
+  let targetHeadYaw = 0;
+  let targetHeadPitch = 0;
+  let targetTorsoYaw = 0;
+
+  function setLookAngles(yaw = 0, pitch = 0) {
+    targetHeadYaw = THREE.MathUtils.clamp(yaw, -1.15, 1.15);
+    targetTorsoYaw = THREE.MathUtils.clamp(yaw * 0.25, -0.28, 0.28);
+    targetHeadPitch = THREE.MathUtils.clamp(pitch, -0.45, 0.45);
+  }
 
   function redrawPlate() {
     nameplate.draw({
@@ -762,10 +771,12 @@ export function createAvatar(profile) {
 
     if (nodPhase > 0) {
       nodPhase = Math.max(0, nodPhase - dt * 10);
-      headGroup.rotation.x = Math.sin(nodPhase) * 0.18;
-    } else if (headGroup.rotation.x !== 0) {
-      headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, 0, t);
+      headGroup.rotation.x = targetHeadPitch + Math.sin(nodPhase) * 0.18;
+    } else {
+      headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, targetHeadPitch, t);
     }
+    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, targetHeadYaw, t);
+    torsoGroup.rotation.y = THREE.MathUtils.lerp(torsoGroup.rotation.y, targetTorsoYaw, t);
   }
 
   function dispose() {
@@ -790,6 +801,7 @@ export function createAvatar(profile) {
     setHandRaised,
     setSpeaking,
     triggerReaction,
+    setLookAngles,
     setVisible,
     setNameplateVisible,
     update,

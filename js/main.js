@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=18';
-import { initControls } from './controls.js?v=18';
-import { initBoard } from './board.js?v=18';
-import { initJournal } from './journal.js?v=18';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=18';
-import { initNetwork } from './network.js?v=18';
+import { buildRoom } from './room.js?v=19';
+import { initControls } from './controls.js?v=19';
+import { initBoard } from './board.js?v=19';
+import { initJournal } from './journal.js?v=19';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=19';
+import { initNetwork } from './network.js?v=19';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -453,6 +453,21 @@ try {
       if (!avatar) return;
       avatar.setPosition(x, 0, z, yaw);
       avatar.setWalking(isMoving);
+    },
+    onCameraLook: (camYaw, camPitch, state) => {
+      if (!userProfile) return;
+      const avatar = avatarsState?.getAvatar(userProfile.uid);
+      if (!avatar) return;
+      if (state.isThirdPerson && state.isSeated) {
+        let relYaw = camYaw - avatar.group.rotation.y;
+        while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+        while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+        avatar.setLookAngles(relYaw, camPitch);
+      } else if (state.isThirdPerson && state.isWalking) {
+        avatar.setLookAngles(0, camPitch * 0.6);
+      } else {
+        avatar.setLookAngles(0, 0);
+      }
     },
     onViewModeChange: (viewMode) => {
       if (userProfile) {

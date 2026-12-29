@@ -51,6 +51,7 @@ export function initControls(
     onSeatSelect = null,
     onStandUp = null,
     onWalkMove = null,
+    onCameraLook = null,
     onAvatarClick = null,
     onViewModeChange = null,
     chalkboardMesh = null,
@@ -823,6 +824,28 @@ export function initControls(
       }
 
       controls.update();
+
+      // Передаємо напрямок камери для плавного обертання аватара в 3-й особі
+      if (!transition && (walkState.active || activeSeat)) {
+        camera.getWorldDirection(forward);
+        const camYaw = Math.atan2(forward.x, forward.z);
+        const camPitch = -Math.asin(THREE.MathUtils.clamp(forward.y, -0.8, 0.8));
+
+        if (walkState.active && viewMode === 'third' && walkState.targetX === null && !hasMoveKey && Math.hypot(joyVec.x, joyVec.y) <= 0.12) {
+          // Плавно повертаємо тіло викладача слідом за камерою
+          let diff = camYaw - walkState.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          walkState.yaw += diff * (1 - Math.exp(-10 * delta));
+          onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
+        }
+
+        onCameraLook?.(camYaw, camPitch, {
+          isSeated: Boolean(activeSeat),
+          isWalking: walkState.active,
+          isThirdPerson: viewMode === 'third'
+        });
+      }
 
       // Утримуємо камеру та ціль у межах кабінету
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.9, 2.9);
