@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=22';
-import { initControls } from './controls.js?v=22';
-import { initBoard } from './board.js?v=22';
-import { initJournal } from './journal.js?v=22';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=22';
-import { initNetwork } from './network.js?v=22';
+import { buildRoom } from './room.js?v=23';
+import { initControls } from './controls.js?v=23';
+import { initBoard } from './board.js?v=23';
+import { initJournal } from './journal.js?v=23';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=23';
+import { initNetwork } from './network.js?v=23';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -421,6 +421,7 @@ try {
     standMeshes: roomData.standMeshes,
     switchMeshes: roomData.switchMeshes,
     journalMeshes: roomData.journalMeshes,
+    decorMeshes: roomData.decorMeshes,
     floorMesh: roomData.floorMesh,
     walkMarkerMesh: roomData.walkMarkerMesh,
     colliders: roomData.colliders,
@@ -735,6 +736,7 @@ function animate() {
   controlsState?.update?.(delta);
   boardState?.update?.(delta);
   avatarsState?.update?.(delta);
+  roomData?.updateDecor?.(delta);
   networkState?.update?.(delta);
 
   renderer.render(scene, camera);

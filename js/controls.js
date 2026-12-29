@@ -39,6 +39,7 @@ export function initControls(
     standMeshes = [],
     switchMeshes = [],
     journalMeshes = [],
+    decorMeshes = [],
     floorMesh = null,
     walkMarkerMesh = null,
     colliders = [],
@@ -84,7 +85,7 @@ export function initControls(
 
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
-  const staticHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...boardTargets];
+  const staticHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...decorMeshes, ...boardTargets];
 
   let activeSeat = null;
   let viewMode = 'first'; // 'first' | 'third'
@@ -534,6 +535,8 @@ export function initControls(
         shouldHighlight = true;
       } else if (obj.userData.standId) {
         tipText = `🖼️ Стенд: ${obj.userData.standTitle || 'Переглянути'}`;
+      } else if (obj.userData.decorLabel) {
+        tipText = obj.userData.decorLabel;
       } else if (obj.userData.seatId) {
         const seat = seatMap.get(obj.userData.seatId);
         tipText = getSeatHoverLabel?.(seat) || (seat ? `🪑 Сісти: ${seat.label}` : '');
