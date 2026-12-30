@@ -319,112 +319,15 @@ export function saveProfile(profile) {
 }
 
 /**
- * Створює компактну напівпрозору CanvasTexture-табличку імені над головою.
+ * Скорочує ПІБ із 3+ слів до компактних «Прізвище Ім'я» для мітки над головою.
  */
-function createNameplateSprite() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 80;
-  const ctx = canvas.getContext('2d');
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-
-  const mat = new THREE.SpriteMaterial({
-    map: tex,
-    transparent: true,
-    opacity: 0.92,
-    depthTest: true,
-    depthWrite: false
-  });
-  const sprite = new THREE.Sprite(mat);
-  const BASE_W = 0.42;
-  const BASE_H = 0.088;
-  sprite.scale.set(BASE_W, BASE_H, 1);
-
-  function draw({ name, role, handRaised, speaking, reaction, minimal = false }) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    if (minimal) {
-      if (!handRaised && !speaking && !reaction) {
-        tex.needsUpdate = true;
-        return;
-      }
-      const badgeText = reaction || (speaking ? '🎤' : '✋');
-      ctx.fillStyle = speaking ? 'rgba(13, 74, 58, 0.85)' : 'rgba(18, 28, 24, 0.78)';
-      ctx.beginPath();
-      ctx.roundRect(156, 12, 72, 56, 24);
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = speaking ? '#34f5c5' : '#ffd54f';
-      ctx.stroke();
-      ctx.font = '700 30px system-ui, -apple-system, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(badgeText, 192, 41);
-      tex.needsUpdate = true;
-      return;
-    }
-
-    const prefix = reaction ? `${reaction} ` : (handRaised ? '✋ ' : (speaking ? '🎤 ' : ''));
-    const roleTag = role === 'teacher' ? ' · Вчитель' : '';
-    const label = `${prefix}${name || 'Учень'}${roleTag}`;
-
-    ctx.font = '600 22px system-ui, -apple-system, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-    const textW = Math.min(330, ctx.measureText(label).width);
-    const pillW = Math.max(116, textW + 34);
-    const pillH = 44;
-    const x = (canvas.width - pillW) / 2;
-    const y = (canvas.height - pillH) / 2;
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 2;
-    ctx.fillStyle = speaking
-      ? 'rgba(13, 74, 58, 0.84)'
-      : role === 'teacher'
-        ? 'rgba(105, 32, 30, 0.80)'
-        : 'rgba(18, 26, 23, 0.72)';
-    ctx.beginPath();
-    ctx.roundRect(x, y, pillW, pillH, 22);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.lineWidth = speaking || reaction ? 3 : 1.75;
-    ctx.strokeStyle = speaking
-      ? '#34f5c5'
-      : reaction
-        ? '#81c995'
-        : handRaised
-          ? '#ffd54f'
-          : role === 'teacher'
-            ? 'rgba(255, 138, 128, 0.75)'
-            : 'rgba(255, 255, 255, 0.28)';
-    ctx.stroke();
-
-    ctx.fillStyle = '#f5faf7';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 1, pillW - 18);
-
-    tex.needsUpdate = true;
+function formatShortName(displayName) {
+  const clean = (displayName || 'Учень').trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 3) {
+    return `${parts[0]} ${parts[1]}`;
   }
-
-  return {
-    sprite,
-    mat,
-    BASE_W,
-    BASE_H,
-    draw,
-    dispose: () => {
-      tex.dispose();
-      mat.dispose();
-    }
-  };
+  return clean;
 }
 
 /**
@@ -603,10 +506,24 @@ export function createAvatar(profile) {
   const shortsMode = p.bottomStyle === 'shorts' && !dressMode;
   const bottomMainMat = dressMode ? topMat : pantsMat;
 
-  // Таз (гладка заокруглена сфера БЕЗ жодних прямокутних «фартухів»)
+  const skirtMat = new THREE.MeshStandardMaterial({
+    color: bottomMainMat.color,
+    roughness: 0.84,
+    metalness: 0.0,
+    side: THREE.DoubleSide
+  });
+  const pelvisSafetyMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(bottomMainMat.color).multiplyScalar(0.45),
+    roughness: 0.90,
+    metalness: 0.0
+  });
+  const liningMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.92, metalness: 0.0 });
+  disposables.push(skirtMat, pelvisSafetyMat, liningMat);
+
+  // Таз (гладка заокруглена сфера; під спідницею — темний безпечний тон без контрасту)
   const pelvis = new THREE.Mesh(
     new THREE.SphereGeometry(isFemale ? 0.118 : 0.116, 14, 10),
-    bottomMainMat
+    skirtMode ? pelvisSafetyMat : bottomMainMat
   );
   pelvis.scale.set(1.06, 0.60, 0.74);
   pelvis.position.set(0, 0.015, 0);
@@ -614,50 +531,189 @@ export function createAvatar(profile) {
   tagHit(pelvis);
   hipPivot.add(pelvis);
 
-  // Замкнена спідниця/поділ сукні (виключно для female зі спідницею або сукнею)
-  let skirtGroup = null;
+  // Двофазна спідниця / поділ сукні (стоячи — правильні зовнішні нормалі знизу-вгору; сидячи — таз + драпірування на стегна й коліна)
+  let skirtStandGroup = null;
+  let skirtSeatGroup = null;
   if (skirtMode) {
-    skirtGroup = new THREE.Group();
-    skirtGroup.position.set(0, 0.04, 0);
-    hipPivot.add(skirtGroup);
+    const isPencil = p.bottomStyle === 'pencil_skirt' && !dressMode;
+    const isPleated = p.bottomStyle === 'pleated_skirt' && !dressMode;
+    const skirtLen = p.outfitStyle === 'dress_classic' ? -0.31 : isPencil ? -0.30 : isPleated ? -0.22 : -0.25;
+
+    // 1. СТОЯЧА СПІДНИЦЯ (усі точки Vector2 строго ЗНИЗУ ВГОРУ -> нормалі дивляться НАЗОВНІ!)
+    skirtStandGroup = new THREE.Group();
+    skirtStandGroup.position.set(0, 0.04, 0);
+    hipPivot.add(skirtStandGroup);
 
     let skirtPts;
-    let skirtScaleZ = 0.78;
-    if (p.bottomStyle === 'pencil_skirt' && !dressMode) {
+    let skirtScaleZ = 0.86;
+    if (isPencil) {
       skirtPts = [
-        new THREE.Vector2(0.001, 0.03),
-        new THREE.Vector2(0.116, 0.03),
-        new THREE.Vector2(0.128, -0.06),
-        new THREE.Vector2(0.122, -0.20),
-        new THREE.Vector2(0.116, -0.29),
-        new THREE.Vector2(0.001, -0.29)
-      ];
-    } else if (p.bottomStyle === 'pleated_skirt' && !dressMode) {
-      skirtPts = [
-        new THREE.Vector2(0.001, 0.03),
-        new THREE.Vector2(0.114, 0.03),
-        new THREE.Vector2(0.136, -0.07),
-        new THREE.Vector2(0.164, -0.21),
-        new THREE.Vector2(0.001, -0.21)
+        new THREE.Vector2(0.001, skirtLen),
+        new THREE.Vector2(0.132, skirtLen),
+        new THREE.Vector2(0.144, -0.18),
+        new THREE.Vector2(0.148, -0.06),
+        new THREE.Vector2(0.126, 0.03),
+        new THREE.Vector2(0.001, 0.03)
       ];
       skirtScaleZ = 0.84;
-    } else {
-      const len = p.outfitStyle === 'dress_classic' ? -0.31 : -0.25;
+    } else if (isPleated) {
       skirtPts = [
-        new THREE.Vector2(0.001, 0.03),
-        new THREE.Vector2(0.114, 0.03),
-        new THREE.Vector2(0.134, -0.08),
-        new THREE.Vector2(0.156, len),
-        new THREE.Vector2(0.001, len)
+        new THREE.Vector2(0.001, skirtLen),
+        new THREE.Vector2(0.174, skirtLen),
+        new THREE.Vector2(0.152, -0.09),
+        new THREE.Vector2(0.128, 0.03),
+        new THREE.Vector2(0.001, 0.03)
+      ];
+      skirtScaleZ = 0.88;
+    } else {
+      skirtPts = [
+        new THREE.Vector2(0.001, skirtLen),
+        new THREE.Vector2(0.172, skirtLen),
+        new THREE.Vector2(0.150, -0.08),
+        new THREE.Vector2(0.126, 0.03),
+        new THREE.Vector2(0.001, 0.03)
       ];
     }
 
-    const skirtGeo = new THREE.LatheGeometry(skirtPts, p.bottomStyle === 'pleated_skirt' ? 14 : 18);
-    const skirtMesh = new THREE.Mesh(skirtGeo, bottomMainMat);
-    skirtMesh.scale.set(1.06, 1, skirtScaleZ);
+    const radialSegs = isPleated ? 36 : 22;
+    const skirtGeo = new THREE.LatheGeometry(skirtPts, radialSegs);
+
+    if (isPleated) {
+      const sPos = skirtGeo.attributes.position;
+      for (let i = 0; i < sPos.count; i++) {
+        const vx = sPos.getX(i);
+        const vy = sPos.getY(i);
+        const vz = sPos.getZ(i);
+        const vr = Math.hypot(vx, vz);
+        if (vr > 0.04 && vy < 0.025) {
+          const ang = Math.atan2(vz, vx);
+          const depthT = THREE.MathUtils.clamp((0.025 - vy) / (0.025 - skirtLen), 0, 1);
+          const pleatFactor = 1 + Math.cos(ang * 18) * 0.068 * depthT;
+          sPos.setX(i, vx * pleatFactor);
+          sPos.setZ(i, vz * pleatFactor);
+        }
+      }
+    }
+    skirtGeo.computeVertexNormals();
+
+    const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+    skirtMesh.scale.set(1.06, 1.0, skirtScaleZ);
     skirtMesh.castShadow = true;
+    skirtMesh.receiveShadow = true;
     tagHit(skirtMesh);
-    skirtGroup.add(skirtMesh);
+    skirtStandGroup.add(skirtMesh);
+
+    // Пояс спідниці та темна підкладка знизу
+    const waistband = new THREE.Mesh(
+      new THREE.TorusGeometry(0.124, 0.012, 6, 20),
+      dressMode ? accMat : topAccentMat
+    );
+    waistband.rotation.x = Math.PI / 2;
+    waistband.scale.set(1.06, skirtScaleZ, 1);
+    waistband.position.set(0, 0.03, 0);
+    skirtStandGroup.add(waistband);
+
+    const liningDisc = new THREE.Mesh(new THREE.CircleGeometry(0.132, 16), liningMat);
+    liningDisc.rotation.x = Math.PI / 2;
+    liningDisc.scale.set(1.04, skirtScaleZ, 1);
+    liningDisc.position.set(0, skirtLen + 0.005, 0);
+    skirtStandGroup.add(liningDisc);
+
+    // 2. СИДЯЧА СПІДНИЦЯ (показується при setSeated(true): закриває таз до стільця + стегна та коліна спереду/з боків)
+    skirtSeatGroup = new THREE.Group();
+    skirtSeatGroup.visible = false;
+    hipPivot.add(skirtSeatGroup);
+
+    const seatPelvisPts = [
+      new THREE.Vector2(0.001, -0.052),
+      new THREE.Vector2(0.138, -0.052),
+      new THREE.Vector2(0.142, 0.005),
+      new THREE.Vector2(0.126, 0.072),
+      new THREE.Vector2(0.001, 0.072)
+    ];
+    const seatPelvisGeo = new THREE.LatheGeometry(seatPelvisPts, 20);
+    seatPelvisGeo.computeVertexNormals();
+    const seatPelvisWrap = new THREE.Mesh(seatPelvisGeo, skirtMat);
+    seatPelvisWrap.scale.set(1.10, 1.0, 0.86);
+    seatPelvisWrap.castShadow = true;
+    tagHit(seatPelvisWrap);
+    skirtSeatGroup.add(seatPelvisWrap);
+
+    const seatWaistband = new THREE.Mesh(
+      new THREE.TorusGeometry(0.125, 0.012, 6, 20),
+      dressMode ? accMat : topAccentMat
+    );
+    seatWaistband.rotation.x = Math.PI / 2;
+    seatWaistband.scale.set(1.08, 0.84, 1);
+    seatWaistband.position.set(0, 0.070, 0);
+    skirtSeatGroup.add(seatWaistband);
+
+    // Передня/бічна накидка поверх обох стегон (ширина 0.296 м > 2*thighWidth + 0.04 м)
+    const lapPivot = new THREE.Group();
+    lapPivot.position.set(0, -0.008, 0);
+    lapPivot.rotation.x = -1.42;
+    skirtSeatGroup.add(lapPivot);
+
+    const lapShape = new THREE.Shape();
+    lapShape.moveTo(-0.148, -0.024);
+    lapShape.quadraticCurveTo(-0.144, 0.056, -0.076, 0.068);
+    lapShape.quadraticCurveTo(0, 0.078, 0.076, 0.068);
+    lapShape.quadraticCurveTo(0.144, 0.056, 0.148, -0.024);
+    lapShape.lineTo(0.130, -0.024);
+    lapShape.quadraticCurveTo(0.126, 0.040, 0.068, 0.050);
+    lapShape.quadraticCurveTo(0, 0.058, -0.068, 0.050);
+    lapShape.quadraticCurveTo(-0.126, 0.040, -0.130, -0.024);
+    lapShape.closePath();
+
+    const lapLen = isPencil ? 0.38 : 0.355;
+    const lapGeo = new THREE.ExtrudeGeometry(lapShape, {
+      depth: lapLen,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.004,
+      bevelSegments: 2,
+      curveSegments: 10
+    });
+    lapGeo.computeVertexNormals();
+    const lapMesh = new THREE.Mesh(lapGeo, skirtMat);
+    lapMesh.rotation.x = Math.PI / 2;
+    lapMesh.castShadow = true;
+    lapMesh.receiveShadow = true;
+    tagHit(lapMesh);
+    lapPivot.add(lapMesh);
+
+    if (isPleated) {
+      for (let pr = -3; pr <= 3; pr++) {
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, lapLen - 0.02, 5), topAccentMat);
+        rib.position.set(pr * 0.036, -lapLen * 0.5, 0.072 - Math.abs(pr) * 0.003);
+        lapPivot.add(rib);
+      }
+    }
+
+    // Плавний спуск тканини спереду перед колінами (закриває коліна при посадці)
+    const kneeDropShape = new THREE.Shape();
+    kneeDropShape.moveTo(-0.144, -0.022);
+    kneeDropShape.quadraticCurveTo(-0.138, 0.052, 0, 0.068);
+    kneeDropShape.quadraticCurveTo(0.138, 0.052, 0.144, -0.022);
+    kneeDropShape.lineTo(0.126, -0.022);
+    kneeDropShape.quadraticCurveTo(0.120, 0.036, 0, 0.050);
+    kneeDropShape.quadraticCurveTo(-0.120, 0.036, -0.126, -0.022);
+    kneeDropShape.closePath();
+
+    const kneeDropGeo = new THREE.ExtrudeGeometry(kneeDropShape, {
+      depth: 0.072,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.003,
+      bevelSegments: 2,
+      curveSegments: 10
+    });
+    kneeDropGeo.computeVertexNormals();
+    const kneeDropMesh = new THREE.Mesh(kneeDropGeo, skirtMat);
+    kneeDropMesh.position.set(0, -lapLen + 0.012, -0.068);
+    kneeDropMesh.castShadow = true;
+    tagHit(kneeDropMesh);
+    lapPivot.add(kneeDropMesh);
   }
 
   // --- Ноги (повні штани аж до щиколотки БЕЗ оголених білих колін; контурна підошва) ---
@@ -916,14 +972,16 @@ export function createAvatar(profile) {
     torsoGroup.add(labPocket);
 
     const coatSkirtPts = [
-      new THREE.Vector2(0.001, 0.03),
-      new THREE.Vector2(0.118, 0.03),
-      new THREE.Vector2(0.132, -0.08),
+      new THREE.Vector2(0.001, -0.18),
       new THREE.Vector2(0.142, -0.18),
-      new THREE.Vector2(0.001, -0.18)
+      new THREE.Vector2(0.132, -0.08),
+      new THREE.Vector2(0.118, 0.03),
+      new THREE.Vector2(0.001, 0.03)
     ];
+    const coatSkirtGeo = new THREE.LatheGeometry(coatSkirtPts, 16);
+    coatSkirtGeo.computeVertexNormals();
     const coatSkirt = new THREE.Mesh(
-      new THREE.LatheGeometry(coatSkirtPts, 16),
+      coatSkirtGeo,
       innerShirtMat
     );
     coatSkirt.scale.set(1.06, 1, 0.74);
@@ -1666,10 +1724,10 @@ export function createAvatar(profile) {
   root.add(speakingRing);
   disposables.push(speakingRingMat);
 
-  // --- Компактний підпис імені (THREE.Sprite) ---
-  const nameplate = createNameplateSprite();
-  nameplate.sprite.position.set(0, 0.90, 0);
-  hipPivot.add(nameplate.sprite);
+  // --- Якір для кришталево чіткого HTML-підпису ПІБ над головою ---
+  const nameplateAnchor = new THREE.Object3D();
+  nameplateAnchor.position.set(0, 0.90, 0);
+  hipPivot.add(nameplateAnchor);
 
   let isSeated = false;
   let isWalking = false;
@@ -1690,9 +1748,6 @@ export function createAvatar(profile) {
   let targetHeadYaw = 0;
   let targetHeadPitch = 0;
   let targetTorsoYaw = 0;
-  let currentMinimalMode = false;
-
-  const tmpVec = new THREE.Vector3();
 
   function setLookAngles(yaw = 0, pitch = 0) {
     targetHeadYaw = THREE.MathUtils.clamp(yaw, -1.10, 1.10);
@@ -1700,27 +1755,12 @@ export function createAvatar(profile) {
     targetHeadPitch = THREE.MathUtils.clamp(pitch, -0.45, 0.45);
   }
 
-  function redrawPlate(minimal = currentMinimalMode) {
-    currentMinimalMode = minimal;
-    nameplate.draw({
-      name: p.displayName,
-      role: p.role,
-      handRaised,
-      speaking,
-      reaction: activeReaction,
-      minimal
-    });
-  }
-  redrawPlate(false);
-
   function triggerReaction(emoji) {
     activeReaction = emoji || '';
     nodPhase = Math.PI * 2;
-    redrawPlate(currentMinimalMode);
     clearTimeout(reactionTimer);
     reactionTimer = setTimeout(() => {
       activeReaction = '';
-      redrawPlate(currentMinimalMode);
     }, 2500);
   }
 
@@ -1767,11 +1807,8 @@ export function createAvatar(profile) {
       leftLeg.kneePivot.rotation.x = 1.42;
       rightLeg.kneePivot.rotation.x = 1.42;
 
-      if (skirtGroup) {
-        skirtGroup.rotation.x = -0.78;
-        skirtGroup.scale.set(1.06, 0.80, 1.38);
-        skirtGroup.position.set(0, 0.03, 0.09);
-      }
+      if (skirtStandGroup) skirtStandGroup.visible = false;
+      if (skirtSeatGroup) skirtSeatGroup.visible = true;
     } else {
       hipPivot.position.y = 0.79;
       hipPivot.position.z = 0;
@@ -1781,11 +1818,8 @@ export function createAvatar(profile) {
       leftLeg.kneePivot.rotation.x = 0;
       rightLeg.kneePivot.rotation.x = 0;
 
-      if (skirtGroup) {
-        skirtGroup.rotation.x = 0;
-        skirtGroup.scale.set(1, 1, 1);
-        skirtGroup.position.set(0, 0.04, 0);
-      }
+      if (skirtStandGroup) skirtStandGroup.visible = true;
+      if (skirtSeatGroup) skirtSeatGroup.visible = false;
     }
   }
 
@@ -1802,13 +1836,11 @@ export function createAvatar(profile) {
 
   function setHandRaised(raised) {
     handRaised = Boolean(raised);
-    redrawPlate(currentMinimalMode);
   }
 
   function setSpeaking(active) {
     speaking = Boolean(active);
     speakingRing.visible = speaking;
-    redrawPlate(currentMinimalMode);
   }
 
   function setVisible(visible) {
@@ -1817,12 +1849,9 @@ export function createAvatar(profile) {
 
   function setNameplateVisible(visible) {
     nameplateBaseVisible = Boolean(visible);
-    if (!nameplateBaseVisible) {
-      nameplate.sprite.visible = false;
-    }
   }
 
-  function update(dt, camera = null, opts = {}) {
+  function update(dt) {
     const t = 1 - Math.exp(-10 * dt);
 
     breathPhase += dt * 2.1;
@@ -1903,32 +1932,6 @@ export function createAvatar(profile) {
     headGroup.rotation.z = THREE.MathUtils.lerp(headGroup.rotation.z, speakBobZ, t);
     headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, targetHeadYaw, t);
     torsoGroup.rotation.y = THREE.MathUtils.lerp(torsoGroup.rotation.y, targetTorsoYaw, t);
-
-    if (!nameplateBaseVisible || !root.visible) {
-      nameplate.sprite.visible = false;
-    } else if (camera) {
-      nameplate.sprite.getWorldPosition(tmpVec);
-      const dist = camera.position.distanceTo(tmpVec);
-      const isBoardFocus = Boolean(opts.hideNameplates);
-
-      const sizeFactor = THREE.MathUtils.clamp(dist / 3.2, 0.48, 1.12);
-      nameplate.sprite.scale.set(nameplate.BASE_W * sizeFactor, nameplate.BASE_H * sizeFactor, 1);
-
-      const wantMinimal = isBoardFocus && (handRaised || speaking || Boolean(activeReaction));
-      if (wantMinimal !== currentMinimalMode) {
-        redrawPlate(wantMinimal);
-      }
-
-      let targetAlpha = THREE.MathUtils.clamp((dist - 1.35) / 0.65, 0, 0.92);
-      if (isBoardFocus) {
-        targetAlpha = wantMinimal ? Math.min(targetAlpha, 0.42) : 0.0;
-      } else if (dist < 1.8) {
-        targetAlpha = Math.min(targetAlpha, 0.18);
-      }
-
-      nameplate.mat.opacity = THREE.MathUtils.lerp(nameplate.mat.opacity, targetAlpha, Math.min(1, dt * 10));
-      nameplate.sprite.visible = nameplate.mat.opacity > 0.02;
-    }
   }
 
   function dispose() {
@@ -1937,7 +1940,6 @@ export function createAvatar(profile) {
       if (obj.geometry) obj.geometry.dispose();
     });
     disposables.forEach((m) => m.dispose());
-    nameplate.dispose();
     if (root.parent) root.parent.remove(root);
   }
 
@@ -1947,6 +1949,19 @@ export function createAvatar(profile) {
     profile: p,
     isHandRaised: () => handRaised,
     isSpeaking: () => speaking,
+    isNameplateVisible: () => nameplateBaseVisible,
+    getNameplateWorldPos: (outVec) => {
+      root.updateWorldMatrix(true, false);
+      return nameplateAnchor.getWorldPosition(outVec);
+    },
+    getLabelState: () => ({
+      uid: p.uid,
+      displayName: p.displayName,
+      role: p.role,
+      handRaised,
+      speaking,
+      reaction: activeReaction
+    }),
     setSeated,
     setPosition,
     setWalking,
@@ -1962,16 +1977,74 @@ export function createAvatar(profile) {
 }
 
 /**
- * Ініціалізує менеджер аватарів у сцені.
+ * Ініціалізує менеджер аватарів у сцені та HTML-шар чітких підписів ПІБ поверх canvas.
  */
-export function initAvatars(scene) {
+export function initAvatars(scene, { onLabelClick, isTeacherViewer } = {}) {
   const activeAvatars = new Map();
+  const labelEntries = new Map();
+  const projVec = new THREE.Vector3();
+
+  function getLayer() {
+    return document.getElementById('avatar-labels-layer');
+  }
+
+  function removeLabel(uid) {
+    const entry = labelEntries.get(uid);
+    if (entry) {
+      entry.el.remove();
+      labelEntries.delete(uid);
+    }
+  }
+
+  function ensureLabel(av) {
+    const uid = av.profile.uid;
+    let entry = labelEntries.get(uid);
+    if (entry) return entry;
+
+    const layer = getLayer();
+    if (!layer) return null;
+
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'avatar-label-pill';
+    el.style.display = 'none';
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isTeacherViewer?.() && av.profile.role === 'student') {
+        onLabelClick?.(uid);
+      }
+    });
+
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'avatar-label-icon';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'avatar-label-name';
+    el.append(iconSpan, nameSpan);
+
+    layer.appendChild(el);
+    entry = {
+      el,
+      iconSpan,
+      nameSpan,
+      lastX: -9999,
+      lastY: -9999,
+      lastDisplay: 'none',
+      lastOpacity: '-1',
+      lastIcon: '',
+      lastName: '',
+      lastClass: '',
+      lastTitle: ''
+    };
+    labelEntries.set(uid, entry);
+    return entry;
+  }
 
   function spawnAvatar(profile) {
     removeAvatar(profile.uid);
     const avatar = createAvatar(profile);
     scene.add(avatar.group);
     activeAvatars.set(profile.uid, avatar);
+    ensureLabel(avatar);
     return avatar;
   }
 
@@ -1981,6 +2054,7 @@ export function initAvatars(scene) {
       existing.dispose();
       activeAvatars.delete(uid);
     }
+    removeLabel(uid);
   }
 
   function getHitMeshes() {
@@ -1992,8 +2066,108 @@ export function initAvatars(scene) {
   }
 
   function update(dt, camera = null, opts = {}) {
+    const showNameplates = opts.showNameplates !== false;
+    const isBoardFocus = Boolean(opts.hideNameplates);
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const teacherMode = Boolean(isTeacherViewer?.());
+
     for (const av of activeAvatars.values()) {
-      av.update(dt, camera, opts);
+      av.update(dt);
+
+      const entry = ensureLabel(av);
+      if (!entry) continue;
+
+      const st = av.getLabelState();
+      const canShowBase = showNameplates && av.isNameplateVisible() && av.group.visible && Boolean(camera);
+
+      if (!canShowBase) {
+        if (entry.lastDisplay !== 'none') {
+          entry.el.style.display = 'none';
+          entry.lastDisplay = 'none';
+        }
+        continue;
+      }
+
+      const hasActiveSignal = st.handRaised || st.speaking || Boolean(st.reaction);
+      let targetOpacity = '1';
+      if (isBoardFocus) {
+        if (!hasActiveSignal) {
+          if (entry.lastDisplay !== 'none') {
+            entry.el.style.display = 'none';
+            entry.lastDisplay = 'none';
+          }
+          continue;
+        }
+        targetOpacity = '0.15';
+      }
+
+      av.getNameplateWorldPos(projVec);
+      projVec.project(camera);
+
+      const behindOrOut =
+        projVec.z > 1 ||
+        projVec.z < -1 ||
+        projVec.x < -1.08 ||
+        projVec.x > 1.08 ||
+        projVec.y < -1.12 ||
+        projVec.y > 1.15;
+
+      if (behindOrOut) {
+        if (entry.lastDisplay !== 'none') {
+          entry.el.style.display = 'none';
+          entry.lastDisplay = 'none';
+        }
+        continue;
+      }
+
+      const px = (projVec.x * 0.5 + 0.5) * viewW;
+      const py = (-projVec.y * 0.5 + 0.5) * viewH;
+
+      let icon = '';
+      if (st.speaking) icon += '🎙️';
+      if (st.handRaised) icon += '✋';
+      if (st.reaction) icon += st.reaction;
+      if (st.role === 'teacher' && !icon) icon = '🎓';
+
+      const shortName = formatShortName(st.displayName);
+      const clickable = teacherMode && st.role === 'student' && !isBoardFocus;
+      let cls = 'avatar-label-pill';
+      if (st.role === 'teacher') cls += ' is-teacher';
+      if (st.handRaised) cls += ' is-hand';
+      if (st.speaking) cls += ' is-speaking';
+      if (clickable) cls += ' is-clickable';
+
+      if (entry.lastClass !== cls) {
+        entry.el.className = cls;
+        entry.lastClass = cls;
+      }
+      if (entry.lastTitle !== st.displayName) {
+        entry.el.title = st.displayName;
+        entry.lastTitle = st.displayName;
+      }
+      if (entry.lastIcon !== icon) {
+        entry.iconSpan.textContent = icon;
+        entry.iconSpan.style.display = icon ? 'inline' : 'none';
+        entry.lastIcon = icon;
+      }
+      if (entry.lastName !== shortName) {
+        entry.nameSpan.textContent = shortName;
+        entry.lastName = shortName;
+      }
+      if (entry.lastOpacity !== targetOpacity) {
+        entry.el.style.opacity = targetOpacity;
+        entry.lastOpacity = targetOpacity;
+      }
+      if (entry.lastDisplay !== 'inline-flex') {
+        entry.el.style.display = 'inline-flex';
+        entry.lastDisplay = 'inline-flex';
+      }
+      if (Math.abs(px - entry.lastX) > 0.5 || Math.abs(py - entry.lastY) > 0.5) {
+        entry.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        entry.lastX = px;
+        entry.lastY = py;
+      }
     }
   }
 

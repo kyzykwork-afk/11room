@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=32';
-import { initControls } from './controls.js?v=32';
-import { initBoard } from './board.js?v=32';
-import { initJournal } from './journal.js?v=32';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=32';
-import { initNetwork } from './network.js?v=32';
+import { buildRoom } from './room.js?v=33';
+import { initControls } from './controls.js?v=33';
+import { initBoard } from './board.js?v=33';
+import { initJournal } from './journal.js?v=33';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=33';
+import { initNetwork } from './network.js?v=33';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -225,6 +225,7 @@ const cameraPopover = document.getElementById('camera-popover');
 const hudReactions = document.getElementById('hud-reactions');
 const btnCameraView = document.getElementById('btn-camera-view');
 const btnTeacherWalk = document.getElementById('btn-teacher-walk');
+const chkShowNames = document.getElementById('chk-show-names');
 const speakingBadge = document.getElementById('speaking-badge');
 const speakingNameEl = document.getElementById('speaking-name');
 const speakingMuteBtn = document.getElementById('speaking-mute-btn');
@@ -460,7 +461,10 @@ try {
     onBoardSync: () => syncBoardAndMonitor()
   });
 
-  avatarsState = initAvatars(scene);
+  avatarsState = initAvatars(scene, {
+    onLabelClick: toggleSpeakForStudent,
+    isTeacherViewer: () => userProfile?.role === 'teacher'
+  });
 
   controlsState = initControls(camera, renderer.domElement, {
     seats: roomData.seats,
@@ -804,6 +808,7 @@ function animate() {
   controlsState?.update?.(delta);
   boardState?.update?.(delta);
   avatarsState?.update?.(delta, camera, {
+    showNameplates: chkShowNames ? chkShowNames.checked : true,
     hideNameplates: controlsState?.getActivePreset?.() === 'board'
   });
   roomData?.updateDecor?.(delta);

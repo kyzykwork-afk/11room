@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=32">
+  <link rel="stylesheet" href="./css/style.css?v=33">
   <script type="importmap">
     {
       "imports": {
@@ -16,6 +16,7 @@
   </script>
 </head>
 <body>
+  <div id="avatar-labels-layer" class="avatar-labels-layer" aria-hidden="true"></div>
   <div id="hud" aria-live="polite">
     <div class="hud-top">
       <div class="hud-top-left">
@@ -51,6 +52,10 @@
         <button class="hud-btn camera-pop-btn" type="button" data-preset="teacher">🪑 Робоче місце вчителя</button>
         <button id="btn-camera-view" class="hud-btn camera-pop-btn" type="button" hidden>👁️ Від 1-ї особи</button>
         <button id="btn-teacher-walk" class="hud-btn camera-pop-btn" type="button" hidden>🚶 Ходити по кабінету</button>
+        <label class="camera-pop-check">
+          <input id="chk-show-names" type="checkbox" checked>
+          <span>Показувати імена</span>
+        </label>
         <div id="hud-reactions" class="hud-reactions" hidden role="group" aria-label="Швидкі реакції">
           <span class="hud-reactions-label">Реакція:</span>
           <button class="hud-btn hud-react-btn" type="button" data-react="👍" title="Зрозуміло">👍</button>
@@ -331,6 +336,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=32"></script>
+  <script type="module" src="./js/main.js?v=33"></script>
 </body>
 </html>
