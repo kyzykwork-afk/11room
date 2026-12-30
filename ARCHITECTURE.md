@@ -24,9 +24,11 @@
 - **Стенди на старті:** прості моделі білих рамок із процедурною `CanvasTexture`, де відображається лише чітка українська назва стенда та унікальний `standId` (для подальшої заміни на реальні плакати з `assets/textures/`).
 - **Аватари (Етап 3):** легкі стилізовані 3D-аватари (`~1.62 м`, без зовнішніх `.glb` чи важких текстур):
   - Суворе розділення чоловічої (`male`) та жіночої (`female`) стилістики в `normalizeProfile()` та в конструкторі (окремі каталоги зачісок, одягу, низу, взуття, аксесуарів; борода/щетина блокуються для `female`).
-  - Торс виліплений через `LatheGeometry` (точки знизу вгору `ascending y` + `computeVertexNormals()` для зовнішніх нормалей), руки з глибоким плечем та `elbowPivot`, ноги через `CapsuleGeometry` (штани до щиколотки без оголених колін), контурна підошва взуття.
-  - Двофазна геометрія спідниць і суконь: стоячи використовується замкнений `skirtStandGroup` (у т.ч. 3D-плісировка через модуляцію радіуса та темна підкладка знизу), а при `setSeated(true)` вмикається `skirtSeatGroup` (тазова чаша до сидіння + профільна накидка `ExtrudeGeometry` над стегнами та спуск перед колінами без прямокутних «фартухів»).
-  - Кожна зачіска розділена на `hairCrown` і `hairLower`: при вдягнутих кепці/біні/береті `hairCrown` повністю ховається, а `hairLower` опускається під кант.
+  - Торс виліплений через `LatheGeometry` (точки знизу вгору `ascending y` + `computeVertexNormals()`), піднята анатомічна висота жіночого бюсту у верхній третині грудей (`y ≈ 0.372`), усі передні накладки (`placket`, `tie`, `lapels`, `zip`, `buttons`, `pocket`, `scarf`, `badge`, `necklace`) прив'язані до функції профілю `torsoFrontZ(y)` без Z-fighting та без подвійних кілець на сукнях/халаті.
+  - Двофазна геометрія спідниць і суконь (включно з `sarafan` і `wedding_dress`): стоячи використовується замкнений `skirtStandGroup`, а при `setSeated(true)` вмикається `skirtSeatGroup` без протикання ногами.
+  - Розширений гардероб: `business_suit`, `waistcoat_suit`, `tracksuit`, `sarafan`, `wedding_dress` + `veil` (цільні костюми/сукні автоматично ховають селект `Низ` і палітру штанів).
+  - **3-шарова система волосся (`hairBase`, `hairTopVolume`, `hairLower`):** щільна основа `hairBase` лишається видимою під беретом/кепкою/біні (з притисканням лише верхньої точки), а `hairTopVolume` ховається під убором — жодної «лисої» смуги шкіри.
+  - Редактор рис обличчя (`faceShape`, `chinShape`, `eyeShape`, `eyebrowShape`, `noseShape`, `earShape` із підгонкою дужок окулярів, `lipShape`, `lipColor`) з автопресетом `FACE_PRESETS` при перемиканні статі та автозумом камери при переході на вкладку `Обличчя`.
   - Щетина й борода будуються строго на передній півсфері `+Z` (`CanvasTexture` для щетини та 3D-дуги по щелепі для вусів/бороди), потилиця `-Z` чиста.
   - Посадка за партою: аналітична 2-суглобова ІК (`solveSeatedArmIK`) точно вкладає передпліччя й кисті **на поверхню стільниці `deskTopY`** (`0.74 м` для учнів, `0.76 м` для вчителя).
 - **Таблички імен (HTML/CSS шар `#avatar-labels-layer` поверх `<canvas>`):** кришталево чіткі Retina-мітки `12–13 px` (`worldPos.project(camera)` з порогом оновлення DOM `0.5 px`), які ніколи не розмиваються на задніх партах і смартфонах; клікабельні для вчителя; ховаються за камерою та в 1-й особі, пригашуються (`opacity: 0.15` лише для активних сигналів `✋`/`🎙️`) у ракурсі `Екран`, і мають перемикач `Показувати імена` у меню `Камера ▾`.
@@ -36,7 +38,7 @@
 ## Структура файлів і призначення модулів
 
 - `index.html` — точка входу, адаптивний `viewport` під смартфони, `importmap` для `three` і `three/addons/`, підключення стилів і `js/main.js`, шар `#avatar-labels-layer`, контейнер `#hud` (з випадаючим меню `#camera-popover`) та модалка конструктора персонажа з 4 вкладками (`Профіль`, `Обличчя`, `Одяг`, `Аксесуари`) і свотчами кольорів.
-- `css/style.css` — повноекранний `canvas` без скролу (`overflow: hidden`), адаптивний HUD під десктоп і вузькі смартфони (`390px`, 1-колонкова сітка селектів `< 520px`), стилі `.avatar-label-pill`, світлий студійний фон прев'ю аватара та палітра свотчів.
+- `css/style.css` — повноекранний `canvas` без скролу (`overflow: hidden`), адаптивний HUD під десктоп і вузькі смартфони (`390px`, 1-колонкова сітка селектів `< 520px`), закріплене прев'ю зі скролом панелі налаштувань, стилі `.avatar-label-pill`, світлий студійний фон прев'ю аватара та палітра свотчів.
 - `js/main.js` — ініціалізація WebGL-рендерера (`ACESFilmicToneMapping`, `SRGBColorSpace`, `PCFSoftShadowMap`), IBL (`RoomEnvironment`), сцени, камери, обробка `resize`, заморозка тіней і цикл `requestAnimationFrame`.
 - `js/materials.js` — бібліотека процедурних PBR-матеріалів (`MeshStandardMaterial`, процедурні `CanvasTexture` для `map`, `bumpMap`, `roughnessMap`, генератор текстур для стендів-заглушок і м'яких контактних тіней).
 - `js/room.js` — 3D-геометрія кабінету біології та екології №11 (підлога, стіни, виступ, двері, вікна з жалюзі й радіаторами, труби, 15 учнівських парт / 30 місць із `deskTopY`, стіл учителя, екран на тринозі, дошка, 16 стендів, стельові LED-світильники та проєктор, освітлення).
@@ -44,7 +46,7 @@
 - `js/controls.js` — керування камерою та навігація (`OrbitControls`, швидкі ракурси, посадка за вільну парту, блокування місця вчителя для учнів, перемикання 1-ї/3-ї особи, оптичний зум на екран/дошку, кліки по стендах, вимикачах, журналу та аватарах).
 - `js/board.js` — інтерактивний проєкційний екран на тринозі, динамічна зелена класна дошка та панель монітора вчителя (`updateChalkboard`, `updateTeacherMonitor`, `setScreenPlaceholder`, `setScreenImage`).
 - `js/journal.js` — класний журнал на столі вчителя: налаштування сесії (група, дата, тема уроку), розумна фіксація присутності за `uid` без дублікатів, журнал подій `events`, синхронізація з дошкою й монітором, експорт звіту у Word (`.doc`) з таблицею та друк.
-- `js/avatars.js` — конструктор стилізованих 3D-аватарів (`createAvatar`, `normalizeProfile`, `initAvatars`, `initAvatarEditor`), розділені чоловічі/жіночі каталоги, 360° студійне прев'ю (`Спереду`/`Обличчя`/`Ззаду`/`Сидить`), проєкція HTML-міток імен, збереження профілю у `localStorage` (`11room_profile_v1`).
+- `js/avatars.js` — конструктор стилізованих 3D-аватарів (`createAvatar`, `normalizeProfile`, `initAvatars`, `initAvatarEditor`), розділені чоловічі/жіночі каталоги, 360° студійне прев'ю (`Спереду`/`Обличчя`/`Ззаду`/`Сидить`), 3-шарове волосся, редактор рис обличчя з автозумом, проєкція HTML-міток імен, збереження профілю у `localStorage` (`11room_profile_v1`).
 - `js/network.js` — мультиплеєр (Firebase Realtime Database) та голосовий чат.
 - `assets/textures/` — текстури стендів (`*.webp`) та навчальні слайди.
 
@@ -59,8 +61,8 @@
   teacherEntryMode: 'sit' | 'stand',
   gender: 'male' | 'female',
   ageGroup: 'teen' | 'youth' | 'adult',
-  outfitStyle: string,      // з OUTFIT_CATALOG[gender]
-  bottomStyle: string,      // з BOTTOM_CATALOG[gender] (приховано для dress_*)
+  outfitStyle: string,      // з OUTFIT_CATALOG[gender] (вкл. business_suit, tracksuit, waistcoat_suit, sarafan, wedding_dress)
+  bottomStyle: string,      // з BOTTOM_CATALOG[gender] (приховано для цільних костюмів і суконь)
   shoeStyle: string,        // з SHOE_CATALOG[gender]
   skinColor: string,
   topColor: string,
@@ -69,9 +71,17 @@
   hairStyle: string,        // з HAIR_CATALOG[gender]
   hairColor: string,
   eyeColor: string,
+  faceShape: 'oval' | 'round' | 'square' | 'heart' | 'diamond',
+  chinShape: 'soft' | 'round' | 'defined' | 'pointed',
+  eyeShape: 'standard' | 'large' | 'almond' | 'narrow' | 'upturned' | 'downturned',
+  eyebrowShape: 'straight' | 'arched' | 'thick' | 'thin' | 'furrowed' | 'angled',
+  noseShape: 'straight' | 'small' | 'upturned' | 'wide' | 'bridge',
+  earShape: 'small' | 'medium' | 'large' | 'protruding',
+  lipShape: 'smile' | 'neutral' | 'thin' | 'full' | 'serious',
+  lipColor: string,         // LIP_PALETTE[gender] (природні тони для male)
   facialHair: 'none' | 'stubble' | 'mustache' | 'goatee' | 'short_beard' | 'full_beard', // 'none' для female
   glasses: 'none' | 'classic' | 'round' | 'rect' | 'sunglasses',
-  hat: string,              // з HAT_CATALOG[gender]
+  hat: string,              // з HAT_CATALOG[gender] (вкл. veil для female)
   extraAccessory: string,   // з EXTRA_ACC_CATALOG[gender]
   accessoryColor: string
 }

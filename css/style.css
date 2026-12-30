@@ -542,7 +542,7 @@ canvas {
   grid-template-columns: 254px 1fr;
   gap: 16px;
   padding: 14px 16px;
-  overflow: auto;
+  overflow: hidden;
   max-height: 85vh;
   color: #eef5f1;
 }
@@ -557,6 +557,7 @@ canvas {
   background: radial-gradient(circle at 50% 30%, #edf4f0 0%, #c8d6cf 100%);
   border: 1px solid rgba(255, 255, 255, 0.25);
   padding: 10px;
+  align-self: start;
 }
 
 #avatar-preview-canvas {
@@ -594,6 +595,7 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
 }
 
 .avatar-tabs {
@@ -604,6 +606,7 @@ canvas {
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
 }
 
 .avatar-tab-btn {
@@ -616,6 +619,9 @@ canvas {
   flex-direction: column;
   gap: 10px;
   min-height: 215px;
+  max-height: 56vh;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .avatar-field-wide {
@@ -732,20 +738,29 @@ canvas {
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 4px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 640px) {
   .avatar-editor-body {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 10px;
+    padding: 10px 12px;
   }
 
   .avatar-preview-wrap {
-    padding: 8px;
+    padding: 6px;
+    gap: 6px;
   }
 
   #avatar-preview-canvas {
-    max-height: 190px;
+    max-height: 165px;
     width: auto;
+  }
+
+  .avatar-tab-panel {
+    max-height: 30vh;
   }
 
   .swatch-row {

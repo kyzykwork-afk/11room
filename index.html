@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=33">
+  <link rel="stylesheet" href="./css/style.css?v=34">
   <script type="importmap">
     {
       "imports": {
@@ -254,6 +254,34 @@
                 <span>Щетина / Борода</span>
                 <select id="avatar-facial-hair"></select>
               </label>
+              <label class="journal-field">
+                <span>Контур обличчя</span>
+                <select id="avatar-face-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Підборіддя</span>
+                <select id="avatar-chin-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Форма очей</span>
+                <select id="avatar-eye-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Брови</span>
+                <select id="avatar-eyebrow-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Форма носа</span>
+                <select id="avatar-nose-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Вуха</span>
+                <select id="avatar-ear-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Губи / рот</span>
+                <select id="avatar-lip-shape"></select>
+              </label>
             </div>
             <div class="avatar-swatches-list">
               <div class="swatch-row">
@@ -267,6 +295,10 @@
               <div class="swatch-row">
                 <span class="swatch-label">Очі</span>
                 <div id="swatch-eyes" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Губи</span>
+                <div id="swatch-lips" class="swatch-grid"></div>
               </div>
             </div>
           </div>
@@ -292,7 +324,7 @@
                 <span class="swatch-label">Верх</span>
                 <div id="swatch-top" class="swatch-grid"></div>
               </div>
-              <div class="swatch-row">
+              <div id="swatch-pants-row" class="swatch-row">
                 <span class="swatch-label">Низ</span>
                 <div id="swatch-pants" class="swatch-grid"></div>
               </div>
@@ -336,6 +368,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=33"></script>
+  <script type="module" src="./js/main.js?v=34"></script>
 </body>
 </html>
