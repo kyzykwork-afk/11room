@@ -685,6 +685,45 @@ function makeTaperedTube(points, rStart, rEnd, mat, tubularSegs = 10) {
 }
 
 /**
+ * Будує гладку поверхню лофтингу по масиву перерізів (кільця з однаковою кількістю точок, нормалі назовні).
+ */
+function buildLoftSurface(rings, mat) {
+  const rowCount = rings.length;
+  const colCount = rings[0].length;
+  const positions = new Float32Array(rowCount * colCount * 3);
+  const indices = [];
+
+  for (let i = 0; i < rowCount; i++) {
+    for (let j = 0; j < colCount; j++) {
+      const idx = (i * colCount + j) * 3;
+      const v = rings[i][j];
+      positions[idx] = v.x;
+      positions[idx + 1] = v.y;
+      positions[idx + 2] = v.z;
+    }
+  }
+
+  for (let i = 0; i < rowCount - 1; i++) {
+    for (let j = 0; j < colCount - 1; j++) {
+      const p00 = i * colCount + j;
+      const p01 = p00 + 1;
+      const p10 = (i + 1) * colCount + j;
+      const p11 = p10 + 1;
+      indices.push(p00, p10, p11, p00, p11, p01);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
  * Аналітична 2-суглобова зворотна кінематика руки для точного вкладання кисті НА поверхню парти.
  */
 function solveSeatedArmIK(shoulderWorldY, shoulderWorldZ, deskTopY, scaleByAge, torsoPitch = 0.09) {
@@ -836,9 +875,11 @@ export function createAvatar(profile) {
   tagHit(pelvis);
   hipPivot.add(pelvis);
 
-  // Двофазна спідниця / поділ сукні (стоячи — нормалі назовні знизу-вгору; сидячи — таз + драпірування на стегна й коліна)
+  // Двофазна спідниця / поділ сукні (стоячи — нормалі назовні знизу-вгору; сидячи — таз + драпірування на стегна, коліна й гомілки)
   let skirtStandGroup = null;
   let skirtSeatGroup = null;
+  let coatHemStanding = null;
+  let coatHemSeated = null;
   if (skirtMode) {
     const isPencil = p.bottomStyle === 'pencil_skirt' && !dressMode;
     const isPleated = p.bottomStyle === 'pleated_skirt' && !dressMode;
@@ -948,22 +989,23 @@ export function createAvatar(profile) {
     liningDisc.position.set(0, skirtLen + 0.005, 0);
     skirtStandGroup.add(liningDisc);
 
-    // 2. СИДЯЧА СПІДНИЦЯ (показується при setSeated(true): закриває таз до стільця + стегна та коліна спереду/з боків)
+    // 2. СИДЯЧА СПІДНИЦЯ (параметризований лофт: таз строго над сидінням, коліна повністю закриті, wedding_dress — до щиколоток!)
     skirtSeatGroup = new THREE.Group();
     skirtSeatGroup.visible = false;
     hipPivot.add(skirtSeatGroup);
 
+    // Тазова обгортка строго >= -0.032 (над верхом сидіння стільця!)
     const seatPelvisPts = [
-      new THREE.Vector2(0.001, -0.052),
-      new THREE.Vector2(0.138, -0.052),
-      new THREE.Vector2(0.142, 0.005),
-      new THREE.Vector2(0.122, 0.075),
-      new THREE.Vector2(0.001, 0.075)
+      new THREE.Vector2(0.001, -0.032),
+      new THREE.Vector2(0.140, -0.032),
+      new THREE.Vector2(0.142, 0.012),
+      new THREE.Vector2(0.122, 0.076),
+      new THREE.Vector2(0.001, 0.076)
     ];
     const seatPelvisGeo = new THREE.LatheGeometry(seatPelvisPts, 20);
     seatPelvisGeo.computeVertexNormals();
     const seatPelvisWrap = new THREE.Mesh(seatPelvisGeo, skirtMat);
-    seatPelvisWrap.scale.set(1.10, 1.0, 0.86);
+    seatPelvisWrap.scale.set(1.09, 1.0, 0.86);
     seatPelvisWrap.castShadow = true;
     tagHit(seatPelvisWrap);
     skirtSeatGroup.add(seatPelvisWrap);
@@ -979,74 +1021,68 @@ export function createAvatar(profile) {
       skirtSeatGroup.add(seatWaistband);
     }
 
-    // Передня/бічна накидка поверх обох стегон
-    const lapPivot = new THREE.Group();
-    lapPivot.position.set(0, -0.008, 0);
-    lapPivot.rotation.x = -1.42;
-    skirtSeatGroup.add(lapPivot);
+    const baseHw = isWeddingDress ? 0.168 : isPencil ? 0.146 : 0.158;
+    const baseThick = isWeddingDress ? 0.088 : 0.082;
+    const skirtStations = [
+      { cy: -0.010, cz: 0.042, alpha: 0.00, hw: baseHw, thick: 0.076, backWrap: 0.014 },
+      { cy: -0.028, cz: 0.185, alpha: 0.06, hw: baseHw + 0.004, thick: 0.078, backWrap: 0.018 },
+      { cy: -0.050, cz: 0.305, alpha: 0.14, hw: baseHw + 0.006, thick: 0.080, backWrap: 0.024 },
+      { cy: -0.056, cz: 0.342, alpha: 0.78, hw: baseHw + 0.008, thick: baseThick + 0.012, backWrap: 0.038 },
+      { cy: -0.105, cz: 0.341, alpha: Math.PI / 2, hw: baseHw + 0.009, thick: baseThick + 0.008, backWrap: 0.048 }
+    ];
 
-    const lapW = isWeddingDress ? 0.166 : 0.148;
-    const lapShape = new THREE.Shape();
-    lapShape.moveTo(-lapW, -0.024);
-    lapShape.quadraticCurveTo(-lapW * 0.97, 0.056, -lapW * 0.51, 0.068);
-    lapShape.quadraticCurveTo(0, 0.078, lapW * 0.51, 0.068);
-    lapShape.quadraticCurveTo(lapW * 0.97, 0.056, lapW, -0.024);
-    lapShape.lineTo(lapW - 0.018, -0.024);
-    lapShape.quadraticCurveTo(lapW * 0.85, 0.040, lapW * 0.46, 0.050);
-    lapShape.quadraticCurveTo(0, 0.058, -lapW * 0.46, 0.050);
-    lapShape.quadraticCurveTo(-lapW * 0.85, 0.040, -(lapW - 0.018), -0.024);
-    lapShape.closePath();
+    if (isWeddingDress) {
+      skirtStations.push(
+        { cy: -0.245, cz: 0.341, alpha: Math.PI / 2, hw: 0.184, thick: 0.098, backWrap: 0.062 },
+        { cy: -0.395, cz: 0.341, alpha: Math.PI / 2, hw: 0.194, thick: 0.102, backWrap: 0.078 }
+      );
+    } else {
+      skirtStations.push({
+        cy: isPencil ? -0.175 : -0.155,
+        cz: 0.341,
+        alpha: Math.PI / 2,
+        hw: isPencil ? 0.148 : 0.168,
+        thick: isPencil ? 0.084 : 0.092,
+        backWrap: 0.046
+      });
+    }
 
-    const lapLen = isWeddingDress ? 0.40 : isPencil ? 0.38 : 0.355;
-    const lapGeo = new THREE.ExtrudeGeometry(lapShape, {
-      depth: lapLen,
-      bevelEnabled: true,
-      bevelThickness: 0.005,
-      bevelSize: 0.004,
-      bevelSegments: 2,
-      curveSegments: 10
+    const colSegs = 17;
+    const rings = skirtStations.map((st) => {
+      const ring = [];
+      const cosA = Math.cos(st.alpha);
+      const sinA = Math.sin(st.alpha);
+      for (let j = 0; j < colSegs; j++) {
+        const t = (j / (colSegs - 1)) * 2 - 1; // -1 .. +1
+        const absT = Math.abs(t);
+        const px = st.hw * Math.sin(t * Math.PI * 0.50);
+        let py;
+        if (absT <= 0.85) {
+          const normT = absT / 0.85;
+          py = st.thick * Math.pow(Math.max(0, Math.cos(normT * Math.PI * 0.5)), 0.44);
+        } else {
+          const edgeT = (absT - 0.85) / 0.15;
+          py = -st.backWrap * Math.sin(edgeT * Math.PI * 0.5);
+        }
+        const y = st.cy + py * cosA;
+        const z = st.cz + py * sinA;
+        ring.push(new THREE.Vector3(px, y, z));
+      }
+      return ring;
     });
-    lapGeo.computeVertexNormals();
-    const lapMesh = new THREE.Mesh(lapGeo, skirtMat);
-    lapMesh.rotation.x = Math.PI / 2;
-    lapMesh.castShadow = true;
-    lapMesh.receiveShadow = true;
-    tagHit(lapMesh);
-    lapPivot.add(lapMesh);
+
+    const seatedDrape = buildLoftSurface(rings, skirtMat);
+    tagHit(seatedDrape);
+    skirtSeatGroup.add(seatedDrape);
 
     if (isPleated) {
       for (let pr = -3; pr <= 3; pr++) {
-        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, lapLen - 0.02, 5), topAccentMat);
-        rib.position.set(pr * 0.036, -lapLen * 0.5, 0.072 - Math.abs(pr) * 0.003);
-        lapPivot.add(rib);
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0048, 0.28, 5), topAccentMat);
+        rib.rotation.x = Math.PI / 2 - 0.08;
+        rib.position.set(pr * 0.036, 0.050 - Math.abs(pr) * 0.004, 0.17);
+        skirtSeatGroup.add(rib);
       }
     }
-
-    // Плавний спуск тканини спереду перед колінами (закриває коліна й гомілки при посадці)
-    const kneeDropShape = new THREE.Shape();
-    kneeDropShape.moveTo(-lapW * 0.97, -0.022);
-    kneeDropShape.quadraticCurveTo(-lapW * 0.93, 0.052, 0, 0.068);
-    kneeDropShape.quadraticCurveTo(lapW * 0.93, 0.052, lapW * 0.97, -0.022);
-    kneeDropShape.lineTo(lapW * 0.85, -0.022);
-    kneeDropShape.quadraticCurveTo(lapW * 0.81, 0.036, 0, 0.050);
-    kneeDropShape.quadraticCurveTo(-lapW * 0.81, 0.036, -lapW * 0.85, -0.022);
-    kneeDropShape.closePath();
-
-    const kneeDepth = isWeddingDress ? 0.25 : 0.072;
-    const kneeDropGeo = new THREE.ExtrudeGeometry(kneeDropShape, {
-      depth: kneeDepth,
-      bevelEnabled: true,
-      bevelThickness: 0.004,
-      bevelSize: 0.003,
-      bevelSegments: 2,
-      curveSegments: 10
-    });
-    kneeDropGeo.computeVertexNormals();
-    const kneeDropMesh = new THREE.Mesh(kneeDropGeo, skirtMat);
-    kneeDropMesh.position.set(0, -lapLen + 0.012, -(kneeDepth - 0.004));
-    kneeDropMesh.castShadow = true;
-    tagHit(kneeDropMesh);
-    lapPivot.add(kneeDropMesh);
   }
 
   // --- Ноги (повні штани аж до щиколотки БЕЗ оголених білих колін; лампаси у спорткостюмі) ---
@@ -1499,10 +1535,69 @@ export function createAvatar(profile) {
     ];
     const coatSkirtGeo = new THREE.LatheGeometry(coatSkirtPts, 16);
     coatSkirtGeo.computeVertexNormals();
-    const coatSkirt = new THREE.Mesh(coatSkirtGeo, coatWhiteMat);
-    coatSkirt.scale.set(isMale ? 1.12 : 1.03, 1, 0.74);
-    coatSkirt.castShadow = true;
-    torsoGroup.add(coatSkirt);
+    coatHemStanding = new THREE.Mesh(coatSkirtGeo, coatWhiteMat);
+    coatHemStanding.scale.set(isMale ? 1.12 : 1.03, 1, 0.74);
+    coatHemStanding.castShadow = true;
+    tagHit(coatHemStanding);
+    torsoGroup.add(coatHemStanding);
+
+    // Сидячий поділ халата (строго y >= -0.028 над сидінням стільця, з зазором над спідницею)
+    coatHemSeated = new THREE.Group();
+    coatHemSeated.visible = false;
+    hipPivot.add(coatHemSeated);
+
+    const coatSeatedMat = new THREE.MeshStandardMaterial({
+      color: '#f6f8fa',
+      roughness: 0.80,
+      metalness: 0.0,
+      side: THREE.DoubleSide
+    });
+    disposables.push(coatSeatedMat);
+
+    const seatWrapR = skirtMode ? 0.160 : 0.140;
+    const seatCoatTopY = skirtMode ? 0.084 : 0.060;
+    const coatSeatPelvisPts = [
+      new THREE.Vector2(0.001, -0.028),
+      new THREE.Vector2(seatWrapR, -0.028),
+      new THREE.Vector2(seatWrapR + 0.003, 0.012),
+      new THREE.Vector2(isFemale ? 0.128 : 0.126, seatCoatTopY),
+      new THREE.Vector2(0.001, seatCoatTopY)
+    ];
+    const coatSeatPelvisGeo = new THREE.LatheGeometry(coatSeatPelvisPts, 18);
+    coatSeatPelvisGeo.computeVertexNormals();
+    const coatSeatWrap = new THREE.Mesh(coatSeatPelvisGeo, coatWhiteMat);
+    coatSeatWrap.scale.set(isMale ? 1.15 : 1.12, 1.0, 0.90);
+    coatSeatWrap.castShadow = true;
+    tagHit(coatSeatWrap);
+    coatHemSeated.add(coatSeatWrap);
+
+    // Ліві та праві розкриті поли халата уздовж стегон (~70% довжини стегна, вище сидіння та спідниці)
+    const flapLift = skirtMode ? 0.014 : 0.000;
+    const flapOuter = skirtMode ? 0.172 : (isMale ? 0.164 : 0.152);
+    for (const side of [-1, 1]) {
+      const flapStations = [
+        { z: 0.025, yBase: 0.004 + flapLift, yPeak: 0.066 + flapLift, xIn: 0.016, xOut: flapOuter },
+        { z: 0.140, yBase: -0.006 + flapLift, yPeak: 0.052 + flapLift, xIn: 0.022, xOut: flapOuter + 0.004 },
+        { z: 0.255, yBase: -0.016 + flapLift, yPeak: 0.038 + flapLift, xIn: 0.032, xOut: flapOuter + 0.006 }
+      ];
+      const flapRings = flapStations.map((st) => {
+        const ring = [];
+        const cols = 7;
+        for (let j = 0; j < cols; j++) {
+          // u від лівого (-X) краю до правого (+X), щоб нормалі завжди дивилися вгору (+Y)
+          const u = j / (cols - 1);
+          const localU = side < 0 ? (1 - u) : u; // 0 = внутрішній край, 1 = зовнішній бік
+          const px = side * THREE.MathUtils.lerp(st.xIn, st.xOut, localU);
+          const arch = Math.sin(localU * Math.PI * 0.88);
+          const py = THREE.MathUtils.lerp(st.yBase, st.yPeak, Math.pow(Math.max(0, arch), 0.55));
+          ring.push(new THREE.Vector3(px, py, st.z));
+        }
+        return ring;
+      });
+      const flapMesh = buildLoftSurface(flapRings, coatSeatedMat);
+      tagHit(flapMesh);
+      coatHemSeated.add(flapMesh);
+    }
   }
 
   // --- Руки з глибокою посадкою плеча і ліктьовим суглобом ---
@@ -2205,34 +2300,73 @@ export function createAvatar(profile) {
       bunMain.position.copy(bunOrigin);
       bunMain.castShadow = true;
       hairLower3D.add(bunMain);
-    } else if (hs === 'braids') {
+    } else if (hs === 'braids' || hs === 'single_braid') {
       addHairCrownDome(1.034, 0.005, Math.PI * 0.44, -0.22);
       addHairNapeLower(1.032);
-      for (const side of [-1, 1]) {
-        const bStart = getHeadSurfacePoint(side * 0.96, -0.14, -0.08, 0.012);
-        for (let b = 0; b < 6; b++) {
-          const bead = new THREE.Mesh(new THREE.SphereGeometry(0.022 - b * 0.002, 8, 6), hairMat);
-          bead.position.set(bStart.x + side * b * 0.003, bStart.y - b * 0.036, bStart.z + b * 0.008);
-          hairLower3D.add(bead);
+
+      const addWovenBraid = (ctrlPts, startR, endR, segCount, bandColorMat) => {
+        const curve = new THREE.CatmullRomCurve3(ctrlPts);
+        const topTiePt = curve.getPointAt(0.05);
+        const topTan = curve.getTangentAt(0.05);
+        const topTie = new THREE.Mesh(new THREE.TorusGeometry(startR * 0.92, 0.0038, 6, 12), bandColorMat);
+        topTie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), topTan);
+        topTie.position.copy(topTiePt);
+        hairLower3D.add(topTie);
+
+        const botTieT = 0.87;
+        const botTiePt = curve.getPointAt(botTieT);
+        const botTan = curve.getTangentAt(botTieT);
+        const botTie = new THREE.Mesh(new THREE.TorusGeometry(THREE.MathUtils.lerp(startR, endR, botTieT) * 0.98, 0.0035, 6, 12), bandColorMat);
+        botTie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), botTan);
+        botTie.position.copy(botTiePt);
+        hairLower3D.add(botTie);
+
+        const upRef = new THREE.Vector3(0, 0, 1);
+        for (let s = 0; s < segCount; s++) {
+          const t = (s / (segCount - 1)) * botTieT;
+          const pt = curve.getPointAt(t);
+          const tan = curve.getTangentAt(t).normalize();
+          const r = THREE.MathUtils.lerp(startR, endR, t);
+          const lat = new THREE.Vector3().crossVectors(tan, upRef);
+          if (lat.lengthSq() < 0.001) lat.set(1, 0, 0);
+          else lat.normalize();
+
+          for (const strandSide of [-1, 1]) {
+            const lobe = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), hairMat);
+            lobe.scale.set(1.06, 0.72, 0.76);
+            lobe.position.copy(pt).addScaledVector(lat, strandSide * r * 0.34);
+            lobe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+            lobe.rotateZ(strandSide * 0.42);
+            hairLower3D.add(lobe);
+          }
         }
-        const tipTie = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.005, 5, 10), accMat);
-        tipTie.rotation.x = Math.PI / 2;
-        tipTie.position.set(bStart.x + side * 0.018, bStart.y - 0.195, bStart.z + 0.042);
-        hairLower3D.add(tipTie);
+
+        // М'який звужений пензлик на кінчику нижче резинки
+        const tipEnd = curve.getPointAt(1.0);
+        const tassel = makeTaperedTube([botTiePt, curve.getPointAt(0.94), tipEnd], endR * 0.92, endR * 0.25, hairMat, 5);
+        hairLower3D.add(tassel);
+      };
+
+      if (hs === 'braids') {
+        for (const side of [-1, 1]) {
+          // Корінь суворо ПОЗАДУ вух (z << earZ) та ближче до центру на потиличній зоні
+          const bStart = getHeadSurfacePoint(side * 0.56, -0.32, -0.76, 0.010);
+          addWovenBraid([
+            bStart,
+            new THREE.Vector3(side * 0.088, bStart.y - 0.068, bStart.z + 0.028),
+            new THREE.Vector3(side * 0.100, bStart.y - 0.145, -0.012),
+            new THREE.Vector3(side * 0.095, bStart.y - 0.228, 0.036)
+          ], 0.016, 0.0095, 11, accMat);
+        }
+      } else {
+        const bStart = getHeadSurfacePoint(0, -0.34, -0.94, 0.010);
+        addWovenBraid([
+          bStart,
+          new THREE.Vector3(0, bStart.y - 0.075, bStart.z - 0.018),
+          new THREE.Vector3(0, bStart.y - 0.165, bStart.z - 0.022),
+          new THREE.Vector3(0, bStart.y - 0.255, bStart.z - 0.012)
+        ], 0.021, 0.011, 12, accMat);
       }
-    } else if (hs === 'single_braid') {
-      addHairCrownDome(1.034, 0.005, Math.PI * 0.44, -0.22);
-      addHairNapeLower(1.032);
-      const bStart = getHeadSurfacePoint(0, -0.18, -0.98, 0.012);
-      for (let b = 0; b < 7; b++) {
-        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.028 - b * 0.0022, 8, 6), hairMat);
-        bead.position.set(0, bStart.y - b * 0.038, bStart.z - b * 0.004);
-        hairLower3D.add(bead);
-      }
-      const tipTie = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.005, 5, 10), accMat);
-      tipTie.rotation.x = Math.PI / 2;
-      tipTie.position.set(0, bStart.y - 0.245, bStart.z - 0.028);
-      hairLower3D.add(tipTie);
     }
 
     // Під кепкою/біні/беретом ховаємо ТІЛЬКИ hairTop3D; лінія росту у headTex та hairLower3D лишаються суцільними!
@@ -2802,6 +2936,8 @@ export function createAvatar(profile) {
 
       if (skirtStandGroup) skirtStandGroup.visible = false;
       if (skirtSeatGroup) skirtSeatGroup.visible = true;
+      if (coatHemStanding) coatHemStanding.visible = false;
+      if (coatHemSeated) coatHemSeated.visible = true;
     } else {
       hipPivot.position.y = 0.79;
       hipPivot.position.z = 0;
@@ -2820,6 +2956,8 @@ export function createAvatar(profile) {
 
       if (skirtStandGroup) skirtStandGroup.visible = true;
       if (skirtSeatGroup) skirtSeatGroup.visible = false;
+      if (coatHemStanding) coatHemStanding.visible = true;
+      if (coatHemSeated) coatHemSeated.visible = false;
     }
   }
 
