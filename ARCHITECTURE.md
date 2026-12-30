@@ -87,10 +87,13 @@
 }
 ```
 
-- **Архітектура голови, рис обличчя та зачісок:**
+- **Архітектура голови, рис обличчя, уборів і зачісок:**
   - Замість окремого сферичного меша `hairBase` використовується легка процедурна `headTexture` (`CanvasTexture` 512×256) прямо на деформованій `SphereGeometry(headR, 28, 20, -Math.PI/2, Math.PI*2)` (`u = 0.5` — `+Z` обличчя, `u = 0.25/0.75` — `-X/+X` вуха, `u = 0/1` — `-Z` шов на потилиці, `y = 0` — маківка): малює тон шкіри, лінію росту волосся, скроневий фейд, їжачок (`buzz`) та передню щетину (`stubble` на `+Z`) з нульовим Z-fighting.
-  - Єдина функція `deformHeadPoint` + `getHeadSurfacePoint(dirX, dirY, dirZ, extraOffset)` прив'язує вуха (зовнішня мушля + темна раковина поза контуром голови), затемнені контрастні брови, очі з повікою, 3D-ніс, губи, бороду, окуляри (дужки до `earTopAttach`) та 2-шарове 3D-волосся (`hairTop3D` ховається під `cap`/`beanie`/`beret`, а `hairLower3D` і `headTexture` лишаються видимими).
+  - Єдина функція `deformHeadPoint` + `getHeadSurfacePoint(dirX, dirY, dirZ, extraOffset)` прив'язує вуха (зовнішня мушля + темна раковина поза контуром голови), затемнені контрастні брови, очі з повікою, 3D-ніс, губи, бороду, окуляри (дужки до `earTopAttach`) та 2-шарове 3D-волосся (`hairTop3D` ховається під `cap`/`beanie`/`beret`/`bandana`/`hat`/`top_hat`/`bike_helmet`, а `hairLower3D` і `headTexture` лишаються видимими).
+  - **Головні убори (`HAT_CATALOG`):** прив'язуються через `browTopY` і `hatRimY` строго вище брів та оправи окулярів (`cap` з вигнутим козирком, `beanie`, `beret`, плюс нові для обох статей `bandana` з вузлом і кінцями ззаду, `hat` з фігурними полями, `top_hat` з авто-віддаленням камери прев'ю, `bike_helmet` з вентиляцією й Y-ремінцями під підборіддям).
+  - **Відступ рук стоячи (`getOutfitHipRadius`):** динамічно обчислює боковий радіус спідниці/сукні/халата (`sarafan`, `wedding_dress`, `pleated_skirt`, `a_line_skirt`, `labcoat` тощо) і виставляє природне відведення плеча `standAbductZ` та згин ліктя `standElbowX`, щоб руки й кисті гарантовано лишалися зовні тканини без ламання ІК за партою.
   - `createAvatar(profile)` → екземпляр `{ group, hitMeshes, profile, isHandRaised, isSpeaking, isNameplateVisible, getNameplateWorldPos(vec), getLabelState, setSeated, setPosition, setWalking, setHandRaised, setSpeaking, triggerReaction, setLookAngles, setVisible, setNameplateVisible, update(dt), dispose }`.
+- `getOutfitHipRadius(profile)` → максимальний боковий радіус одягу в зоні стегон/кистей.
 - `normalizeProfile(raw)` → валідує та очищає профіль за каталогами обраної статі.
 - `initAvatars(scene, { onLabelClick, isTeacherViewer })` → `{ spawnAvatar(profile), removeAvatar(uid), getAvatar(uid), getAllAvatars(), getHitMeshes(), update(dt, camera, opts) }`.
 - `initAvatarEditor({ onEnter, onInspectWithoutAvatar })` → `{ open(), close(), getProfile() }`.
