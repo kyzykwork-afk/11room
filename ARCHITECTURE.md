@@ -72,10 +72,10 @@
   hairColor: string,
   eyeColor: string,
   faceShape: 'oval' | 'round' | 'square' | 'heart' | 'diamond',
-  chinShape: 'soft' | 'round' | 'defined' | 'pointed',
+  chinShape: 'soft' | 'rounded' | 'defined' | 'pointed',
   eyeShape: 'standard' | 'large' | 'almond' | 'narrow' | 'upturned' | 'downturned',
   eyebrowShape: 'straight' | 'arched' | 'thick' | 'thin' | 'furrowed' | 'angled',
-  noseShape: 'straight' | 'small' | 'upturned' | 'wide' | 'bridge',
+  noseShape: 'straight' | 'small' | 'button' | 'wide' | 'prominent',
   earShape: 'small' | 'medium' | 'large' | 'protruding',
   lipShape: 'smile' | 'neutral' | 'thin' | 'full' | 'serious',
   lipColor: string,         // LIP_PALETTE[gender] (природні тони для male)
@@ -87,7 +87,10 @@
 }
 ```
 
-- `createAvatar(profile)` → екземпляр `{ group, hitMeshes, profile, isHandRaised, isSpeaking, isNameplateVisible, getNameplateWorldPos(vec), getLabelState, setSeated, setPosition, setWalking, setHandRaised, setSpeaking, triggerReaction, setLookAngles, setVisible, setNameplateVisible, update(dt), dispose }`.
+- **Архітектура голови, рис обличчя та зачісок:**
+  - Замість окремого сферичного меша `hairBase` використовується легка процедурна `headTexture` (`CanvasTexture` 512×256) прямо на деформованій `SphereGeometry(headR, 28, 20, -Math.PI/2, Math.PI*2)` (`u = 0.5` — `+Z` обличчя, `u = 0.25/0.75` — `-X/+X` вуха, `u = 0/1` — `-Z` шов на потилиці, `y = 0` — маківка): малює тон шкіри, лінію росту волосся, скроневий фейд, їжачок (`buzz`) та передню щетину (`stubble` на `+Z`) з нульовим Z-fighting.
+  - Єдина функція `deformHeadPoint` + `getHeadSurfacePoint(dirX, dirY, dirZ, extraOffset)` прив'язує вуха (зовнішня мушля + темна раковина поза контуром голови), затемнені контрастні брови, очі з повікою, 3D-ніс, губи, бороду, окуляри (дужки до `earTopAttach`) та 2-шарове 3D-волосся (`hairTop3D` ховається під `cap`/`beanie`/`beret`, а `hairLower3D` і `headTexture` лишаються видимими).
+  - `createAvatar(profile)` → екземпляр `{ group, hitMeshes, profile, isHandRaised, isSpeaking, isNameplateVisible, getNameplateWorldPos(vec), getLabelState, setSeated, setPosition, setWalking, setHandRaised, setSpeaking, triggerReaction, setLookAngles, setVisible, setNameplateVisible, update(dt), dispose }`.
 - `normalizeProfile(raw)` → валідує та очищає профіль за каталогами обраної статі.
 - `initAvatars(scene, { onLabelClick, isTeacherViewer })` → `{ spawnAvatar(profile), removeAvatar(uid), getAvatar(uid), getAllAvatars(), getHitMeshes(), update(dt, camera, opts) }`.
 - `initAvatarEditor({ onEnter, onInspectWithoutAvatar })` → `{ open(), close(), getProfile() }`.

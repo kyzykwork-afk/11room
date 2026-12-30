@@ -10,7 +10,7 @@ export const SHOE_PALETTE = ['#202428', '#4a3529', '#e5e7eb', '#2b3b4e', '#5a606
 export const EYE_PALETTE = ['#3b281e', '#2e6da4', '#2f7d4e', '#7a5c2e', '#546e7a', '#24292f'];
 export const ACC_PALETTE = ['#22272c', '#2f5d8a', '#8c3b4a', '#2e7d57', '#6e588a', '#b58938', '#d8dee2'];
 export const LIP_PALETTE = {
-  male: ['#a36c66', '#945e58', '#b07a72'],
+  male: ['#b07e74', '#9e6e65', '#8a5e55'],
   female: ['#c85c6b', '#d9847c', '#e07a8f', '#9e384b', '#b56d66']
 };
 
@@ -49,7 +49,7 @@ export const FACE_SHAPE_CATALOG = [
 
 export const CHIN_SHAPE_CATALOG = [
   { id: 'soft', label: "М'яке" },
-  { id: 'round', label: 'Заокруглене' },
+  { id: 'rounded', label: 'Заокруглене' },
   { id: 'defined', label: 'Чітке / широке' },
   { id: 'pointed', label: 'Загострене' }
 ];
@@ -75,9 +75,9 @@ export const EYEBROW_SHAPE_CATALOG = [
 export const NOSE_SHAPE_CATALOG = [
   { id: 'straight', label: 'Прямий' },
   { id: 'small', label: 'Маленький / акуратний' },
-  { id: 'upturned', label: 'Кирпатий' },
+  { id: 'button', label: 'Кирпатий' },
   { id: 'wide', label: 'Широкий' },
-  { id: 'bridge', label: 'З виразним переніссям' }
+  { id: 'prominent', label: 'З виразним переніссям' }
 ];
 
 export const EAR_SHAPE_CATALOG = [
@@ -101,10 +101,10 @@ export const FACE_PRESETS = {
     chinShape: 'defined',
     eyeShape: 'standard',
     eyebrowShape: 'thick',
-    noseShape: 'bridge',
+    noseShape: 'prominent',
     earShape: 'medium',
     lipShape: 'neutral',
-    lipColor: '#a36c66'
+    lipColor: '#b07e74'
   },
   female: {
     faceShape: 'oval',
@@ -345,7 +345,9 @@ export function normalizeProfile(raw = {}) {
   if (p.bottomStyle === 'pants') p.bottomStyle = 'trousers';
   if (p.bottomStyle === 'skirt') p.bottomStyle = gender === 'female' ? 'a_line_skirt' : 'trousers';
   if (p.chinShape === 'delicate') p.chinShape = 'pointed';
-  if (p.noseShape === 'prominent') p.noseShape = 'bridge';
+  if (p.chinShape === 'round') p.chinShape = 'rounded';
+  if (p.noseShape === 'upturned') p.noseShape = 'button';
+  if (p.noseShape === 'bridge') p.noseShape = 'prominent';
 
   // Міграція старого єдиного поля accessory у 3 незалежні слоти
   if (raw.accessory && raw.accessory !== 'none') {
@@ -434,37 +436,191 @@ function formatShortName(displayName) {
 }
 
 /**
- * Процедурна прозора текстура легкої щетини для передньої поверхні щелепи.
+ * Процедурна CanvasTexture (512×256) для єдиної геометрії голови:
+ * - u=0.5 (+Z обличчя), u=0.25/0.75 (вуха -X/+X), u=0/1 (-Z потилиця)
+ * - лінія росту волосся строго вище брів та навколо вух (чисті щоки/підборіддя!)
+ * - легкий рум'янець, підборідна тінь і передня щетина (без кліпінгу й Z-fighting)
  */
-function createStubbleTexture(hairHex) {
+function createHeadTexture(profile) {
+  const W = 512;
+  const H = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const col = new THREE.Color(hairHex || '#2b1e16');
-  const r = Math.round(col.r * 255);
-  const g = Math.round(col.g * 255);
-  const b = Math.round(col.b * 255);
 
-  let seed = 42;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
+  // 1. Базовий тон шкіри
+  ctx.fillStyle = profile.skinColor || '#f5cba7';
+  ctx.fillRect(0, 0, W, H);
+
+  // Легке затінення нижньої частини підборіддя/шиї
+  const chinShade = ctx.createLinearGradient(0, H * 0.74, 0, H);
+  chinShade.addColorStop(0, 'rgba(70, 32, 20, 0)');
+  chinShade.addColorStop(1, 'rgba(70, 32, 20, 0.16)');
+  ctx.fillStyle = chinShade;
+  ctx.fillRect(0, H * 0.74, W, H * 0.26);
+
+  // Легкий теплий рум'янець на щоках (u ≈ 0.425 і 0.575, yFrac ≈ 0.57)
+  const blushAlpha = profile.gender === 'female' ? 0.17 : (profile.ageGroup === 'teen' ? 0.06 : 0.02);
+  if (blushAlpha > 0.01) {
+    for (const bu of [0.425, 0.575]) {
+      const bx = bu * W;
+      const by = 0.575 * H;
+      const rg = ctx.createRadialGradient(bx, by, 2, bx, by, 20);
+      rg.addColorStop(0, `rgba(225, 108, 108, ${blushAlpha})`);
+      rg.addColorStop(1, 'rgba(225, 108, 108, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(bx, by, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Делікатні контурні тіні над повіками та під носом
+  for (const eu of [0.445, 0.555]) {
+    const ex = eu * W;
+    const ey = 0.485 * H;
+    const eg = ctx.createRadialGradient(ex, ey, 1, ex, ey, 13);
+    eg.addColorStop(0, 'rgba(95, 50, 35, 0.08)');
+    eg.addColorStop(1, 'rgba(95, 50, 35, 0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const underNose = ctx.createRadialGradient(0.5 * W, 0.585 * H, 1, 0.5 * W, 0.585 * H, 11);
+  underNose.addColorStop(0, 'rgba(95, 50, 35, 0.09)');
+  underNose.addColorStop(1, 'rgba(95, 50, 35, 0)');
+  ctx.fillStyle = underNose;
+  ctx.beginPath();
+  ctx.arc(0.5 * W, 0.585 * H, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  const smooth = (edge0, edge1, x) => {
+    const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
   };
 
-  for (let i = 0; i < 900; i++) {
-    const x = rand() * 128;
-    const y = rand() * 128;
-    // Плавне згасання до країв
-    const dx = Math.abs(x - 64) / 64;
-    const edgeAlpha = Math.max(0, 1 - dx * dx);
-    const alpha = (0.18 + rand() * 0.26) * edgeAlpha;
-    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
-    ctx.fillRect(x, y, 1.5, 1.8);
+  // 2. Лінія росту волосся (скальп) — строго вище брів і позаду вух
+  if (profile.hairStyle !== 'bald') {
+    const hCol = new THREE.Color(profile.hairColor || '#3b261d');
+    const hr = Math.round(hCol.r * 255);
+    const hg = Math.round(hCol.g * 255);
+    const hb = Math.round(hCol.b * 255);
+    const isFade = profile.hairStyle === 'buzz' || profile.hairStyle === 'short_fade';
+    const isSidePart = profile.hairStyle === 'side_part';
+    const isHighForehead = profile.hairStyle === 'quiff' || profile.hairStyle === 'slick_back';
+
+    const hairlineY = (u) => {
+      const d = Math.abs(u - 0.5); // 0 = центр лоба (+Z), 0.25 = вухо (±X), 0.5 = потилиця (-Z)
+      if (d <= 0.16) {
+        const t = d / 0.16;
+        let yF = (isHighForehead ? 0.215 : 0.235) + t * t * 0.040;
+        if (isSidePart) {
+          const partDist = Math.abs(u - 0.435);
+          if (partDist < 0.03) {
+            yF -= (1 - partDist / 0.03) * 0.020;
+          }
+        }
+        return yF;
+      }
+      if (d <= 0.28) {
+        // Плавний підйом над скронею та за вухо — щоки й зона перед вухом чисті!
+        return THREE.MathUtils.lerp(0.275, 0.355, smooth(0.16, 0.28, d));
+      }
+      // Задня потилична зона (до рівня шиї yFrac ≈ 0.62)
+      return THREE.MathUtils.lerp(0.355, 0.620, smooth(0.28, 0.50, d));
+    };
+
+    const maxDensity = profile.hairStyle === 'buzz' ? 0.88 : 1.0;
+
+    // Плавний згладжений контур лінії росту волосся (без піксельних сходинок)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W, 0);
+    for (let x = W; x >= 0; x -= 2) {
+      const u = x / W;
+      ctx.lineTo(x, hairlineY(u) * H);
+    }
+    ctx.closePath();
+    ctx.fillStyle = `rgba(${hr}, ${hg}, ${hb}, ${maxDensity})`;
+    ctx.fill();
+
+    // М'яке розтушування межі (особливо на скронях для фейду)
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(${hr}, ${hg}, ${hb}, ${(maxDensity * 0.38).toFixed(2)})`;
+    ctx.lineWidth = isFade ? 8 : 2.5;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 2) {
+      const u = x / W;
+      const yy = hairlineY(u) * H - (isFade && Math.abs(u - 0.5) > 0.16 ? 3 : 0.5);
+      if (x === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Дрібна текстура їжачка для buzz
+    if (profile.hairStyle === 'buzz') {
+      let seed = 107;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let i = 0; i < 1600; i++) {
+        const x = rand() * W;
+        const u = x / W;
+        const maxY = hairlineY(u) * H - 4;
+        const y = rand() * Math.max(1, maxY);
+        ctx.fillStyle = `rgba(${Math.max(0, hr - 18)}, ${Math.max(0, hg - 18)}, ${Math.max(0, hb - 18)}, 0.25)`;
+        ctx.fillRect(x, y, 1.4, 1.4);
+      }
+    }
+  }
+
+  // 3. Легка щетина (stubble) строго спереду u ∈ [0.39..0.61], без потилиці!
+  if (profile.gender === 'male' && profile.facialHair === 'stubble') {
+    const hCol = new THREE.Color(profile.hairColor || '#2b1e16');
+    const r = Math.round(hCol.r * 255);
+    const g = Math.round(hCol.g * 255);
+    const b = Math.round(hCol.b * 255);
+
+    let seed = 42;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    // Нижня щелепа і підборіддя
+    for (let i = 0; i < 1100; i++) {
+      const u = 0.395 + rand() * 0.21;
+      const yFrac = 0.645 + rand() * 0.23;
+      const dx = Math.abs(u - 0.5) / 0.105;
+      const dy = Math.abs(yFrac - 0.76) / 0.115;
+      if (dx * dx + dy * dy > 1.05) continue;
+      const alpha = (0.20 + rand() * 0.28) * Math.max(0, 1 - dx * dx * 0.85);
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+      ctx.fillRect(u * W, yFrac * H, 1.5, 1.5);
+    }
+
+    // Над верхньою губою
+    for (let i = 0; i < 160; i++) {
+      const u = 0.46 + rand() * 0.08;
+      const yFrac = 0.585 + rand() * 0.032;
+      const alpha = 0.22 + rand() * 0.22;
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+      ctx.fillRect(u * W, yFrac * H, 1.3, 1.3);
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -1418,52 +1574,73 @@ export function createAvatar(profile) {
   neck.position.set(0, 0.525, 0.002);
   torsoGroup.add(neck);
 
-  // --- Голова (`headR = 0.124`, +Z — обличчя, -Z — потилиця) ---
-  const headR = 0.124;
+  // --- Голова (`headR = 0.126`, +Z — обличчя, -Z — потилиця, процедурна 512×256 CanvasTexture) ---
+  const headR = 0.126;
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.68, 0.005);
   torsoGroup.add(headGroup);
 
   const faceCfgMap = {
-    oval: { sx: 0.94, sy: 1.09, jawNarrow: 0.17, cheekBoost: 0.00 },
-    round: { sx: 1.04, sy: 1.01, jawNarrow: 0.08, cheekBoost: 0.04 },
-    square: { sx: 1.01, sy: 1.05, jawNarrow: 0.03, cheekBoost: 0.02 },
-    heart: { sx: 0.96, sy: 1.07, jawNarrow: 0.28, cheekBoost: 0.05 },
-    diamond: { sx: 0.96, sy: 1.08, jawNarrow: 0.22, cheekBoost: 0.08 }
+    oval: { sx: 0.90, sy: 1.07, sz: 0.95, jawNarrow: 0.17, cheekBoost: 0.00, jawCorner: 0.00 },
+    round: { sx: 1.05, sy: 0.98, sz: 0.97, jawNarrow: 0.05, cheekBoost: 0.09, jawCorner: 0.02 },
+    square: { sx: 0.98, sy: 1.03, sz: 0.95, jawNarrow: -0.02, cheekBoost: 0.01, jawCorner: 0.14 },
+    heart: { sx: 0.96, sy: 1.05, sz: 0.95, jawNarrow: 0.34, cheekBoost: 0.07, jawCorner: -0.03 },
+    diamond: { sx: 0.91, sy: 1.06, sz: 0.95, jawNarrow: 0.26, cheekBoost: 0.15, jawCorner: -0.02 }
   };
   const chinCfgMap = {
-    soft: { drop: 0.00, narrowMod: 0.02, fwd: 0.004 },
-    round: { drop: 0.01, narrowMod: -0.02, fwd: 0.006 },
-    defined: { drop: 0.02, narrowMod: -0.08, fwd: 0.010 },
-    pointed: { drop: 0.035, narrowMod: 0.10, fwd: 0.008 }
+    soft: { drop: 0.000, narrowMod: 0.03, fwd: 0.004, pointTip: 0.00 },
+    rounded: { drop: 0.014, narrowMod: -0.03, fwd: 0.007, pointTip: 0.00 },
+    defined: { drop: 0.024, narrowMod: -0.10, fwd: 0.015, pointTip: 0.00 },
+    pointed: { drop: 0.044, narrowMod: 0.15, fwd: 0.012, pointTip: 0.10 }
   };
   const fCfg = faceCfgMap[p.faceShape] || faceCfgMap.oval;
   const cCfg = chinCfgMap[p.chinShape] || chinCfgMap.soft;
   const craniumScaleX = fCfg.sx * (isMale ? 1.00 : 0.97);
   const craniumScaleY = fCfg.sy;
+  const craniumScaleZ = fCfg.sz;
 
   function deformHeadPoint(x, y, z) {
     const ny = y / headR;
     const nz = z / headR;
-    // Вираженість вилиць (для ромбу/серця)
-    if (fCfg.cheekBoost > 0 && ny > -0.35 && ny < 0.15) {
-      const wCheek = 1 - Math.abs(ny + 0.10) / 0.25;
+    // Вилиці (особливо виразно для ромбоподібного, круглого й серцеподібного обличчя)
+    if (fCfg.cheekBoost > 0 && ny > -0.32 && ny < 0.20) {
+      const wCheek = 1 - Math.abs(ny + 0.06) / 0.26;
       x *= 1 + fCfg.cheekBoost * Math.max(0, wCheek);
     }
-    if (ny < -0.22) {
-      const tChin = (-ny - 0.22) / 0.78;
-      const jawFactor = THREE.MathUtils.clamp(fCfg.jawNarrow + cCfg.narrowMod + (isFemale ? 0.05 : -0.03), 0.01, 0.38);
+    // Кути нижньої щелепи (квадратне обличчя)
+    if (fCfg.jawCorner > 0 && ny < -0.22 && ny > -0.78) {
+      const wJaw = Math.sin(THREE.MathUtils.clamp((-ny - 0.22) / 0.56, 0, 1) * Math.PI);
+      x *= 1 + fCfg.jawCorner * wJaw;
+    }
+    // Підборіддя та звуження нижньої щелепи
+    if (ny < -0.20) {
+      const tChin = (-ny - 0.20) / 0.80;
+      const jawFactor = THREE.MathUtils.clamp(fCfg.jawNarrow + cCfg.narrowMod + (isFemale ? 0.04 : -0.02), -0.06, 0.44);
       x *= 1 - tChin * jawFactor;
       y -= tChin * headR * cCfg.drop;
-      if (nz > 0) z += tChin * cCfg.fwd;
+      if (nz > 0) z += tChin * cCfg.fwd * Math.min(1, nz * 1.4);
+      if (cCfg.pointTip > 0 && ny < -0.60) {
+        const tTip = (-ny - 0.60) / 0.40;
+        x *= 1 - tTip * cCfg.pointTip;
+      }
     }
     x *= craniumScaleX;
     y *= craniumScaleY;
-    z *= 0.98;
+    z *= craniumScaleZ;
     return [x, y, z];
   }
 
-  const headGeo = new THREE.SphereGeometry(headR, 20, 16);
+  function getHeadSurfacePoint(dirX, dirY, dirZ, extraOffset = 0) {
+    const len = Math.hypot(dirX, dirY, dirZ) || 1;
+    const nx = dirX / len;
+    const ny = dirY / len;
+    const nz = dirZ / len;
+    const [sx, sy, sz] = deformHeadPoint(nx * headR, ny * headR, nz * headR);
+    return new THREE.Vector3(sx + nx * extraOffset, sy + ny * extraOffset, sz + nz * extraOffset);
+  }
+
+  // UV-орієнтація phiStart = -PI/2: u=0.5 (+Z обличчя), u=0.25 (-X ліве вухо), u=0.75 (+X праве вухо), u=0/1 (-Z потилиця)
+  const headGeo = new THREE.SphereGeometry(headR, 28, 20, -Math.PI / 2, Math.PI * 2);
   const hPos = headGeo.attributes.position;
   for (let i = 0; i < hPos.count; i++) {
     const [dx, dy, dz] = deformHeadPoint(hPos.getX(i), hPos.getY(i), hPos.getZ(i));
@@ -1471,72 +1648,118 @@ export function createAvatar(profile) {
   }
   headGeo.computeVertexNormals();
 
-  const head = new THREE.Mesh(headGeo, skinMat);
+  const headTex = createHeadTexture(p);
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: headTex,
+    roughness: 0.68,
+    metalness: 0.0
+  });
+  const skinInnerEarMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(p.skinColor || '#f2c9a6').multiplyScalar(0.80),
+    roughness: 0.85,
+    metalness: 0.0
+  });
+  disposables.push(headTex, headMat, skinInnerEarMat);
+
+  const head = new THREE.Mesh(headGeo, headMat);
   head.castShadow = true;
   tagHit(head);
   headGroup.add(head);
 
-  // Вуха (залежно від earShape)
+  // Вуха (прив'язані до зовнішньої точки голови через getHeadSurfacePoint — гарантовано видимі й щільно прилягають!)
   const earCfgMap = {
-    small: { scale: 0.78, out: 0.0, yaw: 0.0 },
-    medium: { scale: 1.00, out: 0.0, yaw: 0.0 },
-    large: { scale: 1.24, out: 0.004, yaw: 0.05 },
-    protruding: { scale: 1.04, out: 0.012, yaw: 0.28 }
+    small: { scale: 0.78, out: 0.000, yaw: 0.16 },
+    medium: { scale: 1.00, out: 0.002, yaw: 0.22 },
+    large: { scale: 1.28, out: 0.005, yaw: 0.28 },
+    protruding: { scale: 1.08, out: 0.009, yaw: 0.62 }
   };
   const eCfg = earCfgMap[p.earShape] || earCfgMap.medium;
-  const earBaseX = headR * 0.95 * craniumScaleX + eCfg.out;
-  const earY = -headR * 0.06;
-  const earZ = -headR * 0.04;
+  const earAnchorRight = getHeadSurfacePoint(0.99, -0.06, -0.04, -0.003 + eCfg.out);
+  const earBaseX = Math.abs(earAnchorRight.x);
+  const earY = earAnchorRight.y;
+  const earZ = earAnchorRight.z;
+  const earTopAttach = new THREE.Vector3(earBaseX + 0.004, earY + headR * 0.14 * eCfg.scale, earZ + 0.002);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.20 * eCfg.scale, 8, 7), skinMat);
-    ear.scale.set(0.45, 1.12, 0.72);
-    ear.rotation.y = side * eCfg.yaw;
-    ear.position.set(side * earBaseX, earY, earZ);
-    headGroup.add(ear);
+    const earGrp = new THREE.Group();
+    earGrp.position.set(side * earBaseX, earY, earZ);
+    earGrp.rotation.y = side * -eCfg.yaw;
+    headGroup.add(earGrp);
+
+    const outerEar = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.21 * eCfg.scale, 10, 8), skinMat);
+    outerEar.scale.set(0.46, 1.16, 0.76);
+    outerEar.position.set(side * 0.004, 0, 0);
+    earGrp.add(outerEar);
+
+    const innerEar = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.125 * eCfg.scale, 8, 6), skinInnerEarMat);
+    innerEar.scale.set(0.30, 0.92, 0.60);
+    innerEar.position.set(side * 0.007, 0, 0.003);
+    earGrp.add(innerEar);
   }
 
-  // Ніс (залежно від noseShape)
+  // Ніс (прив'язаний через getHeadSurfacePoint, виразний у фас і в 3/4 профілі)
   const nShape = p.noseShape || 'straight';
-  if (nShape === 'upturned') {
-    const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(headR * 0.068, headR * 0.075, 4, 7), skinWarmMat);
-    bridge.rotation.x = 0.42;
-    bridge.position.set(0, -headR * 0.14, headR * 0.97);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.082, 7, 6), skinWarmMat);
-    tip.position.set(0, -headR * 0.17, headR * 1.015);
+  const noseBridgePt = getHeadSurfacePoint(0, -0.04, 0.99, 0.003);
+  const noseTipPt = getHeadSurfacePoint(0, -0.17, 0.98, 0.006);
+  if (nShape === 'button') {
+    const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(headR * 0.056, headR * 0.068, 4, 7), skinWarmMat);
+    bridge.rotation.x = 0.50;
+    bridge.position.set(0, (noseBridgePt.y + noseTipPt.y) * 0.5 + 0.004, noseBridgePt.z + 0.004);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.088, 8, 7), skinWarmMat);
+    tip.scale.set(1.06, 0.92, 1.12);
+    tip.position.set(0, noseTipPt.y + 0.004, noseTipPt.z + 0.011);
+    headGroup.add(bridge, tip);
+  } else if (nShape === 'prominent') {
+    const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(headR * 0.072, headR * 0.145, 5, 8), skinWarmMat);
+    bridge.rotation.x = 0.24;
+    bridge.position.set(0, (noseBridgePt.y + noseTipPt.y) * 0.5 + 0.003, noseBridgePt.z + 0.010);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.086, 8, 7), skinWarmMat);
+    tip.scale.set(0.95, 1.04, 1.24);
+    tip.position.set(0, noseTipPt.y - 0.003, noseTipPt.z + 0.014);
     headGroup.add(bridge, tip);
   } else {
-    const noseR = nShape === 'small' ? headR * 0.068 : nShape === 'wide' ? headR * 0.098 : headR * 0.086;
-    const noseLen = nShape === 'small' ? headR * 0.075 : nShape === 'bridge' ? headR * 0.14 : headR * 0.105;
-    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(noseR, noseLen, 4, 7), skinWarmMat);
-    nose.rotation.x = nShape === 'bridge' ? 0.18 : 0.28;
-    if (nShape === 'wide') nose.scale.set(1.24, 1.0, 0.95);
-    nose.position.set(0, nShape === 'bridge' ? -headR * 0.13 : -headR * 0.16, headR * 0.985);
+    const noseR = nShape === 'small' ? headR * 0.058 : nShape === 'wide' ? headR * 0.098 : headR * 0.076;
+    const noseLen = nShape === 'small' ? headR * 0.068 : headR * 0.105;
+    const nose = new THREE.Mesh(new THREE.CapsuleGeometry(noseR, noseLen, 5, 8), skinWarmMat);
+    nose.rotation.x = 0.34;
+    if (nShape === 'wide') nose.scale.set(1.36, 0.96, 1.02);
+    else if (nShape === 'small') nose.scale.set(0.84, 0.88, 0.92);
+    nose.position.set(0, (noseBridgePt.y + noseTipPt.y) * 0.5, noseTipPt.z + 0.007);
     headGroup.add(nose);
   }
 
+  // Темніший контрастний колір брів (ніколи не зливаються зі світлим/сивим волоссям)
+  const browColorObj = new THREE.Color(p.hairColor || '#4a3525');
+  const browLum = browColorObj.r * 0.299 + browColorObj.g * 0.587 + browColorObj.b * 0.114;
+  if (browLum > 0.32) browColorObj.multiplyScalar(0.58);
+  else browColorObj.multiplyScalar(0.84);
+  const browMat = new THREE.MeshStandardMaterial({ color: browColorObj, roughness: 0.78, metalness: 0.0 });
+  disposables.push(browMat);
+
   // Очі та брови (eyeShape + eyebrowShape)
-  const eyeY = -headR * 0.03;
-  const eyeX = headR * 0.34 * Math.min(1.03, craniumScaleX);
-  const eyeZ = headR * 0.88;
+  const eyeSocketSample = getHeadSurfacePoint(0.35, -0.03, 0.93, -0.002);
+  const eyeX = Math.abs(eyeSocketSample.x);
+  const eyeY = eyeSocketSample.y;
+  const eyeZ = eyeSocketSample.z;
   const eyeGroups = [];
 
   const eyeCfgMap = {
-    standard: { sx: 1.0, sy: 1.0, tilt: 0.0 },
-    large: { sx: 1.15, sy: 1.18, tilt: 0.0 },
-    almond: { sx: 1.15, sy: 0.88, tilt: 0.14 },
-    narrow: { sx: 1.10, sy: 0.70, tilt: 0.0 },
-    upturned: { sx: 1.06, sy: 0.95, tilt: 0.26 },
-    downturned: { sx: 1.06, sy: 0.95, tilt: -0.24 }
+    standard: { sx: 1.00, sy: 1.00, tilt: 0.00 },
+    large: { sx: 1.16, sy: 1.22, tilt: 0.00 },
+    almond: { sx: 1.18, sy: 0.84, tilt: 0.16 },
+    narrow: { sx: 1.14, sy: 0.64, tilt: 0.00 },
+    upturned: { sx: 1.08, sy: 0.94, tilt: 0.28 },
+    downturned: { sx: 1.08, sy: 0.94, tilt: -0.26 }
   };
   const eyeCfg = eyeCfgMap[p.eyeShape] || eyeCfgMap.standard;
   const browShape = p.eyebrowShape || (isFemale ? 'arched' : 'thick');
 
   for (const side of [-1, 1]) {
-    const ex = side * eyeX;
+    const eyePos = getHeadSurfacePoint(side * 0.35, -0.03, 0.93, -0.002);
     const eyeGrp = new THREE.Group();
-    eyeGrp.position.set(ex, eyeY, eyeZ);
-    eyeGrp.rotation.y = side * 0.16;
+    eyeGrp.position.copy(eyePos);
+    eyeGrp.rotation.y = side * 0.18;
     eyeGrp.rotation.z = side * eyeCfg.tilt;
     headGroup.add(eyeGrp);
 
@@ -1544,11 +1767,11 @@ export function createAvatar(profile) {
     eyeInner.scale.set(eyeCfg.sx, eyeCfg.sy, 1.0);
     eyeGrp.add(eyeInner);
 
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.155, 10, 8), scleraMat);
-    sclera.scale.set(1.0, 1.08, 0.48);
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.152, 10, 8), scleraMat);
+    sclera.scale.set(1.0, 1.06, 0.48);
     eyeInner.add(sclera);
 
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.102, 10, 8), eyeIrisMat);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.100, 10, 8), eyeIrisMat);
     iris.scale.set(1.0, 1.04, 0.45);
     iris.position.set(0, 0, headR * 0.048);
     eyeInner.add(iris);
@@ -1558,84 +1781,70 @@ export function createAvatar(profile) {
     pupil.position.set(0, 0, headR * 0.072);
     eyeInner.add(pupil);
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.025, 6, 5), glintMat);
-    glint.position.set(headR * 0.035, headR * 0.038, headR * 0.088);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.024, 6, 5), glintMat);
+    glint.position.set(headR * 0.034, headR * 0.036, headR * 0.088);
     eyeInner.add(glint);
 
-    if (isFemale) {
-      const lash = new THREE.Mesh(new THREE.TorusGeometry(headR * 0.158, 0.0028, 5, 10, Math.PI * 0.68), pupilMat);
-      lash.rotation.z = Math.PI * 0.16;
-      lash.position.set(0, headR * 0.02, headR * 0.040);
-      eyeInner.add(lash);
-    }
+    // Чітка верхня повіка (виразні вії у жіночого стилю, акуратна лінія повіки у чоловічого)
+    const lidArc = new THREE.Mesh(
+      new THREE.TorusGeometry(headR * 0.154, isFemale ? 0.0032 : 0.0022, 5, 10, Math.PI * 0.68),
+      pupilMat
+    );
+    lidArc.rotation.z = Math.PI * 0.16;
+    lidArc.position.set(0, headR * 0.022, headR * 0.042);
+    eyeInner.add(lidArc);
 
     eyeGroups.push(eyeGrp);
 
-    // Брови за обраною формою eyebrowShape
-    const browY = eyeY + headR * (isFemale ? 0.24 : 0.215);
-    const browZ = eyeZ + headR * 0.04;
+    // Брови (суворо поверх деформованого чола, нижче лінії росту волосся!)
+    const browAnchor = getHeadSurfacePoint(side * 0.35, 0.20, 0.91, 0.011);
     if (browShape === 'arched' || browShape === 'thin') {
       const archR = browShape === 'thin' ? 0.0026 : 0.0038;
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(headR * 0.19, archR, 5, 10, Math.PI * 0.62), hairMat);
-      arch.rotation.z = Math.PI * 0.19 + side * -0.08;
-      arch.position.set(ex, browY - headR * 0.10, browZ);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(headR * 0.185, archR, 5, 10, Math.PI * 0.66), browMat);
+      arch.rotation.z = Math.PI * 0.17 + side * -0.08;
+      arch.position.set(browAnchor.x, browAnchor.y - headR * 0.095, browAnchor.z);
+      arch.rotation.y = side * 0.16;
       headGroup.add(arch);
     } else if (browShape === 'angled') {
-      const innerSeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0040, 0.015, 4, 6), hairMat);
-      innerSeg.rotation.z = Math.PI / 2 + side * -0.26;
-      innerSeg.position.set(ex - side * 0.005, browY + 0.002, browZ);
-      const outerSeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0034, 0.012, 4, 6), hairMat);
-      outerSeg.rotation.z = Math.PI / 2 + side * 0.26;
-      outerSeg.position.set(ex + side * 0.011, browY - 0.001, browZ - 0.003);
+      const innerSeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0040, 0.016, 4, 6), browMat);
+      innerSeg.rotation.z = Math.PI / 2 + side * -0.28;
+      innerSeg.position.set(browAnchor.x - side * 0.006, browAnchor.y + 0.002, browAnchor.z + 0.002);
+      const outerSeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0034, 0.013, 4, 6), browMat);
+      outerSeg.rotation.z = Math.PI / 2 + side * 0.28;
+      outerSeg.position.set(browAnchor.x + side * 0.011, browAnchor.y - 0.001, browAnchor.z - 0.002);
       headGroup.add(innerSeg, outerSeg);
     } else {
-      const bThick = browShape === 'thick' ? 0.0064 : 0.0042;
-      const bTilt = browShape === 'furrowed' ? 0.20 : browShape === 'straight' ? -0.02 : -0.08;
-      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(bThick, 0.025, 4, 6), hairMat);
+      const bThick = browShape === 'thick' ? 0.0062 : 0.0042;
+      const bTilt = browShape === 'furrowed' ? 0.22 : browShape === 'straight' ? 0.0 : -0.08;
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(bThick, 0.026, 4, 6), browMat);
       brow.rotation.z = Math.PI / 2 + side * bTilt;
-      brow.position.set(ex, browY + (browShape === 'furrowed' ? -0.002 : 0), browZ);
+      brow.rotation.y = side * 0.14;
+      brow.position.set(browAnchor.x, browAnchor.y + (browShape === 'furrowed' ? -0.002 : 0), browAnchor.z);
       headGroup.add(brow);
     }
   }
 
-  // Щічки
-  const blushMat = new THREE.MeshStandardMaterial({
-    color: '#e57c7c',
-    transparent: true,
-    opacity: isFemale ? 0.30 : (p.ageGroup === 'teen' ? 0.12 : 0.04),
-    roughness: 0.9,
-    depthWrite: false
-  });
-  disposables.push(blushMat);
-  for (const side of [-1, 1]) {
-    const blush = new THREE.Mesh(new THREE.CircleGeometry(headR * 0.13, 10), blushMat);
-    blush.position.set(side * headR * 0.50 * craniumScaleX, -headR * 0.22, headR * 0.80);
-    blush.rotation.y = side * 0.50;
-    headGroup.add(blush);
-  }
-
-  // Губи / рот (lipShape + lipColor)
+  // Губи / рот (lipShape + lipColor, прив'язані через getHeadSurfacePoint; рум'янець уже в headTex!)
   const lipMat = new THREE.MeshStandardMaterial({
-    color: p.lipColor || (isFemale ? '#c85c6b' : '#a36c66'),
+    color: p.lipColor || (isFemale ? '#c85c6b' : '#b07e74'),
     roughness: 0.52
   });
   disposables.push(lipMat);
-  const mouthY = -headR * 0.42 * craniumScaleY;
-  const mouthZ = headR * 0.875;
+  const mouthAnchor = getHeadSurfacePoint(0, -0.41, 0.89, 0.007);
   const lShape = p.lipShape || (isFemale ? 'smile' : 'neutral');
 
   if (lShape === 'neutral' || lShape === 'thin' || lShape === 'full') {
-    const lipR = lShape === 'thin' ? 0.0032 : lShape === 'full' ? 0.0062 : 0.0044;
-    const lipLen = lShape === 'thin' ? headR * 0.20 : headR * 0.18;
+    const lipR = lShape === 'thin' ? 0.0030 : lShape === 'full' ? 0.0062 : 0.0043;
+    const lipLen = lShape === 'thin' ? headR * 0.21 : headR * 0.18;
     const mainLip = new THREE.Mesh(new THREE.CapsuleGeometry(lipR, lipLen, 5, 8), lipMat);
     mainLip.rotation.z = Math.PI / 2;
-    mainLip.position.set(0, mouthY, mouthZ);
+    mainLip.position.copy(mouthAnchor);
     headGroup.add(mainLip);
 
     if (lShape === 'full') {
-      const upperLip = new THREE.Mesh(new THREE.CapsuleGeometry(lipR * 0.82, lipLen * 0.86, 5, 8), lipMat);
+      const upperLip = new THREE.Mesh(new THREE.CapsuleGeometry(lipR * 0.84, lipLen * 0.86, 5, 8), lipMat);
       upperLip.rotation.z = Math.PI / 2;
-      upperLip.position.set(0, mouthY + lipR * 1.1, mouthZ);
+      upperLip.position.set(0, mouthAnchor.y + lipR * 1.15, mouthAnchor.z + 0.001);
       headGroup.add(upperLip);
     }
   } else if (lShape === 'serious') {
@@ -1645,7 +1854,7 @@ export function createAvatar(profile) {
     );
     seriousMouth.rotation.z = Math.PI * 0.21;
     seriousMouth.rotation.x = 0.20;
-    seriousMouth.position.set(0, mouthY - headR * 0.06, mouthZ);
+    seriousMouth.position.set(0, mouthAnchor.y - headR * 0.055, mouthAnchor.z);
     headGroup.add(seriousMouth);
   } else {
     const mouth = new THREE.Mesh(
@@ -1654,350 +1863,339 @@ export function createAvatar(profile) {
     );
     mouth.rotation.z = Math.PI + Math.PI * 0.11;
     mouth.rotation.x = 0.26;
-    mouth.position.set(0, mouthY, mouthZ);
+    mouth.position.copy(mouthAnchor);
     headGroup.add(mouth);
   }
 
-  // --- Щетина / Борода (СТРОГО НА ПЕРЕДНІЙ ПІВСФЕРІ +Z, потилиця -Z абсолютно чиста!) ---
-  if (isMale && p.facialHair !== 'none') {
+  // --- Рослинність на обличчі (stubble вже намальовано в headTex; вуса й борода строго на +Z через getHeadSurfacePoint!) ---
+  if (isMale && p.facialHair !== 'none' && p.facialHair !== 'stubble') {
     const fhGroup = new THREE.Group();
     headGroup.add(fhGroup);
 
     const fhType = p.facialHair;
-    if (fhType === 'stubble') {
-      const stubTex = createStubbleTexture(p.hairColor);
-      disposables.push(stubTex);
-      const stubMat = new THREE.MeshStandardMaterial({
-        map: stubTex,
-        transparent: true,
-        roughness: 0.9,
-        depthWrite: false
-      });
-      disposables.push(stubMat);
-
-      const jawGeo = new THREE.SphereGeometry(headR * 1.015, 16, 10, Math.PI * 0.16, Math.PI * 0.68, Math.PI * 0.56, Math.PI * 0.36);
-      const jAttr = jawGeo.attributes.position;
-      for (let i = 0; i < jAttr.count; i++) {
-        const [dx, dy, dz] = deformHeadPoint(jAttr.getX(i), jAttr.getY(i), jAttr.getZ(i));
-        jAttr.setXYZ(i, dx, dy, dz * 1.008);
-      }
-      jawGeo.computeVertexNormals();
-      fhGroup.add(new THREE.Mesh(jawGeo, stubMat));
-    }
-
     if (fhType === 'mustache' || fhType === 'goatee' || fhType === 'short_beard' || fhType === 'full_beard') {
       const mR = fhType === 'full_beard' ? 0.0085 : 0.0068;
       for (const side of [-1, 1]) {
         const mustArc = makeTaperedTube([
-          new THREE.Vector3(0, -headR * 0.29 * craniumScaleY, headR * 0.94),
-          new THREE.Vector3(side * headR * 0.14 * craniumScaleX, -headR * 0.31 * craniumScaleY, headR * 0.91),
-          new THREE.Vector3(side * headR * 0.28 * craniumScaleX, -headR * 0.36 * craniumScaleY, headR * 0.82)
+          getHeadSurfacePoint(0, -0.29, 0.94, 0.008),
+          getHeadSurfacePoint(side * 0.15, -0.31, 0.92, 0.007),
+          getHeadSurfacePoint(side * 0.29, -0.36, 0.85, 0.006)
         ], mR, mR * 0.55, hairMat, 6);
         fhGroup.add(mustArc);
       }
     }
 
     if (fhType === 'goatee') {
-      const chinBeard = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.24, 10, 8), hairMat);
-      chinBeard.scale.set(0.95, 1.35, 0.75);
-      chinBeard.position.set(0, -headR * (0.68 + cCfg.drop * 0.5) * craniumScaleY, headR * 0.74 + cCfg.fwd);
+      const chinAnchor = getHeadSurfacePoint(0, -0.72, 0.68, 0.008);
+      const chinBeard = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.23, 10, 8), hairMat);
+      chinBeard.scale.set(0.95, 1.30, 0.72);
+      chinBeard.position.copy(chinAnchor);
       fhGroup.add(chinBeard);
     }
 
     if (fhType === 'short_beard' || fhType === 'full_beard') {
       const isFull = fhType === 'full_beard';
-      const beardR = isFull ? 0.028 : 0.018;
+      const beardR = isFull ? 0.026 : 0.017;
+      const off = isFull ? 0.012 : 0.006;
       const beardCurve = [
-        new THREE.Vector3(-headR * 0.86 * craniumScaleX, -headR * 0.18, headR * 0.18),
-        new THREE.Vector3(-headR * 0.68 * craniumScaleX, -headR * 0.52, headR * 0.52),
-        new THREE.Vector3(-headR * 0.34 * craniumScaleX, -headR * 0.76 * craniumScaleY, headR * 0.70 + cCfg.fwd),
-        new THREE.Vector3(0, -headR * (isFull ? 0.84 : 0.82) * craniumScaleY, headR * (isFull ? 0.78 : 0.74) + cCfg.fwd),
-        new THREE.Vector3(headR * 0.34 * craniumScaleX, -headR * 0.76 * craniumScaleY, headR * 0.70 + cCfg.fwd),
-        new THREE.Vector3(headR * 0.68 * craniumScaleX, -headR * 0.52, headR * 0.52),
-        new THREE.Vector3(headR * 0.86 * craniumScaleX, -headR * 0.18, headR * 0.18)
+        getHeadSurfacePoint(-0.88, -0.20, 0.22, off * 0.7),
+        getHeadSurfacePoint(-0.68, -0.52, 0.52, off * 0.9),
+        getHeadSurfacePoint(-0.34, -0.76, 0.66, off),
+        getHeadSurfacePoint(0, -0.84, 0.68, off * 1.15),
+        getHeadSurfacePoint(0.34, -0.76, 0.66, off),
+        getHeadSurfacePoint(0.68, -0.52, 0.52, off * 0.9),
+        getHeadSurfacePoint(0.88, -0.20, 0.22, off * 0.7)
       ];
       fhGroup.add(makeTaperedTube(beardCurve, beardR * 0.65, beardR * 0.65, hairMat, 14));
 
-      const chinCap = new THREE.Mesh(new THREE.SphereGeometry(isFull ? 0.044 : 0.032, 10, 8), hairMat);
-      chinCap.scale.set(1.15, isFull ? 1.25 : 0.95, 0.85);
-      chinCap.position.set(0, -headR * (isFull ? 0.82 : 0.76) * craniumScaleY, headR * 0.68 + cCfg.fwd);
+      const chinCapPos = getHeadSurfacePoint(0, -0.82, 0.66, isFull ? 0.012 : 0.005);
+      const chinCap = new THREE.Mesh(new THREE.SphereGeometry(isFull ? 0.042 : 0.030, 10, 8), hairMat);
+      chinCap.scale.set(1.12, isFull ? 1.25 : 0.95, 0.85);
+      chinCap.position.copy(chinCapPos);
       fhGroup.add(chinCap);
     }
   }
 
-  // --- 3-шарова система волосся (`hairBase`, `hairTopVolume`, `hairLower`) ---
+  // --- 2-шарова система 3D-волосся (лінія росту на шкірі — у headTex! hairTop3D ховається під головними уборами, hairLower3D лишається видимим) ---
   const hasTopHat = ['cap', 'beanie', 'beret'].includes(p.hat);
-  const hasAnyHeadwear = p.hat !== 'none';
+  const hs = p.hairStyle;
 
-  if (p.hairStyle !== 'bald') {
+  if (hs !== 'bald') {
     const hairGroup = new THREE.Group();
-    const hairBase = new THREE.Group();
-    const hairTopVolume = new THREE.Group();
-    const hairLower = new THREE.Group();
-    hairGroup.add(hairBase, hairTopVolume, hairLower);
+    const hairTop3D = new THREE.Group();
+    const hairLower3D = new THREE.Group();
+    hairGroup.add(hairTop3D, hairLower3D);
     headGroup.add(hairGroup);
 
-    const hScaleX = craniumScaleX * 1.015;
-    const hScaleY = craniumScaleY * 0.99;
-    const hScaleZ = 0.995;
+    const addHairCrownDome = (radiusScale = 1.03, yShift = 0.006, phiTheta = Math.PI * 0.42, tiltX = -0.18) => {
+      const crownGeo = new THREE.SphereGeometry(headR * radiusScale, 16, 10, 0, Math.PI * 2, 0, phiTheta);
+      const crown = new THREE.Mesh(crownGeo, hairMat);
+      crown.scale.set(craniumScaleX, craniumScaleY * 1.02, craniumScaleZ);
+      crown.rotation.x = tiltX;
+      crown.position.set(0, yShift, -0.003);
+      crown.castShadow = true;
+      hairTop3D.add(crown);
+    };
 
-    // 1. hairBase — тонка щільна основа по лінії росту (високо на лобі над бровами, спускається на скроні й потилицю!)
-    const baseTilt = -0.44;
-    const baseGeo = new THREE.SphereGeometry(headR * 1.022, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.50);
-    if (hasTopHat) {
-      // Стискаємо лише саму маківку (враховуючи нахил назад), щоб не пробивала берет/кепку, а лоб і скроні лишались суцільними
-      const bPos = baseGeo.attributes.position;
-      const cosT = Math.cos(baseTilt);
-      const sinT = Math.sin(baseTilt);
-      for (let i = 0; i < bPos.count; i++) {
-        let bx = bPos.getX(i);
-        let by = bPos.getY(i);
-        let bz = bPos.getZ(i);
-        const wy = by * cosT - bz * sinT;
-        const wz = by * sinT + bz * cosT;
-        if (wy > headR * 0.54) {
-          const kTop = (wy - headR * 0.54) / (headR * 0.48);
-          const wyNew = headR * 0.54 + (wy - headR * 0.54) * 0.25;
-          const shrink = 1 - kTop * 0.06;
-          bx *= shrink;
-          const wzNew = wz * shrink;
-          by = wyNew * cosT + wzNew * sinT;
-          bz = -wyNew * sinT + wzNew * cosT;
-        }
-        bPos.setXYZ(i, bx, by, bz);
-      }
-      baseGeo.computeVertexNormals();
-    }
-    const baseCap = new THREE.Mesh(baseGeo, hairMat);
-    baseCap.scale.set(hScaleX, hScaleY, hScaleZ);
-    baseCap.rotation.x = baseTilt;
-    baseCap.position.set(0, 0.002, -0.004);
-    baseCap.castShadow = true;
-    hairBase.add(baseCap);
+    const addHairNapeLower = (radiusScale = 1.028) => {
+      // Строго задня півсфера -Z (phi ∈ [1.06π .. 1.94π]) — ніколи не заходить на щоки й скроні!
+      const lowerBackCap = new THREE.Mesh(
+        new THREE.SphereGeometry(headR * radiusScale, 14, 8, Math.PI * 1.06, Math.PI * 0.88, Math.PI * 0.34, Math.PI * 0.44),
+        hairMat
+      );
+      lowerBackCap.scale.set(craniumScaleX, craniumScaleY, craniumScaleZ);
+      lowerBackCap.position.set(0, 0, -0.005);
+      hairLower3D.add(lowerBackCap);
+    };
 
-    // Скронево-лобна кромка (перекриває будь-яку щілину біля берета з боків і спереду, високо над бровами)
-    for (const side of [-1, 1]) {
-      hairBase.add(makeTaperedTube([
-        new THREE.Vector3(0, headR * 0.66 * hScaleY, headR * 0.72),
-        new THREE.Vector3(side * headR * 0.68 * hScaleX, headR * 0.48 * hScaleY, headR * 0.54),
-        new THREE.Vector3(side * headR * 0.94 * hScaleX, headR * 0.16, headR * 0.15)
-      ], 0.013, 0.011, hairMat, 7));
-    }
-
-    // Додатковий пишний об'єм верхівки (ховається лише під головними уборами)
-    const crownPuff = new THREE.Mesh(
-      new THREE.SphereGeometry(headR * 1.045, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.46),
-      hairMat
-    );
-    crownPuff.scale.set(hScaleX, hScaleY * 1.03, hScaleZ);
-    crownPuff.rotation.x = -0.16;
-    crownPuff.position.set(0, 0.005, -0.004);
-    hairTopVolume.add(crownPuff);
-
-    // 3. hairLower — потилиця та скроні нижче лінії канта
-    const lowerBackCap = new THREE.Mesh(
-      new THREE.SphereGeometry(headR * 1.035, 14, 8, Math.PI * 0.68, Math.PI * 1.64, Math.PI * 0.34, Math.PI * 0.46),
-      hairMat
-    );
-    lowerBackCap.scale.set(hScaleX, hScaleY, hScaleZ);
-    lowerBackCap.position.set(0, 0.0, -0.006);
-    hairLower.add(lowerBackCap);
-
-    for (const side of [-1, 1]) {
-      const temple = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.032, 4, 6), hairMat);
-      temple.position.set(side * headR * 0.92 * craniumScaleX, headR * 0.15, headR * 0.14);
-      hairLower.add(temple);
-    }
-
-    const hs = p.hairStyle;
     if (hs === 'buzz') {
-      crownPuff.visible = false;
-    } else if (hs === 'short_fade' || hs === 'pixie') {
-      const frontFringe = makeTaperedTube([
-        new THREE.Vector3(-headR * 0.58 * craniumScaleX, headR * 0.62, headR * 0.64),
-        new THREE.Vector3(0, headR * 0.70, headR * 0.79),
-        new THREE.Vector3(headR * 0.62 * craniumScaleX, headR * 0.58, headR * 0.62)
-      ], 0.019, 0.017, hairMat, 8);
-      hairLower.add(frontFringe);
-
-      if (hs === 'pixie') {
-        for (const side of [-1, 1]) {
-          hairLower.add(makeTaperedTube([
-            new THREE.Vector3(side * headR * 0.68 * craniumScaleX, headR * 0.55, headR * 0.48),
-            new THREE.Vector3(side * headR * 0.94 * craniumScaleX, headR * 0.12, headR * 0.34),
-            new THREE.Vector3(side * headR * 0.88 * craniumScaleX, -headR * 0.25, headR * 0.20)
-          ], 0.018, 0.010, hairMat, 6));
-        }
-      }
+      // Тільки текстурний їжачок на headTex — жодних 3D-шоломів, вуха й череп максимально чисті!
+    } else if (hs === 'short_fade') {
+      // Фейд по боках (у headTex) + щільно посаджений текстурований верх на маківці без щілини
+      const fadeTop = new THREE.Mesh(
+        new THREE.SphereGeometry(headR * 1.032, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.34),
+        hairMat
+      );
+      fadeTop.scale.set(0.95 * craniumScaleX, 1.06 * craniumScaleY, 1.02 * craniumScaleZ);
+      fadeTop.position.set(0, 0.010, -0.002);
+      fadeTop.rotation.x = -0.12;
+      hairTop3D.add(fadeTop);
+      const frontEdge = makeTaperedTube([
+        getHeadSurfacePoint(-0.44, 0.72, 0.66, 0.008),
+        getHeadSurfacePoint(0, 0.76, 0.74, 0.012),
+        getHeadSurfacePoint(0.44, 0.72, 0.66, 0.008)
+      ], 0.014, 0.014, hairMat, 7);
+      hairTop3D.add(frontEdge);
     } else if (hs === 'side_part') {
-      hairLower.add(makeTaperedTube([
-        new THREE.Vector3(-headR * 0.22, headR * 0.78, headR * 0.48),
-        new THREE.Vector3(headR * 0.36 * craniumScaleX, headR * 0.70, headR * 0.72),
-        new THREE.Vector3(headR * 0.78 * craniumScaleX, headR * 0.42, headR * 0.46)
-      ], 0.024, 0.014, hairMat, 8));
-      hairLower.add(makeTaperedTube([
-        new THREE.Vector3(-headR * 0.28, headR * 0.76, headR * 0.46),
-        new THREE.Vector3(-headR * 0.64 * craniumScaleX, headR * 0.60, headR * 0.58),
-        new THREE.Vector3(-headR * 0.88 * craniumScaleX, headR * 0.28, headR * 0.38)
-      ], 0.020, 0.012, hairMat, 7));
+      addHairCrownDome(1.028, 0.004, Math.PI * 0.40, -0.22);
+      // Яскраво виражений проділ зліва + асиметрична хвиля вправо
+      hairTop3D.add(makeTaperedTube([
+        getHeadSurfacePoint(-0.26, 0.80, 0.56, 0.014),
+        getHeadSurfacePoint(0.28, 0.72, 0.72, 0.022),
+        getHeadSurfacePoint(0.76, 0.46, 0.48, 0.014)
+      ], 0.024, 0.013, hairMat, 8));
+      hairTop3D.add(makeTaperedTube([
+        getHeadSurfacePoint(-0.34, 0.76, 0.54, 0.011),
+        getHeadSurfacePoint(-0.68, 0.56, 0.50, 0.013),
+        getHeadSurfacePoint(-0.88, 0.30, 0.30, 0.008)
+      ], 0.017, 0.011, hairMat, 7));
+      addHairNapeLower(1.024);
     } else if (hs === 'quiff') {
-      const quiffWave = makeTaperedTube([
-        new THREE.Vector3(0, headR * 0.82, headR * 0.78),
-        new THREE.Vector3(0, headR * 1.08, headR * 0.32),
-        new THREE.Vector3(0, headR * 0.94, -headR * 0.38)
-      ], 0.036, 0.028, hairMat, 8);
-      quiffWave.scale.set(1.32, 0.85, 1.0);
-      hairTopVolume.add(quiffWave);
+      addHairCrownDome(1.024, 0.002, Math.PI * 0.38, -0.24);
+      // Високий (+4.5–5.5 см) виразний кок/чуб спереду вгору-назад
+      const quiffCrest = makeTaperedTube([
+        getHeadSurfacePoint(0, 0.64, 0.78, 0.022),
+        getHeadSurfacePoint(0, 0.96, 0.46, 0.048),
+        getHeadSurfacePoint(0, 0.98, -0.10, 0.032),
+        getHeadSurfacePoint(0, 0.78, -0.62, 0.016)
+      ], 0.032, 0.024, hairMat, 9);
+      quiffCrest.scale.set(1.24, 1.0, 1.0);
+      hairTop3D.add(quiffCrest);
+      addHairNapeLower(1.022);
     } else if (hs === 'textured_crop') {
-      for (let i = -2; i <= 2; i++) {
+      addHairCrownDome(1.035, 0.004, Math.PI * 0.42, -0.20);
+      // 5 чітких рваних пасом чубчика на верхній третині чола (суворо вище брів!)
+      const lockOffsets = [-0.46, -0.23, 0.0, 0.24, 0.46];
+      lockOffsets.forEach((lx, idx) => {
+        const dropY = idx % 2 === 0 ? 0.46 : 0.52;
         const lock = makeTaperedTube([
-          new THREE.Vector3(i * 0.022, headR * 0.76, headR * 0.46),
-          new THREE.Vector3(i * 0.026, headR * 0.64, headR * 0.78)
-        ], 0.018, 0.012, hairMat, 5);
-        hairLower.add(lock);
-      }
+          getHeadSurfacePoint(lx * 0.9, 0.80, 0.56, 0.014),
+          getHeadSurfacePoint(lx, 0.62, 0.76, 0.016),
+          getHeadSurfacePoint(lx * 1.05, dropY, 0.86, 0.012)
+        ], 0.017, 0.010, hairMat, 6);
+        hairTop3D.add(lock);
+      });
+      addHairNapeLower(1.024);
     } else if (hs === 'curly_short') {
-      const topCurls = [
-        [0, 0.112, 0.055, 0.034], [-0.045, 0.100, 0.050, 0.032], [0.045, 0.100, 0.050, 0.032],
-        [-0.082, 0.068, 0.022, 0.030], [0.082, 0.068, 0.022, 0.030],
-        [0, 0.112, -0.048, 0.036], [-0.058, 0.092, -0.058, 0.033], [0.058, 0.092, -0.058, 0.033]
+      // 22 різнорозмірних кучерів на верхівці та верхній потилиці, вуха та брови відкриті
+      const curlCoords = [
+        [0, 0.96, 0.34, 0.032], [-0.36, 0.88, 0.40, 0.030], [0.36, 0.88, 0.40, 0.030],
+        [-0.64, 0.68, 0.36, 0.028], [0.64, 0.68, 0.36, 0.028],
+        [0, 0.72, 0.70, 0.029], [-0.32, 0.66, 0.68, 0.026], [0.32, 0.66, 0.68, 0.026],
+        [0, 0.99, -0.10, 0.034], [-0.42, 0.90, -0.12, 0.030], [0.42, 0.90, -0.12, 0.030],
+        [-0.76, 0.62, -0.05, 0.027], [0.76, 0.62, -0.05, 0.027],
+        [0, 0.84, -0.54, 0.032], [-0.44, 0.72, -0.52, 0.029], [0.44, 0.72, -0.52, 0.029],
+        [-0.22, 0.86, 0.56, 0.024], [0.22, 0.86, 0.56, 0.024]
       ];
-      for (const [cx, cy, cz, cr] of topCurls) {
+      for (const [dx, dy, dz, cr] of curlCoords) {
         const curl = new THREE.Mesh(new THREE.SphereGeometry(cr, 8, 6), hairMat);
-        curl.position.set(cx, cy, cz);
-        hairTopVolume.add(curl);
+        curl.position.copy(getHeadSurfacePoint(dx, dy, dz, cr * 0.42));
+        hairTop3D.add(curl);
       }
-      for (const [cx, cy, cz, cr] of [
-        [-0.085, 0.022, 0.055, 0.022], [0.085, 0.022, 0.055, 0.022],
-        [-0.052, -0.012, -0.095, 0.028], [0.052, -0.012, -0.095, 0.028]
+      for (const [dx, dy, dz, cr] of [
+        [0, 0.46, -0.88, 0.028], [-0.46, 0.40, -0.78, 0.026],
+        [0.46, 0.40, -0.78, 0.026], [-0.78, 0.36, -0.44, 0.022], [0.78, 0.36, -0.44, 0.022]
       ]) {
         const curl = new THREE.Mesh(new THREE.SphereGeometry(cr, 7, 6), hairMat);
-        curl.position.set(cx, cy, cz);
-        hairLower.add(curl);
+        curl.position.copy(getHeadSurfacePoint(dx, dy, dz, cr * 0.38));
+        hairLower3D.add(curl);
       }
     } else if (hs === 'slick_back') {
-      hairTopVolume.add(makeTaperedTube([
-        new THREE.Vector3(0, headR * 0.80, headR * 0.70),
-        new THREE.Vector3(0, headR * 1.03, 0),
-        new THREE.Vector3(0, headR * 0.72, -headR * 0.86)
-      ], 0.042, 0.034, hairMat, 8));
+      // Відкритий лоб + поздовжні зачесані назад гребені до потилиці
+      for (const rx of [-0.48, -0.24, 0.0, 0.24, 0.48]) {
+        const rRad = rx === 0 ? 0.025 : 0.020;
+        hairTop3D.add(makeTaperedTube([
+          getHeadSurfacePoint(rx * 0.9, 0.66, 0.74, 0.014),
+          getHeadSurfacePoint(rx, 0.98, 0.14, 0.018),
+          getHeadSurfacePoint(rx * 0.92, 0.68, -0.72, 0.014)
+        ], rRad, rRad * 0.85, hairMat, 8));
+        hairLower3D.add(makeTaperedTube([
+          getHeadSurfacePoint(rx * 0.92, 0.68, -0.72, 0.013),
+          getHeadSurfacePoint(rx * 0.75, 0.15, -0.96, 0.010),
+          getHeadSurfacePoint(rx * 0.55, -0.28, -0.92, 0.008)
+        ], rRad * 0.85, 0.009, hairMat, 6));
+      }
+    } else if (hs === 'pixie') {
+      addHairCrownDome(1.032, 0.005, Math.PI * 0.43, -0.22);
+      hairTop3D.add(makeTaperedTube([
+        getHeadSurfacePoint(-0.52, 0.68, 0.60, 0.013),
+        getHeadSurfacePoint(0.05, 0.66, 0.78, 0.016),
+        getHeadSurfacePoint(0.62, 0.54, 0.58, 0.012)
+      ], 0.018, 0.014, hairMat, 8));
+      addHairNapeLower(1.028);
+      for (const side of [-1, 1]) {
+        hairLower3D.add(makeTaperedTube([
+          getHeadSurfacePoint(side * 0.76, 0.48, 0.24, 0.012),
+          getHeadSurfacePoint(side * 0.98, 0.08, 0.04, 0.014),
+          getHeadSurfacePoint(side * 0.90, -0.24, 0.02, 0.010)
+        ], 0.016, 0.009, hairMat, 6));
+      }
     } else if (hs === 'bob' || hs === 'curly_bob') {
       const isCurlyBob = hs === 'curly_bob';
+      addHairCrownDome(1.038, 0.006, Math.PI * 0.45, -0.20);
+      addHairNapeLower(1.032);
       for (const side of [-1, 1]) {
-        hairLower.add(makeTaperedTube([
-          new THREE.Vector3(side * headR * 0.45 * craniumScaleX, headR * 0.56, headR * 0.52),
-          new THREE.Vector3(side * headR * 0.96 * craniumScaleX, 0.0, headR * 0.30),
-          new THREE.Vector3(side * headR * 0.88 * craniumScaleX, -headR * 0.76, headR * 0.14),
-          new THREE.Vector3(side * headR * 0.70 * craniumScaleX, -headR * 0.96, 0.02)
-        ], 0.026, isCurlyBob ? 0.028 : 0.020, hairMat, 10));
+        const sAnchorTop = getHeadSurfacePoint(side * 0.62, 0.56, 0.22, 0.014);
+        const sAnchorMid = getHeadSurfacePoint(side * 0.98, 0.0, 0.02, 0.018);
+        hairLower3D.add(makeTaperedTube([
+          sAnchorTop,
+          sAnchorMid,
+          new THREE.Vector3(sAnchorMid.x * 0.98, -headR * 0.78, 0.01),
+          new THREE.Vector3(sAnchorMid.x * 0.84, -headR * 0.98, -0.02)
+        ], 0.025, isCurlyBob ? 0.027 : 0.019, hairMat, 10));
 
-        hairLower.add(makeTaperedTube([
-          new THREE.Vector3(side * headR * 0.55 * craniumScaleX, headR * 0.46, -headR * 0.15),
-          new THREE.Vector3(side * headR * 0.94 * craniumScaleX, -0.02, -headR * 0.32),
-          new THREE.Vector3(side * headR * 0.80 * craniumScaleX, -headR * 0.88, -headR * 0.44)
-        ], 0.030, 0.024, hairMat, 8));
+        const sBackMid = getHeadSurfacePoint(side * 0.94, -0.04, -0.38, 0.016);
+        hairLower3D.add(makeTaperedTube([
+          getHeadSurfacePoint(side * 0.58, 0.46, -0.22, 0.012),
+          sBackMid,
+          new THREE.Vector3(sBackMid.x * 0.86, -headR * 0.90, -headR * 0.46)
+        ], 0.028, 0.022, hairMat, 8));
       }
       for (let i = -2; i <= 2; i++) {
-        hairLower.add(makeTaperedTube([
-          new THREE.Vector3(i * 0.032, headR * 0.42, -headR * 0.90),
-          new THREE.Vector3(i * 0.036, -0.02, -headR * 1.02),
-          new THREE.Vector3(i * 0.032, -headR * 0.86, -headR * 0.82)
-        ], 0.028, 0.022, hairMat, 8));
+        const bTop = getHeadSurfacePoint(i * 0.25, 0.42, -0.88, 0.014);
+        const bMid = getHeadSurfacePoint(i * 0.28, -0.04, -0.96, 0.016);
+        hairLower3D.add(makeTaperedTube([
+          bTop,
+          bMid,
+          new THREE.Vector3(i * 0.032, -headR * 0.88, -headR * 0.82)
+        ], 0.026, 0.020, hairMat, 8));
       }
       if (isCurlyBob) {
         for (const side of [-1, 1]) {
           for (let c = 0; c < 3; c++) {
-            const puff = new THREE.Mesh(new THREE.SphereGeometry(0.028, 7, 6), hairMat);
-            puff.position.set(side * (headR * 0.94 * craniumScaleX - c * 0.008), -0.03 - c * 0.042, 0.01 - c * 0.015);
-            hairLower.add(puff);
+            const puff = new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 6), hairMat);
+            puff.position.set(side * (earBaseX + 0.012 - c * 0.007), -0.03 - c * 0.042, -0.01 - c * 0.015);
+            hairLower3D.add(puff);
           }
         }
       }
     } else if (hs === 'long_straight' || hs === 'long_wavy') {
       const waveAmp = hs === 'long_wavy' ? 0.014 : 0.004;
+      addHairCrownDome(1.038, 0.006, Math.PI * 0.45, -0.20);
+      addHairNapeLower(1.032);
       for (const side of [-1, 1]) {
-        hairLower.add(makeTaperedTube([
-          new THREE.Vector3(side * headR * 0.48 * craniumScaleX, headR * 0.56, headR * 0.48),
-          new THREE.Vector3(side * headR * 0.96 * craniumScaleX, -0.02, headR * 0.16),
-          new THREE.Vector3(side * (headR * 0.98 * craniumScaleX + waveAmp), -0.14, 0.0),
-          new THREE.Vector3(side * headR * 0.94 * craniumScaleX, -0.26, -0.04)
-        ], 0.024, 0.016, hairMat, 10));
+        const topP = getHeadSurfacePoint(side * 0.64, 0.54, 0.20, 0.014);
+        const midP = getHeadSurfacePoint(side * 0.99, -0.02, -0.04, 0.018);
+        hairLower3D.add(makeTaperedTube([
+          topP,
+          midP,
+          new THREE.Vector3(midP.x + side * waveAmp, -0.14, -0.03),
+          new THREE.Vector3(midP.x * 0.96, -0.26, -0.07)
+        ], 0.023, 0.015, hairMat, 10));
       }
       for (let i = -2; i <= 2; i++) {
-        hairLower.add(makeTaperedTube([
-          new THREE.Vector3(i * 0.036, headR * 0.42, -headR * 0.90),
-          new THREE.Vector3(i * 0.042, -0.04, -headR * 1.06),
-          new THREE.Vector3(i * 0.044 + (i % 2 ? waveAmp : -waveAmp), -0.18, -0.132),
-          new THREE.Vector3(i * 0.042, -0.31, -0.124)
-        ], 0.030, 0.018, hairMat, 10));
+        const bTop = getHeadSurfacePoint(i * 0.26, 0.40, -0.88, 0.014);
+        const bMid = getHeadSurfacePoint(i * 0.30, -0.06, -0.95, 0.018);
+        hairLower3D.add(makeTaperedTube([
+          bTop,
+          bMid,
+          new THREE.Vector3(i * 0.044 + (i % 2 ? waveAmp : -waveAmp), -0.18, -0.136),
+          new THREE.Vector3(i * 0.042, -0.31, -0.128)
+        ], 0.029, 0.017, hairMat, 10));
       }
     } else if (hs === 'ponytail' || hs === 'low_ponytail') {
+      addHairCrownDome(1.034, 0.005, Math.PI * 0.44, -0.22);
+      addHairNapeLower(1.032);
       const isHigh = hs === 'ponytail' && !hasTopHat;
-      const ty = isHigh ? 0.035 : -0.055;
-      const tz = isHigh ? -headR * 1.02 : -headR * 0.98;
+      const tailOrigin = getHeadSurfacePoint(0, isHigh ? 0.28 : -0.42, isHigh ? -0.96 : -0.90, 0.010);
       const tie = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12), accMat);
       tie.rotation.x = Math.PI / 2 - 0.5;
-      tie.position.set(0, ty, tz);
-      hairLower.add(tie);
+      tie.position.copy(tailOrigin);
+      hairLower3D.add(tie);
 
-      hairLower.add(makeTaperedTube([
-        new THREE.Vector3(0, ty, tz),
-        new THREE.Vector3(0, ty - 0.03, tz - 0.036),
-        new THREE.Vector3(0, ty - 0.14, tz - 0.046),
-        new THREE.Vector3(0, ty - 0.25, tz - 0.032)
+      hairLower3D.add(makeTaperedTube([
+        tailOrigin,
+        new THREE.Vector3(0, tailOrigin.y - 0.03, tailOrigin.z - 0.036),
+        new THREE.Vector3(0, tailOrigin.y - 0.14, tailOrigin.z - 0.048),
+        new THREE.Vector3(0, tailOrigin.y - 0.25, tailOrigin.z - 0.034)
       ], 0.030, 0.012, hairMat, 10));
     } else if (hs === 'bun') {
-      const bunY = hasTopHat ? -0.045 : 0.105;
-      const bunZ = -headR * 0.96;
+      addHairCrownDome(1.034, 0.005, Math.PI * 0.44, -0.22);
+      addHairNapeLower(1.032);
+      const bunOrigin = getHeadSurfacePoint(0, hasTopHat ? -0.34 : 0.72, hasTopHat ? -0.92 : -0.68, 0.028);
       const tie = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0075, 6, 14), accMat);
       tie.rotation.x = Math.PI / 2 - 0.75;
-      tie.position.set(0, bunY - 0.010, bunZ + 0.012);
-      hairLower.add(tie);
+      tie.position.set(0, bunOrigin.y - 0.010, bunOrigin.z + 0.012);
+      hairLower3D.add(tie);
 
       const bunMain = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 9), hairMat);
       bunMain.scale.set(1.06, 0.92, 0.96);
-      bunMain.position.set(0, bunY, bunZ);
+      bunMain.position.copy(bunOrigin);
       bunMain.castShadow = true;
-      hairLower.add(bunMain);
+      hairLower3D.add(bunMain);
     } else if (hs === 'braids') {
+      addHairCrownDome(1.034, 0.005, Math.PI * 0.44, -0.22);
+      addHairNapeLower(1.032);
       for (const side of [-1, 1]) {
+        const bStart = getHeadSurfacePoint(side * 0.96, -0.14, -0.08, 0.012);
         for (let b = 0; b < 6; b++) {
           const bead = new THREE.Mesh(new THREE.SphereGeometry(0.022 - b * 0.002, 8, 6), hairMat);
-          bead.position.set(side * (headR * 0.92 * craniumScaleX + b * 0.003), -0.02 - b * 0.036, -0.01 + b * 0.008);
-          hairLower.add(bead);
+          bead.position.set(bStart.x + side * b * 0.003, bStart.y - b * 0.036, bStart.z + b * 0.008);
+          hairLower3D.add(bead);
         }
         const tipTie = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.005, 5, 10), accMat);
         tipTie.rotation.x = Math.PI / 2;
-        tipTie.position.set(side * (headR * 0.92 * craniumScaleX + 0.018), -0.215, 0.032);
-        hairLower.add(tipTie);
+        tipTie.position.set(bStart.x + side * 0.018, bStart.y - 0.195, bStart.z + 0.042);
+        hairLower3D.add(tipTie);
       }
     } else if (hs === 'single_braid') {
+      addHairCrownDome(1.034, 0.005, Math.PI * 0.44, -0.22);
+      addHairNapeLower(1.032);
+      const bStart = getHeadSurfacePoint(0, -0.18, -0.98, 0.012);
       for (let b = 0; b < 7; b++) {
         const bead = new THREE.Mesh(new THREE.SphereGeometry(0.028 - b * 0.0022, 8, 6), hairMat);
-        bead.position.set(0, -0.02 - b * 0.038, -headR * 0.98 - b * 0.004);
-        hairLower.add(bead);
+        bead.position.set(0, bStart.y - b * 0.038, bStart.z - b * 0.004);
+        hairLower3D.add(bead);
       }
       const tipTie = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.005, 5, 10), accMat);
       tipTie.rotation.x = Math.PI / 2;
-      tipTie.position.set(0, -0.265, -headR * 0.98 - 0.028);
-      hairLower.add(tipTie);
+      tipTie.position.set(0, bStart.y - 0.245, bStart.z - 0.028);
+      hairLower3D.add(tipTie);
     }
 
-    // Під кепкою/біні/беретом ховаємо ТІЛЬКИ високий верхній об'єм (hairTopVolume); hairBase лишається суцільним!
+    // Під кепкою/біні/беретом ховаємо ТІЛЬКИ hairTop3D; лінія росту у headTex та hairLower3D лишаються суцільними!
     if (hasTopHat) {
-      hairTopVolume.visible = false;
-      hairLower.position.y = -0.010;
-    } else if (hasAnyHeadwear) {
-      hairTopVolume.scale.setScalar(0.985);
+      hairTop3D.visible = false;
+      hairLower3D.position.y = -0.008;
     }
   }
 
-  // --- Слот 1: Окуляри (дужки точно підлаштовуються під позицію вух earBaseX!) ---
+  // --- Слот 1: Окуляри (лінзи й дужки прив'язані до eyePos та earTopAttach!) ---
   if (p.glasses !== 'none') {
     const isSun = p.glasses === 'sunglasses';
     const isRound = p.glasses === 'round';
     const isRect = p.glasses === 'rect';
-    const glassZ = eyeZ + headR * 0.14;
+    const glassZ = eyeZ + headR * 0.145;
 
     for (const side of [-1, 1]) {
       const gx = side * eyeX;
@@ -2029,11 +2227,12 @@ export function createAvatar(profile) {
         headGroup.add(rim, lens);
       }
 
+      const templeMid = getHeadSurfacePoint(side * 0.95, 0.05, 0.30, 0.010);
       const temple = makeTaperedTube([
-        new THREE.Vector3(gx + side * headR * 0.20, eyeY + 0.004, glassZ - 0.002),
-        new THREE.Vector3(side * earBaseX, eyeY + 0.005, headR * 0.30),
-        new THREE.Vector3(side * earBaseX, earY + 0.004, earZ)
-      ], 0.0032, 0.0032, frameMat, 6);
+        new THREE.Vector3(gx + side * headR * 0.19, eyeY + 0.004, glassZ - 0.002),
+        templeMid,
+        new THREE.Vector3(side * (earTopAttach.x - 0.002), earTopAttach.y, earTopAttach.z)
+      ], 0.0032, 0.0030, frameMat, 6);
       headGroup.add(temple);
     }
 
@@ -2042,55 +2241,54 @@ export function createAvatar(profile) {
     headGroup.add(bridge);
   }
 
-  // --- Слот 2: Головний убір (щільна посадка без лисини + фата) ---
+  // --- Слот 2: Головний убір (щільна посадка поверх headTex без лисини + фата) ---
   if (p.hat === 'cap') {
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(headR * 1.10, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(headR * 1.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
       accMat
     );
-    dome.scale.set(craniumScaleX * 1.03, craniumScaleY * 1.02, 1.03);
-    dome.position.set(0, 0.012, -0.005);
+    dome.scale.set(craniumScaleX * 1.02, craniumScaleY * 1.02, craniumScaleZ * 1.02);
+    dome.position.set(0, 0.010, -0.004);
     headGroup.add(dome);
     const visor = new THREE.Mesh(
       new THREE.CylinderGeometry(headR * 0.92, headR * 0.95, 0.012, 12, 1, false, -Math.PI * 0.35, Math.PI * 0.70),
       accMat
     );
     visor.scale.set(1.0, 1.0, 1.25);
-    visor.position.set(0, 0.020, headR * 0.55);
+    visor.position.set(0, 0.018, headR * 0.54);
     visor.rotation.x = 0.16;
     headGroup.add(visor);
   } else if (p.hat === 'beanie') {
     const beanie = new THREE.Mesh(
-      new THREE.SphereGeometry(headR * 1.10, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      new THREE.SphereGeometry(headR * 1.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
       accMat
     );
-    beanie.scale.set(craniumScaleX * 1.03, craniumScaleY * 1.04, 1.03);
-    beanie.position.set(0, 0.016, -0.008);
+    beanie.scale.set(craniumScaleX * 1.02, craniumScaleY * 1.04, craniumScaleZ * 1.02);
+    beanie.position.set(0, 0.014, -0.008);
     beanie.rotation.x = -0.18;
     headGroup.add(beanie);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.06, 0.018, 6, 18), accMat);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.04, 0.018, 6, 18), accMat);
     cuff.rotation.x = Math.PI / 2 - 0.18;
-    cuff.scale.set(craniumScaleX * 1.02, 1.0, 1.0);
-    cuff.position.set(0, 0.018, -0.006);
+    cuff.scale.set(craniumScaleX * 1.02, craniumScaleZ, 1.0);
+    cuff.position.set(0, 0.016, -0.006);
     headGroup.add(cuff);
     const pom = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 7), accMat);
-    pom.position.set(0, headR * 1.22, -0.026);
+    pom.position.set(0, headR * 1.20, -0.026);
     headGroup.add(pom);
   } else if (p.hat === 'beret' && isFemale) {
-    // Щільна посадка берета з обідком, що перекриває hairBase без голої смуги шкіри
     const beretGroup = new THREE.Group();
-    beretGroup.position.set(-0.010, headR * 0.64, -0.008);
+    beretGroup.position.set(-0.010, headR * 0.62, -0.008);
     beretGroup.rotation.z = 0.18;
     beretGroup.rotation.x = -0.12;
     headGroup.add(beretGroup);
 
-    const beretBand = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.03, 0.015, 7, 20), accMat);
+    const beretBand = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.01, 0.015, 7, 20), accMat);
     beretBand.rotation.x = Math.PI / 2;
-    beretBand.scale.set(craniumScaleX * 1.02, 1.0, 1.0);
+    beretBand.scale.set(craniumScaleX * 1.02, craniumScaleZ, 1.0);
     beretBand.position.set(0.008, -headR * 0.14, 0.002);
     beretGroup.add(beretBand);
 
-    const beretCrown = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.15, 16, 10), accMat);
+    const beretCrown = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.14, 16, 10), accMat);
     beretCrown.scale.set(craniumScaleX * 1.12, 0.45, 1.10);
     beretCrown.position.set(-0.008, headR * 0.08, -0.004);
     beretGroup.add(beretCrown);
@@ -2099,7 +2297,7 @@ export function createAvatar(profile) {
     stem.position.set(-0.010, headR * 0.46, -0.006);
     beretGroup.add(stem);
   } else if ((p.hat === 'headband' || p.hat === 'bow_band') && isFemale) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.09, 0.010, 6, 18, Math.PI), accMat);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.06, 0.010, 6, 18, Math.PI), accMat);
     band.rotation.x = -0.26;
     band.scale.set(craniumScaleX * 1.01, 1.0, 1.0);
     band.position.set(0, 0.018, 0.010);
@@ -2124,13 +2322,11 @@ export function createAvatar(profile) {
     });
     disposables.push(veilMat);
 
-    // Делікатний гребінець із перлинами
     const comb = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 5, 12, Math.PI), goldMat);
     comb.rotation.x = -Math.PI * 0.35;
     comb.position.set(0, headR * 0.74, -headR * 0.64);
     headGroup.add(comb);
 
-    // Напівпрозора фата позаду голови та плечей
     const veilGeo = new THREE.CylinderGeometry(0.068, 0.21, 0.56, 16, 1, true, Math.PI * 0.56, Math.PI * 0.88);
     const veilMesh = new THREE.Mesh(veilGeo, veilMat);
     veilMesh.position.set(0, -0.17, -0.095);
@@ -2142,17 +2338,17 @@ export function createAvatar(profile) {
   let backpackGroup = null;
   const ex = p.extraAccessory;
   if (ex === 'headphones_ear') {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.15 * Math.max(1.0, craniumScaleX), 0.010, 7, 18, Math.PI), frameMat);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.14 * Math.max(1.0, craniumScaleX), 0.010, 7, 18, Math.PI), frameMat);
     band.position.set(0, 0.005, -0.005);
     headGroup.add(band);
     for (const side of [-1, 1]) {
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.024, 12), frameMat);
       cup.rotation.z = Math.PI / 2;
-      cup.position.set(side * (earBaseX + 0.015), earY, earZ);
+      cup.position.set(side * (earBaseX + 0.016), earY, earZ);
       headGroup.add(cup);
       const pad = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0085, 6, 12), accMat);
       pad.rotation.y = Math.PI / 2;
-      pad.position.set(side * (earBaseX + 0.008), earY, earZ);
+      pad.position.set(side * (earBaseX + 0.009), earY, earZ);
       headGroup.add(pad);
     }
   } else if (ex === 'headphones_neck') {
@@ -2214,21 +2410,21 @@ export function createAvatar(profile) {
     pin.position.set(0, 0.35, torsoFrontZ(0.35) + 0.015);
     torsoGroup.add(pin);
   } else if (ex === 'sport_band' && isMale) {
-    const sBand = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.07, 0.011, 6, 18), accMat);
+    const sBand = new THREE.Mesh(new THREE.TorusGeometry(headR * 1.05, 0.011, 6, 18), accMat);
     sBand.rotation.x = Math.PI / 2 - 0.15;
-    sBand.scale.set(craniumScaleX, 1.0, 1.0);
-    sBand.position.set(0, 0.042, 0.0);
+    sBand.scale.set(craniumScaleX, craniumScaleZ, 1.0);
+    sBand.position.set(0, 0.040, 0.0);
     headGroup.add(sBand);
   } else if ((ex === 'stud_earrings' || ex === 'hoop_earrings') && isFemale) {
     for (const side of [-1, 1]) {
       if (ex === 'stud_earrings') {
         const stud = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 6, 5), goldMat);
-        stud.position.set(side * (earBaseX + 0.005), earY - headR * 0.12, earZ + 0.002);
+        stud.position.set(side * (earBaseX + 0.004), earY - headR * 0.14, earZ + 0.003);
         headGroup.add(stud);
       } else {
         const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0028, 5, 12), goldMat);
         hoop.rotation.y = Math.PI / 2;
-        hoop.position.set(side * (earBaseX + 0.005), earY - headR * 0.18, earZ + 0.002);
+        hoop.position.set(side * (earBaseX + 0.004), earY - headR * 0.20, earZ + 0.003);
         headGroup.add(hoop);
       }
     }
@@ -2240,8 +2436,9 @@ export function createAvatar(profile) {
     pendant.position.set(0, 0.428, torsoFrontZ(0.428) + 0.010);
     torsoGroup.add(chain, pendant);
   } else if (ex === 'hair_clip' && isFemale) {
+    const clipPos = getHeadSurfacePoint(0.76, 0.56, 0.36, 0.012);
     const clip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.034), goldMat);
-    clip.position.set(headR * 0.88 * craniumScaleX, headR * 0.48, headR * 0.36);
+    clip.position.copy(clipPos);
     clip.rotation.z = -0.35;
     headGroup.add(clip);
   }
@@ -2867,12 +3064,15 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     pCamera.position.copy(camPosTarget);
     pCamera.lookAt(camLookCurrent);
 
-    pScene.add(new THREE.HemisphereLight(0xffffff, 0xb8c8c0, 1.35));
-    const dir = new THREE.DirectionalLight(0xfffaf2, 1.15);
-    dir.position.set(1.6, 2.4, 2.4);
-    pScene.add(dir);
-    const rim = new THREE.DirectionalLight(0xd9f0ff, 0.55);
-    rim.position.set(-1.6, 1.8, -1.8);
+    pScene.add(new THREE.HemisphereLight(0xffffff, 0xb8c8c0, 0.82));
+    const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.45);
+    keyLight.position.set(2.1, 2.0, 2.1);
+    pScene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xeef6ff, 0.45);
+    fillLight.position.set(-1.8, 0.8, 1.8);
+    pScene.add(fillLight);
+    const rim = new THREE.DirectionalLight(0xd9f0ff, 0.75);
+    rim.position.set(-1.6, 1.7, -2.1);
     pScene.add(rim);
 
     // Студійні стілець та умовна стільниця парти для перевірки посадки «Сидить»
@@ -2926,8 +3126,8 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
       previewAvatar.setSeated(false);
       const scale = profile.ageGroup === 'teen' ? 0.94 : profile.ageGroup === 'adult' ? 1.04 : 1.0;
       const headY = 1.47 * scale;
-      camPosTarget.set(0, headY + 0.025, 0.84);
-      camLookTarget.set(0, headY + 0.01, 0);
+      camPosTarget.set(0, headY - 0.01, 0.82);
+      camLookTarget.set(0, headY - 0.01, 0);
     } else {
       previewAvatar.setSeated(false);
       camPosTarget.set(0, 0.96, 2.75);
@@ -2949,7 +3149,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
       manualPoseLocked = mode === 'back' || mode === 'sit';
     }
     if (mode === 'front') previewYaw = 0.14;
-    else if (mode === 'face') previewYaw = 0.16;
+    else if (mode === 'face') previewYaw = 0.28;
     else if (mode === 'back') previewYaw = Math.PI - 0.16;
     else if (mode === 'sit') previewYaw = 0.58;
     previewPoseBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.previewPose === mode));
