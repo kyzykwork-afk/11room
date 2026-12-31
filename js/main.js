@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=45';
-import { initControls } from './controls.js?v=45';
-import { initBoard } from './board.js?v=45';
-import { initJournal } from './journal.js?v=45';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=45';
-import { initNetwork } from './network.js?v=45';
-import { initProjector } from './projector.js?v=45';
+import { buildRoom } from './room.js?v=46';
+import { initControls } from './controls.js?v=46';
+import { initBoard } from './board.js?v=46';
+import { initJournal } from './journal.js?v=46';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=46';
+import { initNetwork } from './network.js?v=46';
+import { initProjector } from './projector.js?v=46';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -19,7 +19,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=45';
+} from './sessions.js?v=46';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -1352,7 +1352,7 @@ function animate() {
   const delta = clock.getDelta();
 
   controlsState?.update?.(delta);
-  boardState?.update?.(delta);
+  boardState?.update?.(delta, !projectorState?.hasActiveProjection?.());
   avatarsState?.update?.(delta, camera, {
     showNameplates: chkShowNames ? chkShowNames.checked : true,
     hideNameplates: controlsState?.getActivePreset?.() === 'board'

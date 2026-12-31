@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=45';
+} from './sessions.js?v=46';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -372,10 +372,11 @@ export function initProjector({
   let localSlideIndex = 0;
   let localPdfBlobUrl = null;
 
-  // Демонстрація екрана (WebRTC getDisplayMedia в пам'яті)
+  // Демонстрація екрана (WebRTC getDisplayMedia в пам'яті + локальний міст для вкладок)
   let screenStream = null;
   let screenVideoEl = null;
   let screenVideoTex = null;
+  let isRemoteScreenShare = false;
 
   const MODAL_IDS_BLOCKING_CSS3D = [
     'avatar-modal',
@@ -896,9 +897,58 @@ export function initProjector({
     localSlideIndex = 0;
   }
 
-  function stopScreenShareOnly() {
+  const rtcTabId = makeId('rtctab');
+  const rtcChannel =
+    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('11room_screenshare_rtc') : null;
+  const senderPeers = new Map(); // viewerTabId -> RTCPeerConnection
+  let receiverPeer = null;
+  let activeSenderTabId = null;
+
+  function closeSenderPeers(notifyStop = false) {
+    for (const pc of senderPeers.values()) {
+      try {
+        pc.close();
+      } catch {
+        // ігноруємо
+      }
+    }
+    senderPeers.clear();
+    if (notifyStop && rtcChannel) {
+      rtcChannel.postMessage({
+        type: 'share-stopped',
+        from: rtcTabId,
+        sessionId: getSession?.()?.id || null
+      });
+    }
+  }
+
+  function closeReceiverPeer() {
+    if (receiverPeer) {
+      try {
+        receiverPeer.close();
+      } catch {
+        // ігноруємо
+      }
+      receiverPeer = null;
+    }
+    activeSenderTabId = null;
+  }
+
+  function stopScreenShareOnly({ notifyStop = true } = {}) {
+    const wasLocalSender = Boolean(screenStream) && !isRemoteScreenShare;
+    if (wasLocalSender) {
+      closeSenderPeers(notifyStop);
+    } else {
+      closeReceiverPeer();
+    }
     if (screenStream) {
-      screenStream.getTracks().forEach((t) => t.stop());
+      screenStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ігноруємо
+        }
+      });
       screenStream = null;
     }
     if (screenVideoTex) {
@@ -909,6 +959,234 @@ export function initProjector({
       screenVideoEl.srcObject = null;
       screenVideoEl = null;
     }
+    isRemoteScreenShare = false;
+  }
+
+  function mountScreenShareStream(stream, { isRemote = false, title = 'Екран викладача' } = {}) {
+    if (!stream) return;
+    if (screenVideoTex) {
+      screenVideoTex.dispose();
+      screenVideoTex = null;
+    }
+    if (screenVideoEl) {
+      screenVideoEl.srcObject = null;
+      screenVideoEl = null;
+    }
+
+    screenStream = stream;
+    isRemoteScreenShare = Boolean(isRemote);
+
+    const video = document.createElement('video');
+    video.className = 'css3d-video';
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    video.play().catch(() => {});
+    screenVideoEl = video;
+
+    screenVideoTex = new THREE.VideoTexture(video);
+    screenVideoTex.colorSpace = THREE.SRGBColorSpace;
+    applyScreenTexture(screenVideoTex);
+
+    const isTeacher = getRole?.() === 'teacher';
+    cssActiveResource = {
+      id: '__screenshare__',
+      title,
+      type: 'screenshare',
+      url: ''
+    };
+    cssIsLocalOnly = false;
+    cssAlternatives = [];
+    cssAltIndex = 0;
+    cssIframeEl = null;
+    cssAltBtn.hidden = true;
+    floatAltBtn.hidden = true;
+
+    cssBadgeEl.textContent = '🖥️ Демонстрація екрана';
+    cssTitleEl.textContent = title;
+    floatTitle.textContent = `🖥️ ${title}`;
+    cssNewTabLink.hidden = true;
+    floatNewTabLink.hidden = true;
+
+    if (isTeacher && !isRemote) {
+      cssStopBtn.hidden = false;
+      cssStopBtn.textContent = '⏹️';
+      cssStopBtn.title = 'Зупинити демонстрацію екрана';
+      floatStopBtn.hidden = false;
+      floatStopBtn.textContent = '⏹️';
+      floatStopBtn.title = 'Зупинити демонстрацію екрана';
+    } else {
+      cssStopBtn.hidden = true;
+      floatStopBtn.hidden = true;
+    }
+
+    cssBody.innerHTML = '';
+    cssBody.appendChild(video);
+
+    if (overlay) overlay.hidden = true;
+    overlayMinimized = true;
+    clearOverlayMedia();
+
+    cssRenderer.domElement.hidden = false;
+    setCss3dMode('screen3d');
+
+    if (isRemote) {
+      onStudentFocusScreen?.({ title });
+    }
+  }
+
+  function clearRemoteScreenShare() {
+    if (!isRemoteScreenShare) return;
+    stopScreenShareOnly({ notifyStop: false });
+    unmountCss3d();
+    if (currentResource && currentResource.type !== 'test') {
+      drawResourcePreviewCard(currentResource);
+      mountCss3dResource(currentResource, { isLocalOnly: false, startExpanded: false });
+    } else {
+      restoreDefaultScreen();
+    }
+    renderProjectorModal();
+  }
+
+  async function sendWebRtcOfferToViewer(viewerTabId) {
+    if (!rtcChannel || !screenStream || isRemoteScreenShare || getRole?.() !== 'teacher') return;
+    if (typeof RTCPeerConnection === 'undefined') return;
+
+    const prev = senderPeers.get(viewerTabId);
+    if (prev) {
+      try {
+        prev.close();
+      } catch {
+        // ігноруємо
+      }
+    }
+
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    senderPeers.set(viewerTabId, pc);
+    for (const track of screenStream.getTracks()) {
+      pc.addTrack(track, screenStream);
+    }
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        rtcChannel.postMessage({
+          type: 'ice',
+          from: rtcTabId,
+          to: viewerTabId,
+          candidate: ev.candidate.toJSON()
+        });
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (senderPeers.get(viewerTabId) === pc) senderPeers.delete(viewerTabId);
+      }
+    };
+
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      rtcChannel.postMessage({
+        type: 'offer',
+        from: rtcTabId,
+        to: viewerTabId,
+        sessionId: getSession?.()?.id || null,
+        sdp: pc.localDescription.toJSON()
+      });
+    } catch {
+      senderPeers.delete(viewerTabId);
+    }
+  }
+
+  if (rtcChannel) {
+    rtcChannel.addEventListener('message', async (event) => {
+      const msg = event.data;
+      if (!msg || msg.from === rtcTabId) return;
+      const mySessionId = getSession?.()?.id || null;
+      const sameSession = !mySessionId || !msg.sessionId || mySessionId === msg.sessionId;
+      if (!sameSession) return;
+
+      if (msg.type === 'viewer-ready' || msg.type === 'viewer-hello') {
+        if (getRole?.() === 'teacher' && screenStream && !isRemoteScreenShare) {
+          sendWebRtcOfferToViewer(msg.from);
+        }
+      } else if (msg.type === 'share-started') {
+        if (getRole?.() !== 'teacher' && typeof RTCPeerConnection !== 'undefined') {
+          rtcChannel.postMessage({
+            type: 'viewer-ready',
+            from: rtcTabId,
+            sessionId: mySessionId
+          });
+        }
+      } else if (msg.type === 'share-stopped') {
+        if (isRemoteScreenShare && (!activeSenderTabId || activeSenderTabId === msg.from)) {
+          clearRemoteScreenShare();
+          showToast?.('Викладач завершив демонстрацію екрана');
+        }
+      } else if (msg.type === 'offer' && msg.to === rtcTabId && getRole?.() !== 'teacher') {
+        if (typeof RTCPeerConnection === 'undefined') return;
+        closeReceiverPeer();
+        activeSenderTabId = msg.from;
+        const pc = new RTCPeerConnection({ iceServers: [] });
+        receiverPeer = pc;
+
+        pc.ontrack = (ev) => {
+          const remoteStream = ev.streams?.[0] || new MediaStream([ev.track]);
+          mountScreenShareStream(remoteStream, { isRemote: true, title: 'Екран викладача' });
+          showToast?.('Викладач демонструє екран (натисніть ⤢, щоб розгорнути)');
+        };
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            rtcChannel.postMessage({
+              type: 'ice',
+              from: rtcTabId,
+              to: msg.from,
+              candidate: ev.candidate.toJSON()
+            });
+          }
+        };
+
+        try {
+          await pc.setRemoteDescription(msg.sdp);
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          rtcChannel.postMessage({
+            type: 'answer',
+            from: rtcTabId,
+            to: msg.from,
+            sdp: pc.localDescription.toJSON()
+          });
+        } catch {
+          closeReceiverPeer();
+        }
+      } else if (msg.type === 'answer' && msg.to === rtcTabId) {
+        const pc = senderPeers.get(msg.from);
+        if (pc) {
+          await pc.setRemoteDescription(msg.sdp).catch(() => {});
+        }
+      } else if (msg.type === 'ice' && msg.to === rtcTabId && msg.candidate) {
+        const pc = getRole?.() === 'teacher' ? senderPeers.get(msg.from) : receiverPeer;
+        if (pc) {
+          await pc.addIceCandidate(msg.candidate).catch(() => {});
+        }
+      }
+    });
+
+    if (getRole?.() !== 'teacher') {
+      setTimeout(() => {
+        rtcChannel.postMessage({
+          type: 'viewer-hello',
+          from: rtcTabId,
+          sessionId: getSession?.()?.id || null
+        });
+      }, 250);
+    }
+
+    window.addEventListener('pagehide', () => {
+      if (screenStream && !isRemoteScreenShare) {
+        closeSenderPeers(true);
+      }
+    });
   }
 
   function closeOverlayOnly(clearMedia = true) {
@@ -1033,15 +1311,6 @@ export function initProjector({
   }
 
   function toggleOverlayFrom3DScreen() {
-    if (screenStream && screenVideoEl) {
-      if (overlay && !overlay.hidden) {
-        minimizeOverlay();
-      } else {
-        overlayMinimized = false;
-        if (overlay) overlay.hidden = false;
-      }
-      return true;
-    }
     if (localSlides.length) {
       if (overlay && !overlay.hidden) {
         minimizeOverlay();
@@ -1352,32 +1621,17 @@ export function initProjector({
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       stopAllForClass();
-      screenStream = stream;
-
-      const video = document.createElement('video');
-      video.className = 'resource-video';
-      video.autoplay = true;
-      video.muted = true;
-      video.playsInline = true;
-      video.srcObject = stream;
-      await video.play().catch(() => {});
-      screenVideoEl = video;
-
-      screenVideoTex = new THREE.VideoTexture(video);
-      screenVideoTex.colorSpace = THREE.SRGBColorSpace;
-      applyScreenTexture(screenVideoTex);
-
-      if (overlayBadge) overlayBadge.textContent = '🖥️ Демонстрація екрана';
-      if (overlayTitle) overlayTitle.textContent = 'Екран викладача';
-      if (overlaySlideNav) overlaySlideNav.hidden = true;
-      if (overlayNewTabBtn) overlayNewTabBtn.hidden = true;
-      updateOverlayTeacherControls(false);
-      clearOverlayMedia();
-      overlayBody?.appendChild(video);
+      mountScreenShareStream(stream, { isRemote: false, title: 'Екран викладача' });
 
       if (projectorModal) projectorModal.hidden = true;
-      overlayMinimized = true;
-      if (overlay) overlay.hidden = true;
+
+      if (rtcChannel) {
+        rtcChannel.postMessage({
+          type: 'share-started',
+          from: rtcTabId,
+          sessionId: getSession?.()?.id || null
+        });
+      }
 
       const [track] = stream.getVideoTracks();
       if (track) {
@@ -1388,7 +1642,7 @@ export function initProjector({
         });
       }
       renderProjectorModal();
-      showToast?.('Екран транслюється на 3D-проєктор (клік по екрану розгорне у вікні)');
+      showToast?.('Екран транслюється на 3D-проєктор (натисніть ⤢, щоб розгорнути)');
     } catch {
       showToast?.('Демонстрацію екрана скасовано');
     }
@@ -1580,6 +1834,9 @@ export function initProjector({
     stopLocalProjection,
     stopAllForClass,
     updateCss3dInteractivity,
+    setRemoteScreenStream: (stream, opts = {}) =>
+      mountScreenShareStream(stream, { ...opts, isRemote: true }),
+    clearRemoteScreenStream: clearRemoteScreenShare,
     prepareRender,
     render3D,
     resize,

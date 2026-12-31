@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RESOURCE_TYPE_MAP } from './sessions.js?v=45';
+import { RESOURCE_TYPE_MAP } from './sessions.js?v=46';
 
 function wrapLines(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/);
@@ -460,7 +460,7 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     monitorTex.needsUpdate = true;
   }
 
-  // --- 3. Проєкційний екран на тринозі (1024×768) ---
+  // --- 3. Проєкційний екран на тринозі (1024×768) + скрінсейвер ДНК (правило Чаргафа) ---
   const screenCanvas = document.createElement('canvas');
   screenCanvas.width = 1024;
   screenCanvas.height = 768;
@@ -475,39 +475,406 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     projectionScreenMesh.material.needsUpdate = true;
   }
 
-  function setScreenPlaceholder() {
+  // 10 пар основ (20 нуклеотидів): A=6 (30%), T=6 (30%), G=4 (20%), C=4 (20%) → A+G = T+C = 50%
+  const DNA_PAIRS = [
+    ['A', 'T'],
+    ['G', 'C'],
+    ['T', 'A'],
+    ['A', 'T'],
+    ['C', 'G'],
+    ['A', 'T'],
+    ['G', 'C'],
+    ['T', 'A'],
+    ['G', 'C'],
+    ['A', 'T']
+  ];
+  const BASE_INFO = {
+    A: { kind: 'purine', color: '#f4b844', stroke: '#ffe08a', text: '#241604' },
+    G: { kind: 'purine', color: '#ef6f56', stroke: '#ffb5a6', text: '#260a05' },
+    T: { kind: 'pyrimidine', color: '#39c6be', stroke: '#9bf3ee', text: '#042220' },
+    C: { kind: 'pyrimidine', color: '#5897ff', stroke: '#b4d1ff', text: '#061633' }
+  };
+
+  let dnaPhase = 0.35;
+  let dnaRedrawAccum = 0;
+
+  function drawRoundedCapsule(ctx, x1, y1, x2, y2, radius) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const ang = Math.atan2(dy, dx);
+    ctx.save();
+    ctx.translate(x1, y1);
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.roundRect(0, -radius, len, radius * 2, radius);
+    ctx.restore();
+  }
+
+  function drawHexRing(ctx, cx, cy, r) {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (Math.PI / 3) * k + Math.PI / 6;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawPentRing(ctx, cx, cy, r, rot = 0) {
+    ctx.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const a = (Math.PI * 2 * k) / 5 + rot;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawNucleotideHalf(ctx, baseCode, x, yStart, yEnd, depthAlpha, scale) {
+    const info = BASE_INFO[baseCode];
+    const span = Math.abs(yEnd - yStart);
+    const dir = yEnd >= yStart ? 1 : -1;
+    const halfW = 19 * scale;
+
+    ctx.save();
+    ctx.globalAlpha = depthAlpha;
+
+    // Заповнена форма нуклеотиду (пурин довший — 2 кільця, піримідин коротший — 1 кільце)
+    drawRoundedCapsule(ctx, x, yStart, x, yEnd, halfW);
+    ctx.fillStyle = info.color;
+    ctx.fill();
+    ctx.lineWidth = 2.2 * scale;
+    ctx.strokeStyle = info.stroke;
+    ctx.stroke();
+
+    // Структурні кільця всередині, якщо пара не повернута строго ребром
+    if (span > 42) {
+      ctx.strokeStyle = 'rgba(10, 22, 18, 0.42)';
+      ctx.lineWidth = 2 * scale;
+      if (info.kind === 'purine') {
+        const cy1 = yStart + dir * (span * 0.31);
+        const cy2 = yStart + dir * (span * 0.69);
+        drawHexRing(ctx, x, cy1, 11.5 * scale);
+        ctx.stroke();
+        drawPentRing(ctx, x, cy2, 9.5 * scale, dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        ctx.stroke();
+      } else {
+        const cy = yStart + dir * (span * 0.50);
+        drawHexRing(ctx, x, cy, 11.5 * scale);
+        ctx.stroke();
+      }
+    }
+
+    // Літера азотистої основи (A, T, G, C)
+    if (span > 28) {
+      const labelY = yStart + dir * (span * 0.50);
+      ctx.fillStyle = info.text;
+      ctx.font = `900 ${Math.round(21 * scale)}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(baseCode, x, labelY + 1);
+    }
+    ctx.restore();
+  }
+
+  function drawDnaScreensaver(phase = dnaPhase) {
     const w = screenCanvas.width;
     const h = screenCanvas.height;
 
-    const grad = sCtx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#f7faf8');
-    grad.addColorStop(1, '#e4efe9');
-    sCtx.fillStyle = grad;
+    const bgGrad = sCtx.createLinearGradient(0, 0, w, h);
+    bgGrad.addColorStop(0, '#091814');
+    bgGrad.addColorStop(0.55, '#0f2720');
+    bgGrad.addColorStop(1, '#081512');
+    sCtx.fillStyle = bgGrad;
     sCtx.fillRect(0, 0, w, h);
 
-    sCtx.fillStyle = '#2e7d57';
-    sCtx.fillRect(0, 0, w, 24);
+    // М'яке центральне світіння за молекулою ДНК
+    const radGrad = sCtx.createRadialGradient(w * 0.5, 325, 20, w * 0.5, 325, 440);
+    radGrad.addColorStop(0, 'rgba(64, 214, 156, 0.14)');
+    radGrad.addColorStop(1, 'rgba(64, 214, 156, 0)');
+    sCtx.fillStyle = radGrad;
+    sCtx.fillRect(0, 0, w, h);
 
-    sCtx.fillStyle = 'rgba(46, 125, 87, 0.12)';
-    sCtx.beginPath();
-    sCtx.arc(w / 2, h * 0.40, 110, 0, Math.PI * 2);
-    sCtx.fill();
+    // Верхній заголовок скрінсейвера
+    sCtx.fillStyle = 'rgba(12, 30, 24, 0.92)';
+    sCtx.fillRect(0, 0, w, 64);
+    sCtx.fillStyle = '#38d399';
+    sCtx.fillRect(0, 62, w, 2);
 
-    sCtx.fillStyle = '#1b3b2b';
+    sCtx.textBaseline = 'middle';
+    sCtx.textAlign = 'left';
+    sCtx.fillStyle = '#dff7ec';
+    sCtx.font = '800 24px system-ui, -apple-system, sans-serif';
+    sCtx.fillText('🧬 11room · Молекула ДНК', 28, 33);
+
+    sCtx.textAlign = 'right';
+    sCtx.fillStyle = '#9be8c7';
+    sCtx.font = '700 21px system-ui, -apple-system, sans-serif';
+    sCtx.fillText('Скрінсейвер · Правило Чаргафа', w - 28, 33);
+
+    // Обчислення 3D-точок подвійної спіралі (10 пар основ)
+    const startX = 114;
+    const stepX = 88.5;
+    const centerY = 326;
+    const amp = 152;
+    const nodes = DNA_PAIRS.map(([topBase, botBase], i) => {
+      const theta = phase + i * 0.54;
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      return {
+        i,
+        x: startX + i * stepX,
+        y1: centerY + sinT * amp,
+        y2: centerY - sinT * amp,
+        z1: cosT,
+        z2: -cosT,
+        topBase,
+        botBase
+      };
+    });
+
+    // Сортування сходинок і сегментів цукрофосфатного остову за глибиною Z (алгоритм художника)
+    const drawQueue = [];
+
+    for (const n of nodes) {
+      const avgZ = (n.z1 + n.z2) * 0.5;
+      drawQueue.push({ z: avgZ - 0.05, kind: 'rung', node: n });
+    }
+
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const a = nodes[i];
+      const b = nodes[i + 1];
+      drawQueue.push({
+        z: (a.z1 + b.z1) * 0.5,
+        kind: 'backbone',
+        strand: 1,
+        x1: a.x,
+        y1: a.y1,
+        x2: b.x,
+        y2: b.y1,
+        zVal: (a.z1 + b.z1) * 0.5
+      });
+      drawQueue.push({
+        z: (a.z2 + b.z2) * 0.5,
+        kind: 'backbone',
+        strand: 2,
+        x1: a.x,
+        y1: a.y2,
+        x2: b.x,
+        y2: b.y2,
+        zVal: (a.z2 + b.z2) * 0.5
+      });
+    }
+
+    drawQueue.sort((p, q) => p.z - q.z);
+
+    for (const item of drawQueue) {
+      if (item.kind === 'rung') {
+        const n = item.node;
+        const dy = n.y2 - n.y1;
+        const absDy = Math.abs(dy);
+        const dir = dy >= 0 ? 1 : -1;
+        const zAvg = (n.z1 + n.z2) * 0.5;
+        const depthAlpha = 0.55 + (zAvg + 1) * 0.22;
+        const scale1 = 0.84 + (n.z1 + 1) * 0.12;
+        const scale2 = 0.84 + (n.z2 + 1) * 0.12;
+        const alpha1 = 0.48 + (n.z1 + 1) * 0.26;
+        const alpha2 = 0.48 + (n.z2 + 1) * 0.26;
+
+        const frac1 = BASE_INFO[n.topBase].kind === 'purine' ? 0.48 : 0.32;
+        const frac2 = BASE_INFO[n.botBase].kind === 'purine' ? 0.48 : 0.32;
+        const end1Y = n.y1 + dir * absDy * frac1;
+        const end2Y = n.y2 - dir * absDy * frac2;
+
+        // Водневі зв'язки між пурином і піримідином: A=T (2 зв'язки), G≡C (3 зв'язки)
+        const bonds = (n.topBase === 'G' || n.topBase === 'C') ? 3 : 2;
+        if (absDy > 20) {
+          sCtx.save();
+          sCtx.globalAlpha = depthAlpha;
+          sCtx.strokeStyle = bonds === 3 ? '#c6dcff' : '#ffe8a3';
+          sCtx.lineWidth = 2.6;
+          sCtx.setLineDash([6, 5]);
+          const offsets = bonds === 3 ? [-8, 0, 8] : [-5, 5];
+          for (const ox of offsets) {
+            sCtx.beginPath();
+            sCtx.moveTo(n.x + ox, end1Y);
+            sCtx.lineTo(n.x + ox, end2Y);
+            sCtx.stroke();
+          }
+          sCtx.restore();
+        }
+
+        drawNucleotideHalf(sCtx, n.topBase, n.x, n.y1, end1Y, alpha1, scale1);
+        drawNucleotideHalf(sCtx, n.botBase, n.x, n.y2, end2Y, alpha2, scale2);
+      } else {
+        const depthNorm = (item.zVal + 1) * 0.5;
+        sCtx.save();
+        sCtx.globalAlpha = 0.38 + depthNorm * 0.62;
+        sCtx.strokeStyle = item.strand === 1 ? '#44e5a4' : '#5bc4ff';
+        sCtx.lineWidth = 7 + depthNorm * 5;
+        sCtx.lineCap = 'round';
+        sCtx.beginPath();
+        sCtx.moveTo(item.x1, item.y1);
+        sCtx.lineTo(item.x2, item.y2);
+        sCtx.stroke();
+        sCtx.restore();
+      }
+    }
+
+    // Вузли цукрофосфатного остову (дезоксирибоза + фосфат)
+    for (const n of nodes) {
+      for (const [yy, zz, col] of [
+        [n.y1, n.z1, '#7cf7c4'],
+        [n.y2, n.z2, '#8ed8ff']
+      ]) {
+        const dn = (zz + 1) * 0.5;
+        sCtx.save();
+        sCtx.globalAlpha = 0.48 + dn * 0.52;
+        sCtx.fillStyle = col;
+        sCtx.beginPath();
+        sCtx.arc(n.x, yy, 7 + dn * 4, 0, Math.PI * 2);
+        sCtx.fill();
+        sCtx.lineWidth = 2;
+        sCtx.strokeStyle = '#091814';
+        sCtx.stroke();
+        sCtx.restore();
+      }
+    }
+
+    // Позначення антипаралельних ланцюгів 5' ↔ 3'
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    sCtx.font = '800 22px system-ui, -apple-system, sans-serif';
     sCtx.textAlign = 'center';
     sCtx.textBaseline = 'middle';
-    sCtx.font = '800 56px system-ui, -apple-system, sans-serif';
-    sCtx.fillText('11room', w / 2, h * 0.38);
+    sCtx.fillStyle = '#7cf7c4';
+    sCtx.fillText("5'", first.x - 44, first.y1);
+    sCtx.fillText("3'", last.x + 44, last.y1);
+    sCtx.fillStyle = '#8ed8ff';
+    sCtx.fillText("3'", first.x - 44, first.y2);
+    sCtx.fillText("5'", last.x + 44, last.y2);
 
-    sCtx.fillStyle = '#1f6343';
-    sCtx.font = '700 32px system-ui, -apple-system, sans-serif';
-    sCtx.fillText('Екран презентацій', w / 2, h * 0.49);
+    // Нижня легенда: Пурини (2 кільця), Піримідини (1 кільце), Правило Чаргафа
+    const cardY = 562;
+    const cardH = 180;
+    const cards = [
+      { x: 24, w: 288, border: 'rgba(244, 184, 68, 0.55)', title: 'ПУРИНИ (2 кільця)', kind: 'purines' },
+      { x: 328, w: 306, border: 'rgba(57, 198, 190, 0.55)', title: 'ПІРИМІДИНИ (1 кільце)', kind: 'pyrimidines' },
+      { x: 650, w: 350, border: 'rgba(112, 232, 166, 0.55)', title: 'ПРАВИЛО ЧАРГАФА', kind: 'chargaff' }
+    ];
 
-    sCtx.fillStyle = '#2c4237';
-    sCtx.font = '600 24px system-ui, -apple-system, sans-serif';
-    sCtx.fillText('Готовий до показу слайдів, зображень та демонстрації екрана', w / 2, h * 0.61);
+    for (const c of cards) {
+      sCtx.fillStyle = 'rgba(12, 28, 22, 0.90)';
+      sCtx.beginPath();
+      sCtx.roundRect(c.x, cardY, c.w, cardH, 16);
+      sCtx.fill();
+      sCtx.lineWidth = 2;
+      sCtx.strokeStyle = c.border;
+      sCtx.stroke();
+
+      sCtx.textAlign = 'left';
+      sCtx.fillStyle = '#e8f6ef';
+      sCtx.font = '800 16px system-ui, -apple-system, sans-serif';
+      sCtx.fillText(c.title, c.x + 16, cardY + 28);
+
+      if (c.kind === 'purines') {
+        // Іконка 2 кілець
+        sCtx.strokeStyle = '#ffd573';
+        sCtx.lineWidth = 2.4;
+        drawHexRing(sCtx, c.x + 242, cardY + 28, 10.5);
+        sCtx.stroke();
+        drawPentRing(sCtx, c.x + 260, cardY + 28, 8.5, 0);
+        sCtx.stroke();
+
+        sCtx.fillStyle = '#f4b844';
+        sCtx.beginPath();
+        sCtx.roundRect(c.x + 16, cardY + 52, 42, 42, 10);
+        sCtx.fill();
+        sCtx.fillStyle = '#241604';
+        sCtx.textAlign = 'center';
+        sCtx.font = '900 22px system-ui, sans-serif';
+        sCtx.fillText('A', c.x + 37, cardY + 74);
+
+        sCtx.textAlign = 'left';
+        sCtx.fillStyle = '#f7efe0';
+        sCtx.font = '700 18.5px system-ui, sans-serif';
+        sCtx.fillText('Аденін · 30%', c.x + 70, cardY + 74);
+
+        sCtx.fillStyle = '#ef6f56';
+        sCtx.beginPath();
+        sCtx.roundRect(c.x + 16, cardY + 110, 42, 42, 10);
+        sCtx.fill();
+        sCtx.fillStyle = '#260a05';
+        sCtx.textAlign = 'center';
+        sCtx.font = '900 22px system-ui, sans-serif';
+        sCtx.fillText('G', c.x + 37, cardY + 132);
+
+        sCtx.textAlign = 'left';
+        sCtx.fillStyle = '#ffeae4';
+        sCtx.font = '700 18.5px system-ui, sans-serif';
+        sCtx.fillText('Гуанін · 20%', c.x + 70, cardY + 132);
+      } else if (c.kind === 'pyrimidines') {
+        // Іконка 1 кільця
+        sCtx.strokeStyle = '#8ef0ea';
+        sCtx.lineWidth = 2.4;
+        drawHexRing(sCtx, c.x + 278, cardY + 28, 10.5);
+        sCtx.stroke();
+
+        sCtx.fillStyle = '#39c6be';
+        sCtx.beginPath();
+        sCtx.roundRect(c.x + 16, cardY + 52, 42, 42, 10);
+        sCtx.fill();
+        sCtx.fillStyle = '#042220';
+        sCtx.textAlign = 'center';
+        sCtx.font = '900 22px system-ui, sans-serif';
+        sCtx.fillText('T', c.x + 37, cardY + 74);
+
+        sCtx.textAlign = 'left';
+        sCtx.fillStyle = '#e0fbf9';
+        sCtx.font = '700 18.5px system-ui, sans-serif';
+        sCtx.fillText('Тимін · 30%', c.x + 70, cardY + 74);
+
+        sCtx.fillStyle = '#5897ff';
+        sCtx.beginPath();
+        sCtx.roundRect(c.x + 16, cardY + 110, 42, 42, 10);
+        sCtx.fill();
+        sCtx.fillStyle = '#061633';
+        sCtx.textAlign = 'center';
+        sCtx.font = '900 22px system-ui, sans-serif';
+        sCtx.fillText('C', c.x + 37, cardY + 132);
+
+        sCtx.textAlign = 'left';
+        sCtx.fillStyle = '#e2eeff';
+        sCtx.font = '700 18.5px system-ui, sans-serif';
+        sCtx.fillText('Цитозин · 20%', c.x + 70, cardY + 132);
+      } else {
+        sCtx.textAlign = 'left';
+        sCtx.fillStyle = '#ffe8a3';
+        sCtx.font = '800 19px system-ui, sans-serif';
+        sCtx.fillText('A = T   (2 водневі зв’язки)', c.x + 16, cardY + 68);
+
+        sCtx.fillStyle = '#b4d1ff';
+        sCtx.font = '800 19px system-ui, sans-serif';
+        sCtx.fillText('G ≡ C   (3 водневі зв’язки)', c.x + 16, cardY + 104);
+
+        sCtx.fillStyle = '#8ef0bc';
+        sCtx.font = '800 16.5px system-ui, sans-serif';
+        sCtx.fillText('Пурини (A+G) = Піримідини (T+C)', c.x + 16, cardY + 144);
+      }
+    }
 
     screenTex.needsUpdate = true;
+  }
+
+  function setScreenPlaceholder() {
+    dnaRedrawAccum = 0;
+    drawDnaScreensaver(dnaPhase);
   }
 
   function setScreenImage(urlOrCanvas) {
@@ -545,6 +912,15 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     updateTeacherMonitor,
     setScreenPlaceholder,
     setScreenImage,
-    update(_delta) {}
+    update(delta, isProjectorIdle = false) {
+      if (!isProjectorIdle) return;
+      if (projectionScreenMesh?.material && projectionScreenMesh.material.map !== screenTex) return;
+      dnaPhase = (dnaPhase + delta * 0.72) % (Math.PI * 20);
+      dnaRedrawAccum += delta;
+      if (dnaRedrawAccum >= 1 / 24) {
+        dnaRedrawAccum = 0;
+        drawDnaScreensaver(dnaPhase);
+      }
+    }
   };
 }
