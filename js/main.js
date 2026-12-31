@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=39';
-import { initControls } from './controls.js?v=39';
-import { initBoard } from './board.js?v=39';
-import { initJournal } from './journal.js?v=39';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=39';
-import { initNetwork } from './network.js?v=39';
-import { initProjector } from './projector.js?v=39';
+import { buildRoom } from './room.js?v=40';
+import { initControls } from './controls.js?v=40';
+import { initBoard } from './board.js?v=40';
+import { initJournal } from './journal.js?v=40';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=40';
+import { initNetwork } from './network.js?v=40';
+import { initProjector } from './projector.js?v=40';
 import {
   formatDateTimeUk,
   getSessionById,
@@ -14,7 +14,7 @@ import {
   setSessionStatus,
   subscribeSync,
   updateSession
-} from './sessions.js?v=39';
+} from './sessions.js?v=40';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -669,6 +669,14 @@ try {
       activeSession = updated;
       syncBoardAndMonitor();
     },
+    onStudentFocusScreen: (res) => {
+      if (userProfile?.role === 'student' && sessionMode === 'lesson') {
+        const turned = controlsState?.focusProjectionScreen?.();
+        if (turned) {
+          controlsState?.showToast?.(`📽️ Увага на екран: ${res?.title || 'новий матеріал'}`);
+        }
+      }
+    },
     showToast: (msg) => controlsState?.showToast?.(msg)
   });
 
@@ -1011,7 +1019,7 @@ try {
         sessionMode = targetMode;
       }
 
-      projectorState?.syncFromSession(session);
+      projectorState?.syncFromSession(session, { isInitial });
     }
 
     const wasGateOpen = sessionGateModal && !sessionGateModal.hidden;
@@ -1104,6 +1112,10 @@ try {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeCameraPopover();
+      if (boardLinksModal && !boardLinksModal.hidden) {
+        boardLinksModal.hidden = true;
+        return;
+      }
       if (helpModal && !helpModal.hidden) {
         helpModal.hidden = true;
         return;
@@ -1160,6 +1172,7 @@ function onWindowResize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  projectorState?.resize?.(window.innerWidth, window.innerHeight);
 }
 
 window.addEventListener('resize', onWindowResize);
@@ -1181,6 +1194,7 @@ function animate() {
   networkState?.update?.(delta);
 
   renderer.render(scene, camera);
+  projectorState?.render3D?.(camera);
 }
 
 animate();

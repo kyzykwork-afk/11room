@@ -22,7 +22,7 @@ import {
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=39';
+} from './sessions.js?v=40';
 
 const doorStage = document.getElementById('door-stage');
 const doorLeaf = document.getElementById('door-leaf');

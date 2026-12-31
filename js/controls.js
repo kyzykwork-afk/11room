@@ -375,6 +375,34 @@ export function initControls(
     setTargetFov(targetFov > 42 ? 28 : DEFAULT_FOV);
   }
 
+  const screenWorldCenter = new THREE.Vector3(-0.65, 1.62, -3.605);
+  function focusProjectionScreen() {
+    if (projectionScreenMesh) {
+      projectionScreenMesh.getWorldPosition(screenWorldCenter);
+    }
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    const toScreen = screenWorldCenter.clone().sub(camera.position).normalize();
+    if (camDir.dot(toScreen) > 0.72) return false;
+
+    if (activeSeat) {
+      if (viewMode === 'third') {
+        applySeatCamera(activeSeat);
+      } else {
+        const eyePos = camera.position.clone();
+        const nextTarget = eyePos.clone().addScaledVector(toScreen, 0.015);
+        startTransition(eyePos, nextTarget, true, true);
+      }
+      return true;
+    }
+
+    if (!walkState.active) {
+      setPreset('board');
+      return true;
+    }
+    return false;
+  }
+
   // Швидкі ракурси
   document.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -747,6 +775,7 @@ export function initControls(
     getViewMode: () => viewMode,
     showToast,
     setTargetFov,
+    focusProjectionScreen,
     update(delta) {
       // Плавне оптичне масштабування (FOV)
       if (Math.abs(camera.fov - targetFov) > 0.05) {

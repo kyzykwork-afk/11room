@@ -1,15 +1,17 @@
 import * as THREE from 'three';
+import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 import {
   RESOURCE_TYPE_MAP,
   addFavorite,
   buildResourceEmbed,
+  extractYouTubeId,
   findFavoriteByUrl,
   getFavorites,
   getResourceDomain,
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=39';
+} from './sessions.js?v=40';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -48,6 +50,7 @@ export function initProjector({
   getSession,
   getRole,
   onSessionChange,
+  onStudentFocusScreen,
   showToast
 } = {}) {
   const defaultScreenMap = projectionScreenMesh?.material?.map || null;
@@ -59,6 +62,114 @@ export function initProjector({
   const cardTex = new THREE.CanvasTexture(cardCanvas);
   cardTex.colorSpace = THREE.SRGBColorSpace;
   cardTex.anisotropy = Math.min(4, maxAnisotropy);
+
+  // CSS3D-шар для живого відео / презентацій / симуляторів безпосередньо на 3D-екрані проєктора
+  const cssScene = new THREE.Scene();
+  const cssRenderer = new CSS3DRenderer();
+  cssRenderer.setSize(window.innerWidth, window.innerHeight);
+  cssRenderer.domElement.className = 'css3d-layer';
+  cssRenderer.domElement.hidden = true;
+
+  const labelsLayer = document.getElementById('avatar-labels-layer');
+  if (labelsLayer?.parentNode) {
+    labelsLayer.parentNode.insertBefore(cssRenderer.domElement, labelsLayer);
+  } else {
+    document.body.appendChild(cssRenderer.domElement);
+  }
+
+  const cssCardEl = document.createElement('div');
+  cssCardEl.id = 'css3d-screen-card';
+  cssCardEl.className = 'css3d-screen-card';
+
+  const cssHead = document.createElement('div');
+  cssHead.className = 'css3d-screen-head';
+
+  const cssMetaWrap = document.createElement('div');
+  cssMetaWrap.className = 'css3d-screen-meta';
+  const cssBadgeEl = document.createElement('span');
+  cssBadgeEl.className = 'resource-overlay-badge';
+  const cssTitleEl = document.createElement('span');
+  cssTitleEl.className = 'css3d-screen-title';
+  cssMetaWrap.append(cssBadgeEl, cssTitleEl);
+
+  const cssActions = document.createElement('div');
+  cssActions.className = 'css3d-screen-actions';
+
+  const cssExpandBtn = document.createElement('button');
+  cssExpandBtn.type = 'button';
+  cssExpandBtn.id = 'css3d-expand-btn';
+  cssExpandBtn.className = 'hud-btn is-active';
+  cssExpandBtn.textContent = '⤢ Розгорнути';
+
+  const cssNewTabLink = document.createElement('a');
+  cssNewTabLink.id = 'css3d-newtab-btn';
+  cssNewTabLink.className = 'hud-btn';
+  cssNewTabLink.target = '_blank';
+  cssNewTabLink.rel = 'noopener noreferrer';
+  cssNewTabLink.textContent = '↗';
+  cssNewTabLink.title = 'Відкрити в новій вкладці';
+
+  const cssStopBtn = document.createElement('button');
+  cssStopBtn.type = 'button';
+  cssStopBtn.id = 'css3d-stop-btn';
+  cssStopBtn.className = 'hud-btn resource-stop-btn';
+  cssStopBtn.textContent = '⏹️';
+  cssStopBtn.title = 'Зупинити показ';
+
+  cssActions.append(cssExpandBtn, cssNewTabLink, cssStopBtn);
+  cssHead.append(cssMetaWrap, cssActions);
+
+  const cssBody = document.createElement('div');
+  cssBody.className = 'css3d-screen-body';
+
+  cssCardEl.append(cssHead, cssBody);
+
+  const cssObject = new CSS3DObject(cssCardEl);
+  const screenWorldPos = new THREE.Vector3(-0.65, 1.62, -3.603);
+  if (projectionScreenMesh) {
+    projectionScreenMesh.updateWorldMatrix(true, false);
+    projectionScreenMesh.getWorldPosition(screenWorldPos);
+    screenWorldPos.z += 0.004;
+  }
+  cssObject.position.copy(screenWorldPos);
+  cssObject.scale.setScalar(1.8 / 720);
+  cssScene.add(cssObject);
+
+  // Проєктована 2D-панель над 3D-екраном (завжди чітка й клікабельна без 3D-оклюзії)
+  const floatBar = document.createElement('div');
+  floatBar.id = 'css3d-float-bar';
+  floatBar.className = 'css3d-float-bar';
+  floatBar.hidden = true;
+
+  const floatTitle = document.createElement('span');
+  floatTitle.className = 'css3d-float-title';
+
+  const floatExpandBtn = document.createElement('button');
+  floatExpandBtn.type = 'button';
+  floatExpandBtn.id = 'css3d-float-expand';
+  floatExpandBtn.className = 'hud-btn is-active';
+  floatExpandBtn.textContent = '⤢ Розгорнути';
+
+  const floatNewTabLink = document.createElement('a');
+  floatNewTabLink.id = 'css3d-float-newtab';
+  floatNewTabLink.className = 'hud-btn';
+  floatNewTabLink.target = '_blank';
+  floatNewTabLink.rel = 'noopener noreferrer';
+  floatNewTabLink.textContent = '↗';
+  floatNewTabLink.title = 'Відкрити в новій вкладці';
+
+  const floatStopBtn = document.createElement('button');
+  floatStopBtn.type = 'button';
+  floatStopBtn.id = 'css3d-float-stop';
+  floatStopBtn.className = 'hud-btn resource-stop-btn';
+  floatStopBtn.textContent = '⏹️';
+  floatStopBtn.title = 'Зупинити показ';
+
+  floatBar.append(floatTitle, floatExpandBtn, floatNewTabLink, floatStopBtn);
+  document.body.appendChild(floatBar);
+
+  const screenTopWorldPos = screenWorldPos.clone().add(new THREE.Vector3(0, 0.72, 0));
+  const screenProjVec = new THREE.Vector3();
 
   const projectorModal = document.getElementById('projector-modal');
   const projectorClose = document.getElementById('projector-modal-close');
@@ -85,14 +196,38 @@ export function initProjector({
   let localOpenResource = null;
   let overlayMinimized = false;
 
+  // CSS3D живий плеєр ('screen3d' | 'expanded')
+  let cssActiveResource = null;
+  let cssIsLocalOnly = false;
+  let cssDisplayMode = 'screen3d';
+
   // Локальні слайди (зберігаються лише в пам'яті)
-  let localSlides = []; // { name, url, img }
+  let localSlides = [];
   let localSlideIndex = 0;
 
   // Демонстрація екрана (WebRTC getDisplayMedia в пам'яті)
   let screenStream = null;
   let screenVideoEl = null;
   let screenVideoTex = null;
+
+  const MODAL_IDS_BLOCKING_CSS3D = [
+    'avatar-modal',
+    'projector-modal',
+    'journal-modal',
+    'stand-modal',
+    'session-gate-modal',
+    'board-links-modal',
+    'help-modal'
+  ];
+
+  function hasBlockingModalOpen() {
+    if (overlay && !overlay.hidden) return true;
+    for (const id of MODAL_IDS_BLOCKING_CSS3D) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) return true;
+    }
+    return false;
+  }
 
   function applyScreenTexture(tex) {
     if (!projectionScreenMesh?.material) return;
@@ -111,79 +246,103 @@ export function initProjector({
     const H = cardCanvas.height;
     const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
     const domain = getResourceDomain(resource.url);
+    const isTest = resource.type === 'test';
 
-    const grad = cardCtx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#12261e');
-    grad.addColorStop(1, '#0b1511');
-    cardCtx.fillStyle = grad;
-    cardCtx.fillRect(0, 0, W, H);
+    const renderBaseCard = (thumbImg = null) => {
+      const grad = cardCtx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#12261e');
+      grad.addColorStop(1, '#0b1511');
+      cardCtx.fillStyle = grad;
+      cardCtx.fillRect(0, 0, W, H);
 
-    // Декоративна рамка
-    cardCtx.strokeStyle = 'rgba(112, 232, 166, 0.35)';
-    cardCtx.lineWidth = 4;
-    drawRoundedRect(cardCtx, 28, 28, W - 56, H - 56, 26);
-    cardCtx.stroke();
+      if (thumbImg) {
+        cardCtx.save();
+        cardCtx.globalAlpha = 0.34;
+        const scale = Math.max(W / thumbImg.width, H / thumbImg.height);
+        const dw = thumbImg.width * scale;
+        const dh = thumbImg.height * scale;
+        cardCtx.drawImage(thumbImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        cardCtx.restore();
+      }
 
-    // Верхній заголовок
-    cardCtx.fillStyle = '#89b79f';
-    cardCtx.font = '600 24px system-ui, sans-serif';
-    cardCtx.textAlign = 'left';
-    cardCtx.fillText('11room · Проєкційний екран', 64, 86);
+      cardCtx.strokeStyle = 'rgba(112, 232, 166, 0.35)';
+      cardCtx.lineWidth = 4;
+      drawRoundedRect(cardCtx, 28, 28, W - 56, H - 56, 26);
+      cardCtx.stroke();
 
-    // Бейдж типу ресурсу
-    const badgeText = `${typeMeta.icon} ${typeMeta.label}`;
-    cardCtx.font = '700 26px system-ui, sans-serif';
-    const badgeW = Math.min(420, cardCtx.measureText(badgeText).width + 52);
-    cardCtx.fillStyle = 'rgba(46, 139, 87, 0.36)';
-    drawRoundedRect(cardCtx, 64, 120, badgeW, 54, 27);
-    cardCtx.fill();
-    cardCtx.strokeStyle = '#70e8a6';
-    cardCtx.lineWidth = 2;
-    cardCtx.stroke();
-    cardCtx.fillStyle = '#d9ffea';
-    cardCtx.fillText(badgeText, 90, 156);
+      cardCtx.fillStyle = '#89b79f';
+      cardCtx.font = '600 24px system-ui, sans-serif';
+      cardCtx.textAlign = 'left';
+      cardCtx.fillText('11room · Проєкційний екран', 64, 86);
 
-    // Велика назва матеріалу
-    cardCtx.fillStyle = '#ffffff';
-    cardCtx.font = '800 48px system-ui, sans-serif';
-    const titleLines = wrapCanvasText(cardCtx, resource.title, W - 128).slice(0, 4);
-    let y = 265;
-    for (const line of titleLines) {
-      cardCtx.fillText(line, 64, y);
-      y += 62;
-    }
+      const badgeText = `${typeMeta.icon} ${typeMeta.label}`;
+      cardCtx.font = '700 26px system-ui, sans-serif';
+      const badgeW = Math.min(440, cardCtx.measureText(badgeText).width + 52);
+      cardCtx.fillStyle = 'rgba(46, 139, 87, 0.36)';
+      drawRoundedRect(cardCtx, 64, 120, badgeW, 54, 27);
+      cardCtx.fill();
+      cardCtx.strokeStyle = '#70e8a6';
+      cardCtx.lineWidth = 2;
+      cardCtx.stroke();
+      cardCtx.fillStyle = '#d9ffea';
+      cardCtx.fillText(badgeText, 90, 156);
 
-    // Джерело / домен
-    cardCtx.fillStyle = '#9ac6af';
-    cardCtx.font = '500 26px system-ui, sans-serif';
-    cardCtx.fillText(`Джерело: ${domain}`, 64, Math.max(y + 24, 495));
+      cardCtx.fillStyle = '#ffffff';
+      cardCtx.font = '800 46px system-ui, sans-serif';
+      const titleLines = wrapCanvasText(cardCtx, resource.title, W - 128).slice(0, 4);
+      let y = 265;
+      for (const line of titleLines) {
+        cardCtx.fillText(line, 64, y);
+        y += 60;
+      }
 
-    if (resource.note) {
-      cardCtx.fillStyle = '#cfe5d9';
-      cardCtx.font = '400 24px system-ui, sans-serif';
-      const noteLines = wrapCanvasText(cardCtx, resource.note, W - 128).slice(0, 2);
-      let ny = Math.max(y + 72, 545);
-      for (const nl of noteLines) {
-        cardCtx.fillText(nl, 64, ny);
-        ny += 34;
+      cardCtx.fillStyle = '#9ac6af';
+      cardCtx.font = '500 26px system-ui, sans-serif';
+      cardCtx.fillText(`Джерело: ${domain}`, 64, Math.max(y + 24, 495));
+
+      if (resource.note) {
+        cardCtx.fillStyle = '#cfe5d9';
+        cardCtx.font = '400 24px system-ui, sans-serif';
+        const noteLines = wrapCanvasText(cardCtx, resource.note, W - 128).slice(0, 2);
+        let ny = Math.max(y + 72, 545);
+        for (const nl of noteLines) {
+          cardCtx.fillText(nl, 64, ny);
+          ny += 34;
+        }
+      }
+
+      cardCtx.fillStyle = isTest ? 'rgba(37, 92, 130, 0.92)' : 'rgba(46, 139, 87, 0.9)';
+      drawRoundedRect(cardCtx, 64, H - 118, isTest ? 680 : 540, 54, 27);
+      cardCtx.fill();
+      cardCtx.fillStyle = '#ffffff';
+      cardCtx.font = '700 24px system-ui, sans-serif';
+      cardCtx.fillText(
+        isTest
+          ? '📝 Індивідуальний тест — натисніть на екран, щоб відкрити'
+          : '● Натисніть ⤢ або екран, щоб розгорнути',
+        90,
+        H - 82
+      );
+
+      cardTex.needsUpdate = true;
+      applyScreenTexture(cardTex);
+    };
+
+    renderBaseCard(null);
+
+    if (resource.type === 'youtube') {
+      const ytId = extractYouTubeId(resource.url);
+      if (ytId) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (currentResource?.id === resource.id || localOpenResource?.id === resource.id) {
+            renderBaseCard(img);
+          }
+        };
+        img.src = `https://i.ytimg.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg`;
       }
     }
-
-    // Статус-бейдж внизу
-    const isTest = resource.type === 'test';
-    cardCtx.fillStyle = isTest ? 'rgba(37, 92, 130, 0.92)' : 'rgba(46, 139, 87, 0.9)';
-    drawRoundedRect(cardCtx, 64, H - 118, isTest ? 640 : 430, 54, 27);
-    cardCtx.fill();
-    cardCtx.fillStyle = '#ffffff';
-    cardCtx.font = '700 24px system-ui, sans-serif';
-    cardCtx.fillText(
-      isTest ? '📝 Індивідуальний тест — кожен виконує окремо' : '● Відкрито на екранах учнів',
-      90,
-      H - 82
-    );
-
-    cardTex.needsUpdate = true;
-    applyScreenTexture(cardTex);
   }
 
   function drawLocalSlideOnScreen(slide) {
@@ -203,6 +362,168 @@ export function initProjector({
     applyScreenTexture(cardTex);
   }
 
+  /* ==================== CSS3D ЖИВЕ ВІКНО НА 3D-ЕКРАНІ ==================== */
+
+  function setCss3dMode(mode) {
+    cssDisplayMode = mode === 'expanded' ? 'expanded' : 'screen3d';
+    const isExp = cssDisplayMode === 'expanded';
+
+    cssRenderer.domElement.classList.toggle('is-expanded', isExp);
+    cssExpandBtn.textContent = isExp ? '⤡ Згорнути на 3D-екран' : '⤢ Розгорнути';
+    floatBar.hidden = isExp || !cssActiveResource;
+
+    if (isExp) {
+      cssCardEl.style.visibility = 'visible';
+    } else {
+      cssRenderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  }
+
+  function unmountCss3d() {
+    cssActiveResource = null;
+    cssIsLocalOnly = false;
+    cssDisplayMode = 'screen3d';
+    floatBar.hidden = true;
+    cssRenderer.domElement.classList.remove('is-expanded');
+    cssRenderer.domElement.hidden = true;
+    cssBody.innerHTML = '';
+  }
+
+  function mountCss3dResource(resource, { isLocalOnly = false, startExpanded = false } = {}) {
+    if (!resource) return;
+    const isSameMounted =
+      cssActiveResource &&
+      cssActiveResource.id === resource.id &&
+      cssActiveResource.url === resource.url &&
+      cssIsLocalOnly === isLocalOnly &&
+      cssBody.childElementCount > 0;
+
+    if (isSameMounted) {
+      if (startExpanded) setCss3dMode('expanded');
+      cssRenderer.domElement.hidden = false;
+      return;
+    }
+
+    const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
+    const embed = buildResourceEmbed(resource);
+    const isTeacher = getRole?.() === 'teacher';
+
+    cssActiveResource = resource;
+    cssIsLocalOnly = isLocalOnly;
+    cssBadgeEl.textContent = `${typeMeta.icon} ${typeMeta.label}`;
+    cssTitleEl.textContent = resource.title;
+    floatTitle.textContent = `${typeMeta.icon} ${resource.title}`;
+
+    if (embed.fallbackUrl) {
+      cssNewTabLink.href = embed.fallbackUrl;
+      cssNewTabLink.hidden = false;
+      floatNewTabLink.href = embed.fallbackUrl;
+      floatNewTabLink.hidden = false;
+    } else {
+      cssNewTabLink.hidden = true;
+      floatNewTabLink.hidden = true;
+    }
+
+    if (isLocalOnly) {
+      cssStopBtn.hidden = false;
+      cssStopBtn.textContent = '✕';
+      cssStopBtn.title = 'Закрити матеріал';
+      floatStopBtn.hidden = false;
+      floatStopBtn.textContent = '✕';
+      floatStopBtn.title = 'Закрити матеріал';
+    } else if (isTeacher) {
+      cssStopBtn.hidden = false;
+      cssStopBtn.textContent = '⏹️';
+      cssStopBtn.title = 'Зупинити показ для всіх';
+      floatStopBtn.hidden = false;
+      floatStopBtn.textContent = '⏹️';
+      floatStopBtn.title = 'Зупинити показ для всіх';
+    } else {
+      cssStopBtn.hidden = true;
+      floatStopBtn.hidden = true;
+    }
+
+    cssBody.innerHTML = '';
+
+    if (embed.kind === 'iframe' && embed.src) {
+      const iframe = document.createElement('iframe');
+      iframe.className = 'css3d-iframe';
+      iframe.src = embed.src;
+      iframe.title = resource.title;
+      iframe.setAttribute(
+        'allow',
+        'fullscreen; accelerometer; gyroscope; autoplay; clipboard-write; encrypted-media; picture-in-picture'
+      );
+      iframe.setAttribute('allowfullscreen', '');
+      iframe.setAttribute(
+        'sandbox',
+        'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'
+      );
+      iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      cssBody.appendChild(iframe);
+    } else if (embed.kind === 'video' && embed.src) {
+      const video = document.createElement('video');
+      video.className = 'css3d-video';
+      video.src = embed.src;
+      video.controls = true;
+      video.playsInline = true;
+      cssBody.appendChild(video);
+    } else {
+      const fallback = document.createElement('div');
+      fallback.className = 'resource-fallback-box';
+      const p = document.createElement('p');
+      p.textContent = 'Цей матеріал відкривається за прямим посиланням:';
+      const btn = document.createElement('a');
+      btn.className = 'hud-btn is-active';
+      btn.href = embed.fallbackUrl || '#';
+      btn.target = '_blank';
+      btn.rel = 'noopener noreferrer';
+      btn.textContent = 'Відкрити матеріал ↗';
+      fallback.append(p, btn);
+      cssBody.appendChild(fallback);
+    }
+
+    cssRenderer.domElement.hidden = false;
+    setCss3dMode(startExpanded ? 'expanded' : 'screen3d');
+  }
+
+  function handleCssStopClick(e) {
+    e?.stopPropagation?.();
+    if (cssIsLocalOnly) {
+      localOpenResource = null;
+      unmountCss3d();
+      if (currentResource) {
+        drawResourcePreviewCard(currentResource);
+      } else {
+        restoreDefaultScreen();
+      }
+      showToast?.('Матеріал закрито');
+    } else {
+      stopAllForClass();
+      showToast?.('Показ матеріалу зупинено для всіх');
+    }
+  }
+
+  cssExpandBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setCss3dMode(cssDisplayMode === 'expanded' ? 'screen3d' : 'expanded');
+  });
+  floatExpandBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setCss3dMode('expanded');
+  });
+
+  cssStopBtn.addEventListener('click', handleCssStopClick);
+  floatStopBtn.addEventListener('click', handleCssStopClick);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cssActiveResource && cssDisplayMode === 'expanded') {
+      setCss3dMode('screen3d');
+    }
+  });
+
+  /* ==================== 2D ОВЕРЛЕЙ (ДЛЯ ТЕСТІВ, СЛАЙДІВ І ДЕМОНСТРАЦІЇ ЕКРАНА) ==================== */
+
   function clearOverlayMedia() {
     if (overlayBody) overlayBody.innerHTML = '';
   }
@@ -211,7 +532,7 @@ export function initProjector({
     const isTeacher = getRole?.() === 'teacher';
     if (overlayStopBtn) overlayStopBtn.hidden = !isTeacher || isLocalOnly;
     if (overlayMinimizeBtn) {
-      overlayMinimizeBtn.textContent = isLocalOnly ? 'Закрити' : 'Згорнути до кабінету';
+      overlayMinimizeBtn.textContent = 'Згорнути на 3D-екран';
     }
   }
 
@@ -254,9 +575,15 @@ export function initProjector({
       iframe.className = 'resource-iframe';
       iframe.src = embed.src;
       iframe.title = resource.title;
-      iframe.setAttribute('allow', 'fullscreen; accelerometer; gyroscope; autoplay; clipboard-write; encrypted-media; picture-in-picture');
+      iframe.setAttribute(
+        'allow',
+        'fullscreen; accelerometer; gyroscope; autoplay; clipboard-write; encrypted-media; picture-in-picture'
+      );
       iframe.setAttribute('allowfullscreen', '');
-      iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation');
+      iframe.setAttribute(
+        'sandbox',
+        'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'
+      );
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
 
       const hint = document.createElement('p');
@@ -276,14 +603,15 @@ export function initProjector({
     } else {
       const fallback = document.createElement('div');
       fallback.className = 'resource-fallback-box';
-      fallback.innerHTML = `<p>Цей матеріал відкривається за прямим посиланням:</p>`;
+      const p = document.createElement('p');
+      p.textContent = 'Цей матеріал відкривається за прямим посиланням:';
       const btn = document.createElement('a');
       btn.className = 'hud-btn is-active';
       btn.href = embed.fallbackUrl || '#';
       btn.target = '_blank';
       btn.rel = 'noopener noreferrer';
       btn.textContent = 'Відкрити матеріал у новій вкладці ↗';
-      fallback.appendChild(btn);
+      fallback.append(p, btn);
       overlayBody.appendChild(fallback);
     }
 
@@ -291,10 +619,13 @@ export function initProjector({
     overlay.hidden = false;
   }
 
-  function renderLocalSlideOverlay() {
-    if (!overlay || !overlayBody || !localSlides.length) return;
+  function renderLocalSlideOverlay(openExpanded = true) {
+    if (!localSlides.length) return;
     const slide = localSlides[localSlideIndex];
     drawLocalSlideOnScreen(slide);
+
+    if (!openExpanded) return;
+    if (!overlay || !overlayBody) return;
 
     if (overlayBadge) overlayBadge.textContent = '🖼️ Локальний слайд';
     if (overlayTitle) overlayTitle.textContent = slide.name || `Слайд ${localSlideIndex + 1}`;
@@ -303,7 +634,7 @@ export function initProjector({
     if (overlaySlideCounter) {
       overlaySlideCounter.textContent = `${localSlideIndex + 1} / ${localSlides.length}`;
     }
-    updateOverlayTeacherControls();
+    updateOverlayTeacherControls(false);
 
     clearOverlayMedia();
     const img = document.createElement('img');
@@ -351,7 +682,9 @@ export function initProjector({
   function stopLocalProjection() {
     releaseLocalSlides();
     stopScreenShareOnly();
+    unmountCss3d();
     currentResource = null;
+    localOpenResource = null;
     overlayMinimized = false;
     closeOverlayOnly(true);
     restoreDefaultScreen();
@@ -360,7 +693,8 @@ export function initProjector({
   function stopAllForClass() {
     const session = getSession?.();
     if (session && session.activeResourceId) {
-      setSessionActiveResource(session.id, null);
+      const updated = setSessionActiveResource(session.id, null);
+      if (updated) onSessionChange?.(updated);
     }
     stopLocalProjection();
     renderProjectorModal();
@@ -369,7 +703,17 @@ export function initProjector({
   function openLocalResource(resource) {
     if (!resource) return;
     localOpenResource = resource;
-    openResourceOverlay(resource, { isLocalOnly: true });
+    drawResourcePreviewCard(resource);
+
+    if (resource.type === 'test') {
+      unmountCss3d();
+      openResourceOverlay(resource, { isLocalOnly: true });
+      return;
+    }
+
+    closeOverlayOnly(true);
+    mountCss3dResource(resource, { isLocalOnly: true, startExpanded: false });
+    showToast?.(`Показано на 3D-екрані: ${resource.title} (натисніть ⤢, щоб розгорнути)`);
   }
 
   function showSessionResource(resource) {
@@ -380,15 +724,24 @@ export function initProjector({
 
     const session = getSession?.();
     if (session) {
-      setSessionActiveResource(session.id, resource.id);
+      const updated = setSessionActiveResource(session.id, resource.id);
+      if (updated) onSessionChange?.(updated);
     }
     currentResource = resource;
     drawResourcePreviewCard(resource);
-    openResourceOverlay(resource, { isLocalOnly: false });
+
+    if (resource.type === 'test') {
+      unmountCss3d();
+      openResourceOverlay(resource, { isLocalOnly: false });
+    } else {
+      closeOverlayOnly(true);
+      mountCss3dResource(resource, { isLocalOnly: false, startExpanded: false });
+    }
+
     if (projectorModal) projectorModal.hidden = true;
   }
 
-  function syncFromSession(session) {
+  function syncFromSession(session, { isInitial = false } = {}) {
     if (screenStream || localSlides.length) return;
     const resId = session?.activeResourceId || null;
     const nextRes = resId ? (session.resources || []).find((r) => r.id === resId) || null : null;
@@ -398,9 +751,10 @@ export function initProjector({
         currentResource = null;
         overlayMinimized = false;
         if (!localOpenResource) {
+          unmountCss3d();
           closeOverlayOnly(true);
+          restoreDefaultScreen();
         }
-        restoreDefaultScreen();
       }
       renderProjectorModal();
       return;
@@ -410,21 +764,26 @@ export function initProjector({
     const isSame = currentResource && currentResource.id === nextRes.id && currentResource.url === nextRes.url;
     currentResource = nextRes;
     drawResourcePreviewCard(nextRes);
-    if (!isSame || (!overlayMinimized && overlay?.hidden)) {
-      openResourceOverlay(nextRes, { isLocalOnly: false });
+
+    if (nextRes.type === 'test') {
+      unmountCss3d();
+      if (!isSame || (!overlayMinimized && overlay?.hidden)) {
+        openResourceOverlay(nextRes, { isLocalOnly: false });
+      }
+    } else {
+      closeOverlayOnly(true);
+      mountCss3dResource(nextRes, { isLocalOnly: false, startExpanded: false });
+      if (!isInitial && !isSame) {
+        onStudentFocusScreen?.(nextRes);
+      }
     }
     renderProjectorModal();
   }
 
   function minimizeOverlay() {
-    if (localOpenResource && !currentResource) {
-      localOpenResource = null;
-      closeOverlayOnly(true);
-      return;
-    }
     overlayMinimized = true;
     if (overlay) overlay.hidden = true;
-    showToast?.('Матеріал згорнуто — клікніть по 3D-екрану, щоб розгорнути знову');
+    showToast?.('Згорнуто — клікніть по 3D-екрану проєктора, щоб розгорнути знову');
   }
 
   function toggleOverlayFrom3DScreen() {
@@ -441,7 +800,19 @@ export function initProjector({
       if (overlay && !overlay.hidden) {
         minimizeOverlay();
       } else {
-        renderLocalSlideOverlay();
+        renderLocalSlideOverlay(true);
+      }
+      return true;
+    }
+    if (cssActiveResource) {
+      setCss3dMode(cssDisplayMode === 'expanded' ? 'screen3d' : 'expanded');
+      return true;
+    }
+    if (localOpenResource) {
+      if (overlay && !overlay.hidden) {
+        minimizeOverlay();
+      } else {
+        openResourceOverlay(localOpenResource, { isLocalOnly: true });
       }
       return true;
     }
@@ -465,12 +836,12 @@ export function initProjector({
   overlaySlidePrev?.addEventListener('click', () => {
     if (!localSlides.length) return;
     localSlideIndex = (localSlideIndex - 1 + localSlides.length) % localSlides.length;
-    renderLocalSlideOverlay();
+    renderLocalSlideOverlay(true);
   });
   overlaySlideNext?.addEventListener('click', () => {
     if (!localSlides.length) return;
     localSlideIndex = (localSlideIndex + 1) % localSlides.length;
-    renderLocalSlideOverlay();
+    renderLocalSlideOverlay(true);
   });
 
   /* ==================== ВІКНО ПРОЄКТОРА (ДЛЯ ВЧИТЕЛЯ) ==================== */
@@ -553,7 +924,7 @@ export function initProjector({
           showToast?.(
             res.type === 'test'
               ? `Запущено тест для учнів: ${res.title}`
-              : `Показано на екранах: ${res.title}`
+              : `Показано на 3D-екрані: ${res.title}`
           );
         }
       });
@@ -655,8 +1026,8 @@ export function initProjector({
     localSlides = loaded;
     localSlideIndex = 0;
     if (projectorModal) projectorModal.hidden = true;
-    renderLocalSlideOverlay();
-    showToast?.(`Завантажено слайдів у пам’ять: ${loaded.length}`);
+    renderLocalSlideOverlay(false);
+    showToast?.(`Слайд на 3D-екрані (${loaded.length} шт.) — клікніть по екрану, щоб розгорнути`);
   });
 
   projectorScreenShareBtn?.addEventListener('click', async () => {
@@ -691,8 +1062,8 @@ export function initProjector({
       overlayBody?.appendChild(video);
 
       if (projectorModal) projectorModal.hidden = true;
-      overlayMinimized = false;
-      if (overlay) overlay.hidden = false;
+      overlayMinimized = true;
+      if (overlay) overlay.hidden = true;
 
       const [track] = stream.getVideoTracks();
       if (track) {
@@ -703,6 +1074,7 @@ export function initProjector({
         });
       }
       renderProjectorModal();
+      showToast?.('Екран транслюється на 3D-проєктор (клік по екрану розгорне у вікні)');
     } catch {
       showToast?.('Демонстрацію екрана скасовано');
     }
@@ -724,6 +1096,45 @@ export function initProjector({
     if (e.target === projectorModal) closeProjectorModal();
   });
 
+  function resize(width, height) {
+    if (cssDisplayMode !== 'expanded') {
+      cssRenderer.setSize(width, height);
+    }
+  }
+
+  function render3D(camera) {
+    if (!cssActiveResource || !camera) {
+      floatBar.hidden = true;
+      return;
+    }
+    if (cssDisplayMode === 'expanded') {
+      cssCardEl.style.visibility = 'visible';
+      floatBar.hidden = true;
+      return;
+    }
+    const visible = camera.position.z > screenWorldPos.z + 0.08 && !hasBlockingModalOpen();
+    cssCardEl.style.visibility = visible ? 'visible' : 'hidden';
+    if (!visible) {
+      floatBar.hidden = true;
+      return;
+    }
+
+    cssRenderer.render(cssScene, camera);
+
+    // Проєктуємо 2D-панель керування над верхнім краєм 3D-екрана
+    screenProjVec.copy(screenTopWorldPos).project(camera);
+    if (screenProjVec.z >= -1 && screenProjVec.z <= 1) {
+      const rawX = (screenProjVec.x * 0.5 + 0.5) * window.innerWidth;
+      const rawY = (-screenProjVec.y * 0.5 + 0.5) * window.innerHeight;
+      const px = Math.min(Math.max(rawX, 130), window.innerWidth - 130);
+      const py = Math.min(Math.max(rawY - 6, 56), window.innerHeight - 60);
+      floatBar.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      floatBar.hidden = false;
+    } else {
+      floatBar.hidden = true;
+    }
+  }
+
   return {
     openModal: openProjectorModal,
     closeModal: closeProjectorModal,
@@ -732,6 +1143,9 @@ export function initProjector({
     syncFromSession,
     toggleOverlayFrom3DScreen,
     stopAllForClass,
-    hasActiveProjection: () => Boolean(currentResource || localSlides.length || screenStream)
+    render3D,
+    resize,
+    hasActiveProjection: () =>
+      Boolean(currentResource || localOpenResource || cssActiveResource || localSlides.length || screenStream)
   };
 }
