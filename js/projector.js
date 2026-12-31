@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=44';
+} from './sessions.js?v=45';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -243,6 +243,35 @@ export function initProjector({
   cssObject.position.copy(screenWorldPos);
   cssObject.scale.setScalar(1.8 / 720);
   cssScene.add(cssObject);
+
+  // Depth-cutout у WebGL для коректної 3D-оклюзії (щоб аватари й меблі перед екраном перекривали CSS3D-шар)
+  let cutoutMesh = null;
+  if (projectionScreenMesh) {
+    const cutoutMat = new THREE.ShaderMaterial({
+      transparent: false,
+      depthTest: true,
+      depthWrite: true,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      vertexShader: `
+        void main() {
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        void main() {
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
+        }
+      `
+    });
+    cutoutMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.35), cutoutMat);
+    cutoutMesh.position.set(0, 0, 0.004);
+    cutoutMesh.renderOrder = 999;
+    cutoutMesh.visible = false;
+    projectionScreenMesh.add(cutoutMesh);
+  }
 
   // Проєктована 2D-панель над 3D-екраном (завжди чітка й клікабельна без 3D-оклюзії)
   const floatBar = document.createElement('div');
@@ -565,7 +594,8 @@ export function initProjector({
     cssAltBtn.hidden = true;
     floatAltBtn.hidden = true;
     floatBar.hidden = true;
-    cssRenderer.domElement.classList.remove('is-expanded');
+    if (cutoutMesh) cutoutMesh.visible = false;
+    cssRenderer.domElement.classList.remove('is-expanded', 'is-screen-2d');
     cssRenderer.domElement.hidden = true;
     cssBody.innerHTML = '';
   }
@@ -1459,14 +1489,29 @@ export function initProjector({
     }
   }
 
+  function prepareRender(camera) {
+    if (!cutoutMesh) return;
+    const isExp = cssDisplayMode === 'expanded';
+    const isScreenInteractive2D =
+      Boolean(isScreenPresetActive?.()) && Boolean(canInteractWithScreen?.());
+    cutoutMesh.visible =
+      Boolean(cssActiveResource) &&
+      !isExp &&
+      !isScreenInteractive2D &&
+      Boolean(camera && camera.position.z > screenWorldPos.z + 0.08) &&
+      !hasBlockingModalOpen();
+  }
+
   function render3D(camera) {
     if (!cssActiveResource || !camera) {
+      if (cutoutMesh) cutoutMesh.visible = false;
       cssRenderer.domElement.classList.remove('is-screen-2d');
       floatBar.hidden = true;
       return;
     }
     updateCss3dInteractivity();
     if (cssDisplayMode === 'expanded') {
+      if (cutoutMesh) cutoutMesh.visible = false;
       cssRenderer.domElement.classList.remove('is-screen-2d');
       cssCardEl.style.left = '';
       cssCardEl.style.top = '';
@@ -1479,6 +1524,7 @@ export function initProjector({
     const visible = camera.position.z > screenWorldPos.z + 0.08 && !hasBlockingModalOpen();
     cssCardEl.style.visibility = visible ? 'visible' : 'hidden';
     if (!visible) {
+      if (cutoutMesh) cutoutMesh.visible = false;
       cssRenderer.domElement.classList.remove('is-screen-2d');
       floatBar.hidden = true;
       return;
@@ -1534,6 +1580,7 @@ export function initProjector({
     stopLocalProjection,
     stopAllForClass,
     updateCss3dInteractivity,
+    prepareRender,
     render3D,
     resize,
     hasActiveProjection: () =>

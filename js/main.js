@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=44';
-import { initControls } from './controls.js?v=44';
-import { initBoard } from './board.js?v=44';
-import { initJournal } from './journal.js?v=44';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=44';
-import { initNetwork } from './network.js?v=44';
-import { initProjector } from './projector.js?v=44';
+import { buildRoom } from './room.js?v=45';
+import { initControls } from './controls.js?v=45';
+import { initBoard } from './board.js?v=45';
+import { initJournal } from './journal.js?v=45';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=45';
+import { initNetwork } from './network.js?v=45';
+import { initProjector } from './projector.js?v=45';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -19,7 +19,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=44';
+} from './sessions.js?v=45';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -32,9 +32,11 @@ const camera = new THREE.PerspectiveCamera(
 );
 
 const renderer = new THREE.WebGLRenderer({
+  alpha: true,
   antialias: true,
   powerPreference: 'high-performance'
 });
+renderer.setClearColor(0xdbe7e4, 1);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1358,6 +1360,7 @@ function animate() {
   roomData?.updateDecor?.(delta);
   networkState?.update?.(delta);
 
+  projectorState?.prepareRender?.(camera);
   renderer.render(scene, camera);
   projectorState?.render3D?.(camera);
 }
