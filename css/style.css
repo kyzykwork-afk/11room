@@ -1327,3 +1327,28 @@ canvas {
     font-size: 11.5px;
   }
 }
+
+.projector-row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.resource-test-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(29, 77, 112, 0.92);
+  border-bottom: 1px solid rgba(148, 200, 255, 0.4);
+  color: #e6f4ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.resource-test-banner a.hud-btn {
+  text-decoration: none;
+}

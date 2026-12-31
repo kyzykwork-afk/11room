@@ -48,8 +48,8 @@
 - `js/materials.js` — бібліотека процедурних PBR-матеріалів (`MeshStandardMaterial`, процедурні `CanvasTexture` для `map`, `bumpMap`, `roughnessMap`, генератор текстур для стендів-заглушок і м'яких контактних тіней).
 - `js/room.js` — 3D-геометрія кабінету біології та екології №11 (підлога, стіни, виступ, двері, вікна з жалюзі й радіаторами, труби, 15 учнівських парт / 30 місць із `deskTopY`, стіл учителя, екран на тринозі, дошка, 16 стендів, стельові LED-світильники та проєктор, освітлення).
 - `js/decor.js` — навчальні 3D-моделі кабінету (анатомічний скелет людини, акваріум із рибками, клітка з хом'яком у 15с циклі сну/бігу, мікроскоп, 4 види вазонів).
-- `js/controls.js` — керування камерою та навігація (`OrbitControls`, швидкі ракурси, посадка за парту, блокування місця вчителя й ходьби учнів під час уроку, перемикання 1-ї/3-ї особи, оптичний зум, кліки по стендах, вимикачах, журналу, 3D-екрану й аватарах).
-- `js/board.js` — інтерактивний проєкційний екран на тринозі, динамічна зелена класна дошка (дата, тема, нотатки для дошки, підняті руки) та панель монітора вчителя (`updateChalkboard`, `updateTeacherMonitor`, `setScreenPlaceholder`, `setScreenImage`).
+- `js/controls.js` — керування камерою та навігація (`OrbitControls`, швидкі ракурси, посадка за парту, блокування місця вчителя й ходьби учнів під час уроку, перемикання 1-ї/3-ї особи, оптичний зум, кліки по стендах, вимикачах, журналу, клікабельних посиланнях на зеленій дошці, 3D-екрану й аватарах).
+- `js/board.js` — інтерактивний проєкційний екран на тринозі, динамічна зелена класна дошка (дата, тема, нотатки, увімкнені вчителем посилання уроку та кнопка `Домашнє завдання в Classroom`, `hitTestChalkboard`) і панель монітора вчителя.
 - `js/journal.js` — класний журнал на столі вчителя: налаштування уроку (група, дата, тема, нотатки), фіксація присутності за `uid`, двостороння синхронізація з `11room_sessions`, експорт звіту у Word (`.doc`) з таблицею та друк.
 - `js/avatars.js` — конструктор стилізованих 3D-аватарів (`createAvatar`, `normalizeProfile`, `initAvatars`, `initAvatarEditor`), підтримка `?role=teacher`, `?role=student` та `?session=`, збереження профілю у `localStorage` (`11room_profile_v1`).
 - `js/network.js` — мультиплеєр (Firebase Realtime Database) та голосовий чат.
@@ -131,12 +131,13 @@
 ## Схеми `11room_sessions`, `11room_favorite_resources` і синхронізація
 
 - **`11room_sessions`** (масив об'єктів, сумісний із Firebase `sessions/{id}`):
-  - `{ id, group, scheduledAt, topic, boardNotes, classroomUrl, resources: [{ id, title, type, url, note }], status: 'scheduled' | 'active' | 'ended', mode: 'lesson' | 'break', activeResourceId, createdAt }`.
+  - `{ id, group, scheduledAt, topic, boardNotes, classroomUrl, resources: [{ id, title, type, url, note, onBoard }], status: 'scheduled' | 'active' | 'ended', mode: 'lesson' | 'break', activeResourceId, createdAt }`.
   - Одночасно може бути лише один урок зі статусом `'active'`.
 - **`11room_favorite_resources`** (сумісно з `teachers/{uid}/favoriteResources`):
-  - Масив об'єктів `{ id, title, type: 'simulator' | 'youtube' | 'slides' | 'video' | 'link', url, note, createdAt }`.
-- **Міжвкладкова синхронізація:** `BroadcastChannel('11room_sync')` + fallback `window.addEventListener('storage', ...)` синхронізують статус уроку, режим (`Урок`/`Перерва`), `topic`/`boardNotes` та `activeResourceId` між `teacher.html` і відкритими вкладками `index.html`.
-- **`#resource-overlay` та 3D-екран:** при показі матеріалу (`Показати`) на 3D-екрані малюється прев'ю-картка `CanvasTexture` (без зовнішніх запитів, щоб уникнути CORS-tainted canvas), а поверх сцени відкривається адаптивне 2D-вікно (`iframe` для YouTube/Slides/симуляторів, `<video>` для `.mp4`/`.webm`, кнопка `Відкрити в новій вкладці ↗` та `Згорнути до кабінету`).
+  - Масив об'єктів `{ id, title, type: 'simulator' | 'youtube' | 'slides' | 'video' | 'test' | 'link', url, note, createdAt }`.
+- **Клікабельна зелена дошка:** увімкнені вчителем посилання (`onBoard: true`) та обов’язкова кнопка `📘 Домашнє завдання в Classroom` малюються на правій частині дошки й розпізнаються через `hitTestChalkboard(hit.uv)`: Classroom і тести (`test`) відкриваються індивідуально для кожного учасника, а інші посилання вчитель може вивести на спільний 3D-екран класу або учень відкриває локально в `#resource-overlay`.
+- **Міжвкладкова синхронізація:** `BroadcastChannel('11room_sync')` + fallback `window.addEventListener('storage', ...)` синхронізують статус уроку, режим (`Урок`/`Перерва`), `topic`/`boardNotes`, `onBoard` та `activeResourceId` між `teacher.html` і відкритими вкладками `index.html`.
+- **`#resource-overlay` та 3D-екран:** при показі матеріалу (`Показати`) на 3D-екрані малюється прев'ю-картка `CanvasTexture` (без зовнішніх запитів, щоб уникнути CORS-tainted canvas), а поверх сцени відкривається адаптивне 2D-вікно (`iframe` для YouTube/Slides/симуляторів/тестів, `<video>` для `.mp4`/`.webm`, кнопка `Відкрити в новій вкладці ↗` та `Згорнути до кабінету`).
 
 ## Дорожня карта
 

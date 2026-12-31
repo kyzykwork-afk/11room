@@ -9,7 +9,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=38';
+} from './sessions.js?v=39';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -47,6 +47,7 @@ export function initProjector({
   maxAnisotropy = 4,
   getSession,
   getRole,
+  onSessionChange,
   showToast
 } = {}) {
   const defaultScreenMap = projectionScreenMesh?.material?.map || null;
@@ -81,6 +82,7 @@ export function initProjector({
   const overlaySlideCounter = document.getElementById('resource-slide-counter');
 
   let currentResource = null;
+  let localOpenResource = null;
   let overlayMinimized = false;
 
   // Локальні слайди (зберігаються лише в пам'яті)
@@ -168,12 +170,17 @@ export function initProjector({
     }
 
     // Статус-бейдж внизу
-    cardCtx.fillStyle = 'rgba(46, 139, 87, 0.9)';
-    drawRoundedRect(cardCtx, 64, H - 118, 430, 54, 27);
+    const isTest = resource.type === 'test';
+    cardCtx.fillStyle = isTest ? 'rgba(37, 92, 130, 0.92)' : 'rgba(46, 139, 87, 0.9)';
+    drawRoundedRect(cardCtx, 64, H - 118, isTest ? 640 : 430, 54, 27);
     cardCtx.fill();
     cardCtx.fillStyle = '#ffffff';
-    cardCtx.font = '700 25px system-ui, sans-serif';
-    cardCtx.fillText('● Відкрито на екранах учнів', 90, H - 82);
+    cardCtx.font = '700 24px system-ui, sans-serif';
+    cardCtx.fillText(
+      isTest ? '📝 Індивідуальний тест — кожен виконує окремо' : '● Відкрито на екранах учнів',
+      90,
+      H - 82
+    );
 
     cardTex.needsUpdate = true;
     applyScreenTexture(cardTex);
@@ -200,12 +207,15 @@ export function initProjector({
     if (overlayBody) overlayBody.innerHTML = '';
   }
 
-  function updateOverlayTeacherControls() {
+  function updateOverlayTeacherControls(isLocalOnly = false) {
     const isTeacher = getRole?.() === 'teacher';
-    if (overlayStopBtn) overlayStopBtn.hidden = !isTeacher;
+    if (overlayStopBtn) overlayStopBtn.hidden = !isTeacher || isLocalOnly;
+    if (overlayMinimizeBtn) {
+      overlayMinimizeBtn.textContent = isLocalOnly ? 'Закрити' : 'Згорнути до кабінету';
+    }
   }
 
-  function openResourceOverlay(resource) {
+  function openResourceOverlay(resource, { isLocalOnly = false } = {}) {
     if (!overlay || !overlayBody || !resource) return;
     const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
     const embed = buildResourceEmbed(resource);
@@ -217,9 +227,24 @@ export function initProjector({
       overlayNewTabBtn.href = embed.fallbackUrl || resource.url || '#';
       overlayNewTabBtn.hidden = !embed.fallbackUrl;
     }
-    updateOverlayTeacherControls();
+    updateOverlayTeacherControls(isLocalOnly);
 
     clearOverlayMedia();
+
+    if (resource.type === 'test') {
+      const testBar = document.createElement('div');
+      testBar.className = 'resource-test-banner';
+      const testMsg = document.createElement('span');
+      testMsg.textContent = '📝 Індивідуальне тестове завдання: ви виконуєте його окремо на своєму пристрої.';
+      const testBtn = document.createElement('a');
+      testBtn.className = 'hud-btn is-active';
+      testBtn.href = embed.fallbackUrl || '#';
+      testBtn.target = '_blank';
+      testBtn.rel = 'noopener noreferrer';
+      testBtn.textContent = 'Відкрити тест у новій вкладці ↗';
+      testBar.append(testMsg, testBtn);
+      overlayBody.appendChild(testBar);
+    }
 
     if (embed.kind === 'iframe' && embed.src) {
       const wrap = document.createElement('div');
@@ -341,10 +366,17 @@ export function initProjector({
     renderProjectorModal();
   }
 
+  function openLocalResource(resource) {
+    if (!resource) return;
+    localOpenResource = resource;
+    openResourceOverlay(resource, { isLocalOnly: true });
+  }
+
   function showSessionResource(resource) {
     if (!resource) return;
     releaseLocalSlides();
     stopScreenShareOnly();
+    localOpenResource = null;
 
     const session = getSession?.();
     if (session) {
@@ -352,7 +384,7 @@ export function initProjector({
     }
     currentResource = resource;
     drawResourcePreviewCard(resource);
-    openResourceOverlay(resource);
+    openResourceOverlay(resource, { isLocalOnly: false });
     if (projectorModal) projectorModal.hidden = true;
   }
 
@@ -365,23 +397,31 @@ export function initProjector({
       if (currentResource) {
         currentResource = null;
         overlayMinimized = false;
-        closeOverlayOnly(true);
+        if (!localOpenResource) {
+          closeOverlayOnly(true);
+        }
         restoreDefaultScreen();
       }
       renderProjectorModal();
       return;
     }
 
+    localOpenResource = null;
     const isSame = currentResource && currentResource.id === nextRes.id && currentResource.url === nextRes.url;
     currentResource = nextRes;
     drawResourcePreviewCard(nextRes);
     if (!isSame || (!overlayMinimized && overlay?.hidden)) {
-      openResourceOverlay(nextRes);
+      openResourceOverlay(nextRes, { isLocalOnly: false });
     }
     renderProjectorModal();
   }
 
   function minimizeOverlay() {
+    if (localOpenResource && !currentResource) {
+      localOpenResource = null;
+      closeOverlayOnly(true);
+      return;
+    }
     overlayMinimized = true;
     if (overlay) overlay.hidden = true;
     showToast?.('Матеріал згорнуто — клікніть по 3D-екрану, щоб розгорнути знову');
@@ -409,7 +449,7 @@ export function initProjector({
       if (overlay && !overlay.hidden) {
         minimizeOverlay();
       } else {
-        openResourceOverlay(currentResource);
+        openResourceOverlay(currentResource, { isLocalOnly: false });
       }
       return true;
     }
@@ -476,21 +516,50 @@ export function initProjector({
       }`;
       info.append(titleEl, metaEl);
 
+      const btnWrap = document.createElement('div');
+      btnWrap.className = 'projector-row-btns';
+
+      const boardBtn = document.createElement('button');
+      boardBtn.type = 'button';
+      boardBtn.className = `hud-btn${res.onBoard ? ' is-active' : ''}`;
+      boardBtn.textContent = res.onBoard ? '📌 На дошці' : '📌 На дошку';
+      boardBtn.title = res.onBoard ? 'Прибрати з зеленої дошки' : 'Вивести посилання на зелену дошку';
+      boardBtn.addEventListener('click', () => {
+        const nextResources = resources.map((item) =>
+          item.id === res.id ? { ...item, onBoard: !item.onBoard } : item
+        );
+        const updated = updateSession(session.id, { resources: nextResources });
+        if (updated) {
+          onSessionChange?.(updated);
+          renderProjectorModal();
+          showToast?.(
+            !res.onBoard
+              ? `Додано на дошку: ${res.title}`
+              : `Прибрано з дошки: ${res.title}`
+          );
+        }
+      });
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `hud-btn${isShowing ? ' is-active' : ''}`;
-      btn.textContent = isShowing ? 'Зупинити' : 'Показати';
+      btn.textContent = isShowing ? 'Зупинити' : res.type === 'test' ? 'Запустити тест' : 'Показати';
       btn.addEventListener('click', () => {
         if (isShowing) {
           stopAllForClass();
           showToast?.('Показ матеріалу зупинено');
         } else {
           showSessionResource(res);
-          showToast?.(`Показано на екранах: ${res.title}`);
+          showToast?.(
+            res.type === 'test'
+              ? `Запущено тест для учнів: ${res.title}`
+              : `Показано на екранах: ${res.title}`
+          );
         }
       });
 
-      row.append(info, btn);
+      btnWrap.append(boardBtn, btn);
+      row.append(info, btnWrap);
       projectorList.appendChild(row);
     }
   }
@@ -527,13 +596,15 @@ export function initProjector({
           title: fav.title,
           type: fav.type,
           url: fav.url,
-          note: fav.note || ''
+          note: fav.note || '',
+          onBoard: false
         };
         if (session) {
           const updated = updateSession(session.id, {
             resources: [...(session.resources || []), clone]
           });
           if (updated) {
+            onSessionChange?.(updated);
             projectorFavBox.hidden = true;
             renderProjectorModal();
             showToast?.(`Додано до уроку: ${fav.title}`);
@@ -615,7 +686,7 @@ export function initProjector({
       if (overlayTitle) overlayTitle.textContent = 'Екран викладача';
       if (overlaySlideNav) overlaySlideNav.hidden = true;
       if (overlayNewTabBtn) overlayNewTabBtn.hidden = true;
-      updateOverlayTeacherControls();
+      updateOverlayTeacherControls(false);
       clearOverlayMedia();
       overlayBody?.appendChild(video);
 
@@ -656,6 +727,8 @@ export function initProjector({
   return {
     openModal: openProjectorModal,
     closeModal: closeProjectorModal,
+    showSessionResource,
+    openLocalResource,
     syncFromSession,
     toggleOverlayFrom3DScreen,
     stopAllForClass,

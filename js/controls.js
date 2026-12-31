@@ -60,6 +60,8 @@ export function initControls(
     projectionScreenMesh = null,
     onProjectionScreenClick = null,
     hasActiveProjection = () => false,
+    hitTestChalkboard = null,
+    onChalkboardLinkClick = null,
     onBlockedMove = null
   } = {}
 ) {
@@ -551,6 +553,21 @@ export function initControls(
       } else if (obj === projectionScreenMesh && hasActiveProjection()) {
         tipText = '📽️ Відкрити / розгорнути матеріал на екрані';
         shouldHighlight = true;
+      } else if (obj === chalkboardMesh && hitTestChalkboard) {
+        const hitRegion = hitTestChalkboard(hits[0].uv);
+        if (hitRegion) {
+          if (hitRegion.kind === 'classroom') {
+            tipText = '📘 Відкрити домашнє завдання в Classroom ↗';
+          } else if (hitRegion.kind === 'all_resources') {
+            tipText = '📂 Показати всі матеріали на дошці';
+          } else if (hitRegion.resource?.type === 'test') {
+            tipText = `📝 Відкрити тест: ${hitRegion.label}`;
+          } else {
+            tipText = `📎 Відкрити матеріал: ${hitRegion.label}`;
+          }
+        } else if (activeSeat) {
+          tipText = '🔍 Наблизити / віддалити дошку';
+        }
       } else if (activeSeat && boardTargets.includes(obj)) {
         tipText = obj === projectionScreenMesh ? '🔍 Наблизити / віддалити екран' : '🔍 Наблизити / віддалити дошку';
       }
@@ -624,6 +641,18 @@ export function initControls(
       if (standHits.length) {
         openStandModal(standHits[0].object.userData);
         return;
+      }
+    }
+
+    // Клік по кнопці/посиланню на зеленій дошці
+    if (chalkboardMesh && hitTestChalkboard && onChalkboardLinkClick) {
+      const cbHits = raycaster.intersectObject(chalkboardMesh, false);
+      if (cbHits.length) {
+        const hitRegion = hitTestChalkboard(cbHits[0].uv);
+        if (hitRegion) {
+          onChalkboardLinkClick(hitRegion);
+          return;
+        }
       }
     }
 

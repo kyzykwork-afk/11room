@@ -8,6 +8,7 @@ export const RESOURCE_TYPES = [
   { id: 'youtube', label: 'YouTube', icon: '▶️' },
   { id: 'slides', label: 'Презентація', icon: '📊' },
   { id: 'video', label: 'Відео', icon: '🎬' },
+  { id: 'test', label: 'Тест / Контрольна', icon: '📝' },
   { id: 'link', label: 'Вебпосилання', icon: '🔗' }
 ];
 
@@ -64,6 +65,18 @@ export function detectResourceType(rawUrl) {
     if (host.includes('docs.google.com') && path.includes('/presentation')) {
       return 'slides';
     }
+    if (
+      (host.includes('docs.google.com') && path.includes('/forms')) ||
+      host === 'forms.gle' ||
+      host.includes('classtime.com') ||
+      host.includes('naurok.com.ua') ||
+      host.includes('vseosvita.ua') ||
+      host.includes('quizizz.com') ||
+      host.includes('kahoot.it') ||
+      host.includes('kahoot.com')
+    ) {
+      return 'test';
+    }
     if (path.endsWith('.mp4') || path.endsWith('.webm')) {
       return 'video';
     }
@@ -73,6 +86,7 @@ export function detectResourceType(rawUrl) {
   } catch {
     if (val.includes('youtube.com') || val.includes('youtu.be')) return 'youtube';
     if (val.includes('docs.google.com/presentation')) return 'slides';
+    if (val.includes('docs.google.com/forms') || val.includes('forms.gle') || val.includes('naurok') || val.includes('vseosvita') || val.includes('classtime')) return 'test';
     if (/\.(mp4|webm)(\?|#|$)/i.test(val)) return 'video';
     if (val.includes('github.io') || val.includes('kyzyklab.pp.ua')) return 'simulator';
   }
@@ -170,7 +184,8 @@ function sanitizeResource(item = {}) {
     title: String(item.title || '').trim() || 'Навчальний матеріал',
     type,
     url,
-    note: String(item.note || '').trim()
+    note: String(item.note || '').trim(),
+    onBoard: Boolean(item.onBoard)
   };
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RESOURCE_TYPE_MAP } from './sessions.js?v=39';
 
 function wrapLines(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/);
@@ -16,6 +17,37 @@ function wrapLines(ctx, text, maxWidth) {
   }
   if (line) lines.push(line);
   return lines;
+}
+
+function truncateText(ctx, text, maxWidth) {
+  const str = String(text || '');
+  if (ctx.measureText(str).width <= maxWidth) return str;
+  let cut = str;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) {
+    cut = cut.slice(0, -1);
+  }
+  return `${cut}…`;
+}
+
+function drawPill(ctx, x, y, w, h, r, fill, stroke, lineWidth = 1.5) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
 }
 
 function getSystemDateLabel() {
@@ -55,16 +87,33 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     chalkboardMesh.material.needsUpdate = true;
   }
 
+  let lastBoardState = {
+    date: getSystemDateLabel(),
+    topic: '11room • Онлайн-кабінет біології та екології',
+    notes: 'Підготувати зошити. Сьогодні вивчаємо будову клітини та екологічні системи.',
+    raisedHandsCount: 0,
+    classroomUrl: '',
+    boardLinks: []
+  };
+  let clickableRegions = [];
+
   function updateChalkboard(state = {}) {
+    lastBoardState = {
+      ...lastBoardState,
+      ...state
+    };
     const {
       date = getSystemDateLabel(),
       topic = '11room • Онлайн-кабінет біології та екології',
-      notes = 'Підготувати зошити. Сьогодні вивчаємо будову клітини та екологічні системи.',
-      raisedHandsCount = 0
-    } = state;
+      notes = '',
+      raisedHandsCount = 0,
+      classroomUrl = '',
+      boardLinks = []
+    } = lastBoardState;
 
     const w = boardCanvas.width;
     const h = boardCanvas.height;
+    clickableRegions = [];
 
     // Глибоко-зелений матовий фон (#2e4f3b)
     bCtx.fillStyle = '#2e4f3b';
@@ -82,27 +131,27 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
       bCtx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
     }
 
-    // Увесь текст розміщується строго у правій відкритій половині дошки (X >= 544)
-    const leftX = 544;
-    const contentW = w - leftX - 28;
-    let y = 42;
+    // Увесь текст і інтерактив розміщуються строго у правій відкритій половині дошки (X >= 544)
+    const leftX = 576;
+    const contentW = w - leftX - 24;
+    let y = 34;
 
     // Системна дата уроку + компактний лічильник піднятих рук справа
-    bCtx.fillStyle = 'rgba(235, 245, 238, 0.9)';
-    bCtx.font = '600 20px system-ui, -apple-system, sans-serif';
+    bCtx.fillStyle = 'rgba(235, 245, 238, 0.92)';
+    bCtx.font = '600 18px system-ui, -apple-system, sans-serif';
     bCtx.textAlign = 'left';
     bCtx.fillText(`Дата: ${date}`, leftX, y);
 
     if (raisedHandsCount > 0) {
       bCtx.fillStyle = '#ffe082';
-      bCtx.font = '700 20px system-ui, -apple-system, sans-serif';
+      bCtx.font = '700 18px system-ui, -apple-system, sans-serif';
       bCtx.textAlign = 'right';
       bCtx.fillText(`✋ ${raisedHandsCount}`, w - 28, y);
       bCtx.textAlign = 'left';
     }
 
     // Розділювач крейдою
-    y += 14;
+    y += 12;
     bCtx.strokeStyle = 'rgba(235, 245, 238, 0.28)';
     bCtx.lineWidth = 2;
     bCtx.beginPath();
@@ -110,34 +159,141 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     bCtx.lineTo(w - 28, y);
     bCtx.stroke();
 
-    // Тема уроку (більше вільного місця та більший шрифт)
-    y += 34;
+    // Тема уроку
+    y += 26;
     bCtx.fillStyle = '#c8ebd5';
-    bCtx.font = '700 18px system-ui, -apple-system, sans-serif';
+    bCtx.font = '700 14px system-ui, -apple-system, sans-serif';
     bCtx.fillText('ТЕМА УРОКУ:', leftX, y);
 
-    y += 32;
+    y += 25;
     bCtx.fillStyle = '#ffffff';
-    bCtx.font = '700 25px system-ui, -apple-system, sans-serif';
-    const topicLines = wrapLines(bCtx, topic, contentW).slice(0, 4);
+    bCtx.font = '700 21px system-ui, -apple-system, sans-serif';
+    const linksList = Array.isArray(boardLinks) ? boardLinks : [];
+    const maxTopicLines = linksList.length > 0 ? 2 : 3;
+    const topicLines = wrapLines(bCtx, topic, contentW).slice(0, maxTopicLines);
     for (const line of topicLines) {
       bCtx.fillText(line, leftX, y);
-      y += 32;
+      y += 25;
     }
 
     // Нотатки
     if (notes) {
-      y += 16;
+      y += 4;
       bCtx.fillStyle = 'rgba(235, 245, 238, 0.88)';
-      bCtx.font = '500 18px system-ui, -apple-system, sans-serif';
-      const noteLines = wrapLines(bCtx, `Нотатки: ${notes}`, contentW).slice(0, 3);
+      bCtx.font = '500 15px system-ui, -apple-system, sans-serif';
+      const maxNoteLines = linksList.length > 0 ? 2 : 3;
+      const noteLines = wrapLines(bCtx, `Нотатки: ${notes}`, contentW).slice(0, maxNoteLines);
       for (const line of noteLines) {
         bCtx.fillText(line, leftX, y);
-        y += 24;
+        y += 20;
       }
     }
 
+    // Посилання, увімкнені вчителем на дошці
+    const classroomBtnH = 34;
+    const classroomBtnY = h - 54; // 330 (чисто над крейдою на полиці)
+    const maxLinksBottom = classroomBtnY - 8; // 322
+    if (linksList.length > 0 && y + 48 <= maxLinksBottom) {
+      y += 14;
+      bCtx.fillStyle = '#b9e3ca';
+      bCtx.font = '700 13px system-ui, -apple-system, sans-serif';
+      bCtx.fillText('МАТЕРІАЛИ УРОКУ (НАТИСНІТЬ):', leftX, y);
+      y += 10;
+
+      const rowH = 26;
+      const rowStep = 31;
+      const maxRows = Math.max(1, Math.floor((maxLinksBottom - y + 5) / rowStep));
+      const overflow = linksList.length > maxRows;
+      const visibleCount = overflow ? Math.max(1, maxRows - 1) : linksList.length;
+
+      for (let i = 0; i < visibleCount; i++) {
+        const res = linksList[i];
+        const rowY = y + i * rowStep;
+        const typeMeta = RESOURCE_TYPE_MAP[res.type] || RESOURCE_TYPE_MAP.link;
+        const isTest = res.type === 'test';
+        const fill = isTest ? 'rgba(42, 74, 114, 0.88)' : 'rgba(24, 58, 41, 0.86)';
+        const stroke = isTest ? 'rgba(148, 200, 255, 0.78)' : 'rgba(138, 232, 179, 0.68)';
+
+        drawPill(bCtx, leftX, rowY, contentW, rowH, 7, fill, stroke, 1.5);
+        bCtx.font = '600 14px system-ui, -apple-system, sans-serif';
+        bCtx.fillStyle = '#f3fbf7';
+        const label = truncateText(bCtx, `${typeMeta.icon} ${res.title}`, contentW - 102);
+        bCtx.fillText(label, leftX + 10, rowY + 18);
+
+        bCtx.textAlign = 'right';
+        bCtx.fillStyle = isTest ? '#bfe0ff' : '#9eecc0';
+        bCtx.fillText(isTest ? 'Тест ↗' : 'Відкрити ↗', leftX + contentW - 10, rowY + 18);
+        bCtx.textAlign = 'left';
+
+        clickableRegions.push({
+          x: leftX,
+          y: rowY,
+          w: contentW,
+          h: rowH,
+          kind: 'resource',
+          label: res.title,
+          url: res.url,
+          resource: res
+        });
+      }
+
+      if (overflow) {
+        const moreY = y + visibleCount * rowStep;
+        drawPill(bCtx, leftX, moreY, contentW, rowH, 7, 'rgba(30, 68, 49, 0.92)', 'rgba(190, 235, 209, 0.6)', 1.5);
+        bCtx.font = '700 14px system-ui, -apple-system, sans-serif';
+        bCtx.fillStyle = '#e7f9ef';
+        bCtx.textAlign = 'center';
+        bCtx.fillText(`📂 Усі матеріали на дошці (${linksList.length})`, leftX + contentW / 2, moreY + 18);
+        bCtx.textAlign = 'left';
+
+        clickableRegions.push({
+          x: leftX,
+          y: moreY,
+          w: contentW,
+          h: rowH,
+          kind: 'all_resources',
+          label: `Усі матеріали (${linksList.length})`
+        });
+      }
+    }
+
+    // Обов’язкова кнопка «Домашнє завдання в Classroom» внизу дошки
+    const hasClassroom = Boolean(classroomUrl);
+    const crFill = hasClassroom ? '#1d6944' : 'rgba(34, 62, 47, 0.72)';
+    const crStroke = hasClassroom ? '#7beaa8' : 'rgba(200, 235, 213, 0.42)';
+    drawPill(bCtx, leftX, classroomBtnY, contentW, classroomBtnH, 8, crFill, crStroke, 1.8);
+    bCtx.font = '700 15px system-ui, -apple-system, sans-serif';
+    bCtx.fillStyle = hasClassroom ? '#ffffff' : 'rgba(224, 240, 231, 0.8)';
+    bCtx.textAlign = 'center';
+    bCtx.fillText(
+      hasClassroom ? '📘 Домашнє завдання в Classroom ↗' : '📘 Домашнє завдання в Classroom',
+      leftX + contentW / 2,
+      classroomBtnY + 22
+    );
+    bCtx.textAlign = 'left';
+
+    clickableRegions.push({
+      x: leftX,
+      y: classroomBtnY,
+      w: contentW,
+      h: classroomBtnH,
+      kind: 'classroom',
+      label: 'Домашнє завдання в Classroom',
+      url: classroomUrl || ''
+    });
+
     boardTex.needsUpdate = true;
+  }
+
+  function hitTestChalkboard(uv) {
+    if (!uv || !clickableRegions.length) return null;
+    const cx = uv.x * boardCanvas.width;
+    const cy = (1 - uv.y) * boardCanvas.height;
+    return (
+      clickableRegions.find(
+        (r) => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h
+      ) || null
+    );
   }
 
   // --- 2. Монітор учителя (512×320) — статистика відвідування та підняті руки ---
@@ -338,6 +494,7 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
 
   return {
     updateChalkboard,
+    hitTestChalkboard,
     updateTeacherMonitor,
     setScreenPlaceholder,
     setScreenImage,

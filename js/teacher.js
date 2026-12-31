@@ -22,7 +22,7 @@ import {
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=38';
+} from './sessions.js?v=39';
 
 const doorStage = document.getElementById('door-stage');
 const doorLeaf = document.getElementById('door-leaf');
@@ -54,6 +54,7 @@ const resTitleInput = document.getElementById('res-title');
 const resTypeSelect = document.getElementById('res-type');
 const resUrlInput = document.getElementById('res-url');
 const resNoteInput = document.getElementById('res-note');
+const resOnBoardInput = document.getElementById('res-on-board');
 const btnAddResource = document.getElementById('btn-add-resource');
 const btnCancelResourceEdit = document.getElementById('btn-cancel-resource-edit');
 const btnOpenFavPicker = document.getElementById('btn-open-fav-picker');
@@ -194,6 +195,7 @@ function resetResourceBuilder() {
   if (resUrlInput) resUrlInput.value = '';
   if (resTypeSelect) resTypeSelect.value = 'link';
   if (resNoteInput) resNoteInput.value = '';
+  if (resOnBoardInput) resOnBoardInput.checked = false;
   if (btnAddResource) btnAddResource.textContent = 'Додати ресурс';
   if (btnCancelResourceEdit) btnCancelResourceEdit.hidden = true;
 }
@@ -329,6 +331,16 @@ function renderDraftResources() {
       showToast('Додано в «Мої улюблені ресурси»');
     });
 
+    const boardBtn = document.createElement('button');
+    boardBtn.type = 'button';
+    boardBtn.className = `icon-btn${res.onBoard ? ' is-board-on' : ''}`;
+    boardBtn.textContent = '📌';
+    boardBtn.title = res.onBoard ? 'Виведено на дошку (натисніть, щоб прибрати)' : 'Вивести посилання на дошку';
+    boardBtn.addEventListener('click', () => {
+      draftResources[idx].onBoard = !draftResources[idx].onBoard;
+      renderDraftResources();
+    });
+
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'icon-btn';
@@ -341,6 +353,7 @@ function renderDraftResources() {
       if (resUrlInput) resUrlInput.value = res.url;
       if (resTypeSelect) resTypeSelect.value = res.type;
       if (resNoteInput) resNoteInput.value = res.note || '';
+      if (resOnBoardInput) resOnBoardInput.checked = Boolean(res.onBoard);
       if (btnAddResource) btnAddResource.textContent = 'Зберегти ресурс';
       if (btnCancelResourceEdit) btnCancelResourceEdit.hidden = false;
       resTitleInput?.focus();
@@ -357,7 +370,7 @@ function renderDraftResources() {
       renderDraftResources();
     });
 
-    actions.append(upBtn, downBtn, starBtn, editBtn, delBtn);
+    actions.append(upBtn, downBtn, boardBtn, starBtn, editBtn, delBtn);
     row.append(info, actions);
     lessonResourcesList.appendChild(row);
   });
@@ -368,6 +381,7 @@ btnAddResource?.addEventListener('click', () => {
   const url = (resUrlInput?.value || '').trim();
   const type = resTypeSelect?.value || detectResourceType(url);
   const note = (resNoteInput?.value || '').trim();
+  const onBoard = Boolean(resOnBoardInput?.checked);
 
   if (!url || !isValidHttpUrl(url)) {
     showFormError('Вкажіть коректний URL ресурсу (починається з https:// або http://)');
@@ -381,7 +395,8 @@ btnAddResource?.addEventListener('click', () => {
     title: title || getResourceDomain(url),
     type,
     url,
-    note
+    note,
+    onBoard
   };
 
   if (editingResourceIdx >= 0) {

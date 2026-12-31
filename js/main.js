@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=38';
-import { initControls } from './controls.js?v=38';
-import { initBoard } from './board.js?v=38';
-import { initJournal } from './journal.js?v=38';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=38';
-import { initNetwork } from './network.js?v=38';
-import { initProjector } from './projector.js?v=38';
+import { buildRoom } from './room.js?v=39';
+import { initControls } from './controls.js?v=39';
+import { initBoard } from './board.js?v=39';
+import { initJournal } from './journal.js?v=39';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=39';
+import { initNetwork } from './network.js?v=39';
+import { initProjector } from './projector.js?v=39';
 import {
   formatDateTimeUk,
   getSessionById,
@@ -14,7 +14,7 @@ import {
   setSessionStatus,
   subscribeSync,
   updateSession
-} from './sessions.js?v=38';
+} from './sessions.js?v=39';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -316,11 +316,15 @@ function syncBoardAndMonitor() {
   const speakingName = speakingAvatar?.profile?.displayName || null;
   const jState = journalState?.getState?.();
 
+  const boardLinks = (activeSession?.resources || []).filter((r) => r.onBoard);
+
   boardState?.updateChalkboard({
     date: jState?.date,
     topic: jState?.topic,
     notes: jState?.notes,
-    raisedHandsCount: raisedHands.length
+    raisedHandsCount: raisedHands.length,
+    classroomUrl: activeSession?.classroomUrl || '',
+    boardLinks
   });
   boardState?.updateTeacherMonitor({
     visits: journalState?.getVisitsCount?.() || 0,
@@ -575,11 +579,96 @@ try {
     }
   });
 
+  const boardLinksModal = document.getElementById('board-links-modal');
+  const boardLinksClose = document.getElementById('board-links-close');
+  const boardLinksList = document.getElementById('board-links-list');
+
+  function openResourceFromBoardOrModal(res) {
+    if (!res) return;
+    if (res.type === 'test') {
+      projectorState?.openLocalResource(res);
+      return;
+    }
+    const isTeacher = userProfile?.role === 'teacher' || (!userProfile && requestedRole === 'teacher');
+    if (isTeacher) {
+      projectorState?.showSessionResource(res);
+      controlsState?.showToast?.(`Показано на екрані класу: ${res.title}`);
+    } else {
+      projectorState?.openLocalResource(res);
+    }
+  }
+
+  function openBoardLinksModal() {
+    if (!boardLinksModal || !boardLinksList) return;
+    const links = (activeSession?.resources || []).filter((r) => r.onBoard);
+    boardLinksList.innerHTML = '';
+
+    if (activeSession?.classroomUrl) {
+      const crRow = document.createElement('div');
+      crRow.className = 'projector-res-row';
+      const crInfo = document.createElement('div');
+      crInfo.className = 'projector-res-info';
+      const crTitle = document.createElement('div');
+      crTitle.className = 'projector-res-title';
+      crTitle.textContent = '📘 Домашнє завдання в Classroom';
+      crInfo.appendChild(crTitle);
+      const crBtn = document.createElement('a');
+      crBtn.className = 'hud-btn is-active';
+      crBtn.href = activeSession.classroomUrl;
+      crBtn.target = '_blank';
+      crBtn.rel = 'noopener noreferrer';
+      crBtn.style.textDecoration = 'none';
+      crBtn.textContent = 'Відкрити ↗';
+      crRow.append(crInfo, crBtn);
+      boardLinksList.appendChild(crRow);
+    }
+
+    if (!links.length) {
+      const empty = document.createElement('div');
+      empty.className = 'projector-empty';
+      empty.textContent = 'Учитель ще не вивів додаткові посилання на дошку.';
+      boardLinksList.appendChild(empty);
+    } else {
+      for (const res of links) {
+        const row = document.createElement('div');
+        row.className = 'projector-res-row';
+        const info = document.createElement('div');
+        info.className = 'projector-res-info';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'projector-res-title';
+        titleEl.textContent = `${res.type === 'test' ? '📝' : '📎'} ${res.title}`;
+        info.appendChild(titleEl);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hud-btn is-active';
+        btn.textContent = res.type === 'test' ? 'Відкрити тест' : 'Відкрити';
+        btn.addEventListener('click', () => {
+          boardLinksModal.hidden = true;
+          openResourceFromBoardOrModal(res);
+        });
+        row.append(info, btn);
+        boardLinksList.appendChild(row);
+      }
+    }
+    boardLinksModal.hidden = false;
+  }
+
+  boardLinksClose?.addEventListener('click', () => {
+    if (boardLinksModal) boardLinksModal.hidden = true;
+  });
+  boardLinksModal?.addEventListener('click', (e) => {
+    if (e.target === boardLinksModal) boardLinksModal.hidden = true;
+  });
+
   projectorState = initProjector({
     projectionScreenMesh: roomData.projectionScreenMesh,
     maxAnisotropy,
     getSession: () => activeSession,
     getRole: () => userProfile?.role || (requestedRole === 'teacher' ? 'teacher' : 'student'),
+    onSessionChange: (updated) => {
+      activeSession = updated;
+      syncBoardAndMonitor();
+    },
     showToast: (msg) => controlsState?.showToast?.(msg)
   });
 
@@ -633,6 +722,25 @@ try {
     },
     onProjectionScreenClick: () => projectorState?.toggleOverlayFrom3DScreen?.() || false,
     hasActiveProjection: () => projectorState?.hasActiveProjection?.() || false,
+    hitTestChalkboard: (uv) => boardState?.hitTestChalkboard?.(uv) || null,
+    onChalkboardLinkClick: (region) => {
+      if (!region) return;
+      if (region.kind === 'classroom') {
+        if (activeSession?.classroomUrl) {
+          window.open(activeSession.classroomUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          controlsState?.showToast?.('Посилання на Google Classroom для цього уроку ще не додано');
+        }
+        return;
+      }
+      if (region.kind === 'all_resources') {
+        openBoardLinksModal();
+        return;
+      }
+      if (region.kind === 'resource' && region.resource) {
+        openResourceFromBoardOrModal(region.resource);
+      }
+    },
     onSeatSelect: (seat) => {
       if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
         return { ok: false, reason: 'Місце викладача недоступне' };
