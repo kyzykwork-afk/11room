@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=43';
+} from './sessions.js?v=44';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -286,6 +286,10 @@ export function initProjector({
 
   const screenTopWorldPos = screenWorldPos.clone().add(new THREE.Vector3(0, 0.72, 0));
   const screenProjVec = new THREE.Vector3();
+  const screenCornerTL = screenWorldPos.clone().add(new THREE.Vector3(-0.90, 0.675, 0));
+  const screenCornerBR = screenWorldPos.clone().add(new THREE.Vector3(0.90, -0.675, 0));
+  const projTL = new THREE.Vector3();
+  const projBR = new THREE.Vector3();
 
   const projectorModal = document.getElementById('projector-modal');
   const projectorClose = document.getElementById('projector-modal-close');
@@ -1457,11 +1461,17 @@ export function initProjector({
 
   function render3D(camera) {
     if (!cssActiveResource || !camera) {
+      cssRenderer.domElement.classList.remove('is-screen-2d');
       floatBar.hidden = true;
       return;
     }
     updateCss3dInteractivity();
     if (cssDisplayMode === 'expanded') {
+      cssRenderer.domElement.classList.remove('is-screen-2d');
+      cssCardEl.style.left = '';
+      cssCardEl.style.top = '';
+      cssCardEl.style.width = '';
+      cssCardEl.style.height = '';
       cssCardEl.style.visibility = 'visible';
       floatBar.hidden = true;
       return;
@@ -1469,12 +1479,36 @@ export function initProjector({
     const visible = camera.position.z > screenWorldPos.z + 0.08 && !hasBlockingModalOpen();
     cssCardEl.style.visibility = visible ? 'visible' : 'hidden';
     if (!visible) {
+      cssRenderer.domElement.classList.remove('is-screen-2d');
       floatBar.hidden = true;
       return;
     }
 
-    cssRenderer.render(cssScene, camera);
-    updateCss3dInteractivity();
+    const isScreen2D = Boolean(isScreenPresetActive?.());
+    cssRenderer.domElement.classList.toggle('is-screen-2d', isScreen2D);
+
+    if (isScreen2D) {
+      projTL.copy(screenCornerTL).project(camera);
+      projBR.copy(screenCornerBR).project(camera);
+      const x1 = (projTL.x * 0.5 + 0.5) * window.innerWidth;
+      const y1 = (-projTL.y * 0.5 + 0.5) * window.innerHeight;
+      const x2 = (projBR.x * 0.5 + 0.5) * window.innerWidth;
+      const y2 = (-projBR.y * 0.5 + 0.5) * window.innerHeight;
+      const boxW = Math.max(200, Math.round(x2 - x1));
+      const boxH = Math.max(150, Math.round(y2 - y1));
+      cssCardEl.style.left = `${Math.round(x1)}px`;
+      cssCardEl.style.top = `${Math.round(y1)}px`;
+      cssCardEl.style.width = `${boxW}px`;
+      cssCardEl.style.height = `${boxH}px`;
+      updateCss3dInteractivity();
+    } else {
+      cssCardEl.style.left = '';
+      cssCardEl.style.top = '';
+      cssCardEl.style.width = '';
+      cssCardEl.style.height = '';
+      cssRenderer.render(cssScene, camera);
+      updateCss3dInteractivity();
+    }
 
     // Проєктуємо 2D-панель керування над верхнім краєм 3D-екрана
     screenProjVec.copy(screenTopWorldPos).project(camera);

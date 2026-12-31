@@ -1498,6 +1498,26 @@ body > canvas {
   background: #000000;
 }
 
+/* Прямий інтерактивний режим кнопки «Екран»: пласка 2D-проєкція без CSS 3D matrix3d для надійних кліків у iframe */
+.css3d-layer.is-screen-2d {
+  perspective: none !important;
+}
+
+.css3d-layer.is-screen-2d > div,
+.css3d-layer.is-screen-2d > div > div {
+  perspective: none !important;
+  transform: none !important;
+  transform-style: flat !important;
+  position: fixed !important;
+  inset: 0 !important;
+}
+
+.css3d-layer.is-screen-2d .css3d-screen-card {
+  position: fixed !important;
+  transform: none !important;
+  margin: 0 !important;
+}
+
 /* Повноекранний (розгорнутий) режим без перезавантаження iframe */
 .css3d-layer.is-expanded {
   z-index: 42 !important;

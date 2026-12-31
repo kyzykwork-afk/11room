@@ -1,5 +1,9 @@
 /* Спільні стилі модалки 3D-конструктора аватара для Консолі учня та Консолі вчителя */
 
+[hidden] {
+  display: none !important;
+}
+
 .stand-modal {
   position: fixed;
   inset: 0;
@@ -118,7 +122,7 @@
   gap: 16px;
   padding: 14px 16px;
   overflow: hidden;
-  max-height: 85vh;
+  max-height: calc(92vh - 60px);
   color: #eef5f1;
 }
 
@@ -171,6 +175,8 @@
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .avatar-tabs {
@@ -193,8 +199,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 215px;
-  max-height: 56vh;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 52vh;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -323,9 +330,15 @@
 @media (max-width: 640px) {
   .avatar-editor-body {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto;
     gap: 10px;
     padding: 10px 12px;
+    overflow-y: auto;
+  }
+
+  .avatar-form {
+    height: auto;
+    overflow: visible;
   }
 
   .avatar-preview-wrap {
@@ -339,7 +352,8 @@
   }
 
   .avatar-tab-panel {
-    max-height: 30vh;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .swatch-row {

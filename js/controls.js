@@ -584,7 +584,11 @@ export function initControls(
         tipText = getSeatHoverLabel?.(seat) || (seat ? `🪑 Сісти: ${seat.label}` : '');
         shouldHighlight = true;
       } else if (obj === projectionScreenMesh && hasActiveProjection()) {
-        tipText = '📽️ Для керування екраном натисніть кнопку «Екран»';
+        if (activePreset !== 'board') {
+          tipText = '📽️ Для керування екраном натисніть кнопку «Екран»';
+        } else {
+          tipText = '👁️ Показ веде вчитель';
+        }
       } else if (obj === chalkboardMesh && hitTestChalkboard) {
         const hitRegion = hitTestChalkboard(hits[0].uv);
         if (hitRegion) {
