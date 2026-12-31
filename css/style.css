@@ -1579,3 +1579,31 @@ body > canvas {
   padding: 1px 4px;
   border-radius: 4px;
 }
+
+.projector-quick-url-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.projector-quick-url-row .avatar-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.projector-quick-url-row .hud-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.css3d-alt-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .projector-quick-url-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

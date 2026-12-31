@@ -52,6 +52,47 @@ export function isValidHttpsOrEmpty(raw) {
   }
 }
 
+export function extractGoogleDriveFileId(rawUrl) {
+  try {
+    const u = new URL((rawUrl || '').trim());
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname;
+
+    if (host.includes('docs.google.com')) {
+      const pubMatch = path.match(/\/presentation\/d\/e\/([a-zA-Z0-9_-]{10,})/);
+      if (pubMatch?.[1]) {
+        return { id: pubMatch[1], isPublished: true, sourceHost: 'docs' };
+      }
+      if (path.includes('/presentation')) {
+        const docMatch = path.match(/\/presentation\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/);
+        if (docMatch?.[1]) {
+          return { id: docMatch[1], isPublished: false, sourceHost: 'docs' };
+        }
+      }
+      if (path.includes('/viewer')) {
+        const srcId = u.searchParams.get('srcid');
+        if (srcId && /^[a-zA-Z0-9_-]{10,}$/.test(srcId)) {
+          return { id: srcId, isPublished: false, sourceHost: 'drive' };
+        }
+      }
+    }
+
+    if (host === 'drive.google.com' || host.endsWith('.drive.google.com')) {
+      const fileMatch = path.match(/\/(?:u\/\d+\/)?file\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (fileMatch?.[1]) {
+        return { id: fileMatch[1], isPublished: false, sourceHost: 'drive' };
+      }
+      const queryId = u.searchParams.get('id');
+      if (queryId && /^[a-zA-Z0-9_-]{10,}$/.test(queryId)) {
+        return { id: queryId, isPublished: false, sourceHost: 'drive' };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function detectResourceType(rawUrl) {
   const val = (rawUrl || '').trim().toLowerCase();
   if (!val) return 'link';
@@ -62,7 +103,10 @@ export function detectResourceType(rawUrl) {
     if (host.includes('youtube.com') || host === 'youtu.be' || host.endsWith('.youtu.be')) {
       return 'youtube';
     }
-    if (host.includes('docs.google.com') && path.includes('/presentation')) {
+    if (
+      (host.includes('docs.google.com') && path.includes('/presentation')) ||
+      extractGoogleDriveFileId(rawUrl)
+    ) {
       return 'slides';
     }
     if (
@@ -85,7 +129,7 @@ export function detectResourceType(rawUrl) {
     }
   } catch {
     if (val.includes('youtube.com') || val.includes('youtu.be')) return 'youtube';
-    if (val.includes('docs.google.com/presentation')) return 'slides';
+    if (val.includes('docs.google.com/presentation') || val.includes('drive.google.com/file/d/') || val.includes('drive.google.com/open?id=')) return 'slides';
     if (val.includes('docs.google.com/forms') || val.includes('forms.gle') || val.includes('naurok') || val.includes('vseosvita') || val.includes('classtime')) return 'test';
     if (/\.(mp4|webm)(\?|#|$)/i.test(val)) return 'video';
     if (val.includes('github.io') || val.includes('kyzyklab.pp.ua')) return 'simulator';
@@ -121,24 +165,46 @@ export function extractYouTubeId(rawUrl) {
 }
 
 export function buildGoogleSlidesEmbedUrl(rawUrl) {
-  try {
-    const u = new URL(rawUrl);
-    if (!u.hostname.includes('docs.google.com') || !u.pathname.includes('/presentation')) {
-      return rawUrl;
+  const driveInfo = extractGoogleDriveFileId(rawUrl);
+  if (driveInfo) {
+    if (driveInfo.isPublished) {
+      return `https://docs.google.com/presentation/d/e/${encodeURIComponent(driveInfo.id)}/embed?start=false&loop=false&delayms=3000`;
     }
-    if (u.pathname.includes('/embed')) return rawUrl;
-    const match = u.pathname.match(/\/presentation\/d\/([^/]+)/);
-    if (match && match[1]) {
-      return `https://docs.google.com/presentation/d/${match[1]}/embed?start=false&loop=false&delayms=3000`;
+    if (driveInfo.sourceHost === 'drive') {
+      return `https://drive.google.com/file/d/${encodeURIComponent(driveInfo.id)}/preview`;
     }
-  } catch {
-    return rawUrl;
+    return `https://docs.google.com/presentation/d/${encodeURIComponent(driveInfo.id)}/embed?start=false&loop=false&delayms=3000`;
   }
   return rawUrl;
 }
 
+export function buildGoogleDriveEmbedAlternatives(rawUrl) {
+  const driveInfo = extractGoogleDriveFileId(rawUrl);
+  if (!driveInfo) return [];
+  const safeId = encodeURIComponent(driveInfo.id);
+  if (driveInfo.isPublished) {
+    return [
+      {
+        label: 'Google Slides',
+        src: `https://docs.google.com/presentation/d/e/${safeId}/embed?start=false&loop=false&delayms=3000`
+      }
+    ];
+  }
+  const slidesOpt = {
+    label: 'Google Slides',
+    src: `https://docs.google.com/presentation/d/${safeId}/embed?start=false&loop=false&delayms=3000`
+  };
+  const driveOpt = {
+    label: 'Drive Preview',
+    src: `https://drive.google.com/file/d/${safeId}/preview`
+  };
+  return driveInfo.sourceHost === 'drive'
+    ? [driveOpt, slidesOpt]
+    : [slidesOpt, driveOpt];
+}
+
 export function buildResourceEmbed(resource) {
-  if (!resource) return { kind: 'link', src: '', fallbackUrl: '', domain: '' };
+  if (!resource) return { kind: 'link', src: '', fallbackUrl: '', domain: '', alternatives: [] };
   const rawUrl = (resource.url || '').trim();
   const domain = getResourceDomain(rawUrl);
 
@@ -149,31 +215,35 @@ export function buildResourceEmbed(resource) {
         kind: 'iframe',
         src: `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?rel=0`,
         fallbackUrl: rawUrl,
-        domain
+        domain,
+        alternatives: []
       };
     }
   }
 
-  if (resource.type === 'slides') {
+  const driveAlternatives = buildGoogleDriveEmbedAlternatives(rawUrl);
+  if (resource.type === 'slides' || driveAlternatives.length > 0) {
+    const src = driveAlternatives[0]?.src || buildGoogleSlidesEmbedUrl(rawUrl);
     return {
       kind: 'iframe',
-      src: buildGoogleSlidesEmbedUrl(rawUrl),
+      src,
       fallbackUrl: rawUrl,
-      domain
+      domain,
+      alternatives: driveAlternatives
     };
   }
 
   if (resource.type === 'video') {
     if (isValidHttpUrl(rawUrl) || rawUrl.startsWith('blob:')) {
-      return { kind: 'video', src: rawUrl, fallbackUrl: rawUrl, domain };
+      return { kind: 'video', src: rawUrl, fallbackUrl: rawUrl, domain, alternatives: [] };
     }
-    return { kind: 'link', src: '', fallbackUrl: rawUrl, domain };
+    return { kind: 'link', src: '', fallbackUrl: rawUrl, domain, alternatives: [] };
   }
 
   if (isValidHttpUrl(rawUrl)) {
-    return { kind: 'iframe', src: rawUrl, fallbackUrl: rawUrl, domain };
+    return { kind: 'iframe', src: rawUrl, fallbackUrl: rawUrl, domain, alternatives: [] };
   }
-  return { kind: 'link', src: '', fallbackUrl: rawUrl, domain };
+  return { kind: 'link', src: '', fallbackUrl: rawUrl, domain, alternatives: [] };
 }
 
 function sanitizeResource(item = {}) {

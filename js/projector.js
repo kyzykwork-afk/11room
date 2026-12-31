@@ -4,6 +4,8 @@ import {
   RESOURCE_TYPE_MAP,
   addFavorite,
   buildResourceEmbed,
+  detectResourceType,
+  extractGoogleDriveFileId,
   extractYouTubeId,
   findFavoriteByUrl,
   getFavorites,
@@ -11,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=41';
+} from './sessions.js?v=42';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -193,6 +195,13 @@ export function initProjector({
   const cssActions = document.createElement('div');
   cssActions.className = 'css3d-screen-actions';
 
+  const cssAltBtn = document.createElement('button');
+  cssAltBtn.type = 'button';
+  cssAltBtn.id = 'css3d-alt-btn';
+  cssAltBtn.className = 'hud-btn css3d-alt-btn';
+  cssAltBtn.hidden = true;
+  cssAltBtn.title = 'Перемкнути режим вбудовування (Slides / Drive Preview / Viewer)';
+
   const cssExpandBtn = document.createElement('button');
   cssExpandBtn.type = 'button';
   cssExpandBtn.id = 'css3d-expand-btn';
@@ -214,7 +223,7 @@ export function initProjector({
   cssStopBtn.textContent = '⏹️';
   cssStopBtn.title = 'Зупинити показ';
 
-  cssActions.append(cssExpandBtn, cssNewTabLink, cssStopBtn);
+  cssActions.append(cssAltBtn, cssExpandBtn, cssNewTabLink, cssStopBtn);
   cssHead.append(cssMetaWrap, cssActions);
 
   const cssBody = document.createElement('div');
@@ -242,6 +251,13 @@ export function initProjector({
   const floatTitle = document.createElement('span');
   floatTitle.className = 'css3d-float-title';
 
+  const floatAltBtn = document.createElement('button');
+  floatAltBtn.type = 'button';
+  floatAltBtn.id = 'css3d-float-alt';
+  floatAltBtn.className = 'hud-btn css3d-alt-btn';
+  floatAltBtn.hidden = true;
+  floatAltBtn.title = 'Перемкнути режим вбудовування (Slides / Drive Preview / Viewer)';
+
   const floatExpandBtn = document.createElement('button');
   floatExpandBtn.type = 'button';
   floatExpandBtn.id = 'css3d-float-expand';
@@ -263,7 +279,7 @@ export function initProjector({
   floatStopBtn.textContent = '⏹️';
   floatStopBtn.title = 'Зупинити показ';
 
-  floatBar.append(floatTitle, floatExpandBtn, floatNewTabLink, floatStopBtn);
+  floatBar.append(floatTitle, floatAltBtn, floatExpandBtn, floatNewTabLink, floatStopBtn);
   document.body.appendChild(floatBar);
 
   const screenTopWorldPos = screenWorldPos.clone().add(new THREE.Vector3(0, 0.72, 0));
@@ -278,6 +294,8 @@ export function initProjector({
   const projectorSlidesInput = document.getElementById('projector-slides-input');
   const projectorScreenShareBtn = document.getElementById('projector-screenshare-btn');
   const projectorLocalHint = document.getElementById('projector-local-hint');
+  const projectorQuickUrl = document.getElementById('projector-quick-url');
+  const projectorQuickPlayBtn = document.getElementById('projector-quick-play-btn');
   const defaultLocalHintHtml = projectorLocalHint ? projectorLocalHint.innerHTML : '';
 
   function setLocalHint(text = '', isWarn = false) {
@@ -310,6 +328,9 @@ export function initProjector({
   let cssActiveResource = null;
   let cssIsLocalOnly = false;
   let cssDisplayMode = 'screen3d';
+  let cssAlternatives = [];
+  let cssAltIndex = 0;
+  let cssIframeEl = null;
 
   // Локальні слайди (зберігаються лише в пам'яті)
   let localSlides = [];
@@ -490,10 +511,41 @@ export function initProjector({
     }
   }
 
+  function updateAltButtons() {
+    const hasAlts = cssAlternatives.length > 1;
+    cssAltBtn.hidden = !hasAlts;
+    floatAltBtn.hidden = !hasAlts;
+    if (hasAlts) {
+      const current = cssAlternatives[cssAltIndex % cssAlternatives.length];
+      const next = cssAlternatives[(cssAltIndex + 1) % cssAlternatives.length];
+      cssAltBtn.textContent = `🔄 ${current.label}`;
+      cssAltBtn.title = `Перемкнути на: ${next.label}`;
+      floatAltBtn.textContent = `🔄 ${current.label}`;
+      floatAltBtn.title = `Перемкнути на: ${next.label}`;
+    }
+  }
+
+  function cycleCss3dAlternative(e) {
+    e?.stopPropagation?.();
+    if (!cssIframeEl || cssAlternatives.length <= 1) return;
+    cssAltIndex = (cssAltIndex + 1) % cssAlternatives.length;
+    const chosen = cssAlternatives[cssAltIndex];
+    if (chosen?.src) {
+      cssIframeEl.src = chosen.src;
+      updateAltButtons();
+      showToast?.(`Режим перегляду: ${chosen.label}`);
+    }
+  }
+
   function unmountCss3d() {
     cssActiveResource = null;
     cssIsLocalOnly = false;
     cssDisplayMode = 'screen3d';
+    cssAlternatives = [];
+    cssAltIndex = 0;
+    cssIframeEl = null;
+    cssAltBtn.hidden = true;
+    floatAltBtn.hidden = true;
     floatBar.hidden = true;
     cssRenderer.domElement.classList.remove('is-expanded');
     cssRenderer.domElement.hidden = true;
@@ -517,12 +569,23 @@ export function initProjector({
 
     const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
     const embed = resource.isLocalPdfBlob
-      ? { kind: 'iframe', src: resource.url, fallbackUrl: resource.url, domain: 'локальний PDF' }
+      ? {
+          kind: 'iframe',
+          src: resource.url,
+          fallbackUrl: resource.url,
+          domain: 'локальний PDF',
+          alternatives: []
+        }
       : buildResourceEmbed(resource);
     const isTeacher = getRole?.() === 'teacher';
 
     cssActiveResource = resource;
     cssIsLocalOnly = isLocalOnly;
+    cssAlternatives = Array.isArray(embed.alternatives) ? embed.alternatives : [];
+    cssAltIndex = 0;
+    cssIframeEl = null;
+    updateAltButtons();
+
     cssBadgeEl.textContent = `${typeMeta.icon} ${typeMeta.label}`;
     cssTitleEl.textContent = resource.title;
     floatTitle.textContent = `${typeMeta.icon} ${resource.title}`;
@@ -570,9 +633,10 @@ export function initProjector({
       iframe.setAttribute('allowfullscreen', '');
       iframe.setAttribute(
         'sandbox',
-        'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'
+        'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-downloads'
       );
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      cssIframeEl = iframe;
       cssBody.appendChild(iframe);
     } else if (embed.kind === 'video' && embed.src) {
       const video = document.createElement('video');
@@ -617,6 +681,8 @@ export function initProjector({
     }
   }
 
+  cssAltBtn.addEventListener('click', cycleCss3dAlternative);
+  floatAltBtn.addEventListener('click', cycleCss3dAlternative);
   cssExpandBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setCss3dMode(cssDisplayMode === 'expanded' ? 'screen3d' : 'expanded');
@@ -695,7 +761,7 @@ export function initProjector({
       iframe.setAttribute('allowfullscreen', '');
       iframe.setAttribute(
         'sandbox',
-        'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'
+        'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-downloads'
       );
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
 
@@ -1268,6 +1334,78 @@ export function initProjector({
       showToast?.('Екран транслюється на 3D-проєктор (клік по екрану розгорне у вікні)');
     } catch {
       showToast?.('Демонстрацію екрана скасовано');
+    }
+  });
+
+  function launchQuickUrl() {
+    const raw = (projectorQuickUrl?.value || '').trim();
+    if (!raw) {
+      setLocalHint('⚠️ Вставте посилання з Google Диску, Google Slides, YouTube або сайту.', true);
+      projectorQuickUrl?.focus();
+      return;
+    }
+    let parsed;
+    try {
+      parsed = new URL(raw);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
+    } catch {
+      setLocalHint('⚠️ Некоректне посилання. Починайте з https:// або http://', true);
+      projectorQuickUrl?.focus();
+      return;
+    }
+
+    const url = parsed.href;
+    const type = detectResourceType(url);
+    const driveInfo = extractGoogleDriveFileId(url);
+    const title = driveInfo
+      ? 'Презентація з Google Диску'
+      : type === 'youtube'
+        ? 'Відео YouTube'
+        : `Матеріал (${getResourceDomain(url)})`;
+
+    setLocalHint('');
+    if (projectorQuickUrl) projectorQuickUrl.value = '';
+
+    const session = getSession?.();
+    if (session) {
+      const existing = (session.resources || []).find((r) => r.url === url);
+      if (existing) {
+        showSessionResource(existing);
+        showToast?.(`Показано на 3D-екрані: ${existing.title}`);
+        return;
+      }
+      const nextRes = {
+        id: makeId('r'),
+        title,
+        type,
+        url,
+        note: '',
+        onBoard: false
+      };
+      const updated = updateSession(session.id, {
+        resources: [...(session.resources || []), nextRes]
+      });
+      if (updated) onSessionChange?.(updated);
+      showSessionResource(nextRes);
+      showToast?.(`Показано на 3D-екрані: ${nextRes.title}`);
+    } else {
+      if (projectorModal) projectorModal.hidden = true;
+      stopAllForClass();
+      openLocalResource({
+        id: makeId('quick'),
+        title,
+        type,
+        url,
+        note: ''
+      });
+    }
+  }
+
+  projectorQuickPlayBtn?.addEventListener('click', launchQuickUrl);
+  projectorQuickUrl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      launchQuickUrl();
     }
   });
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=41">
+  <link rel="stylesheet" href="./css/style.css?v=42">
   <script type="importmap">
     {
       "imports": {
@@ -391,6 +391,16 @@
         <button id="projector-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
       </div>
       <div class="projector-modal-body">
+        <div class="projector-quick-url-row">
+          <input
+            id="projector-quick-url"
+            class="avatar-input"
+            type="url"
+            placeholder="Посилання з Google Диску, Google Slides, YouTube або сайту..."
+            autocomplete="off"
+          />
+          <button id="projector-quick-play-btn" class="hud-btn is-active" type="button">▶ Показати</button>
+        </div>
         <div class="projector-top-actions">
           <button id="projector-add-fav-btn" class="hud-btn" type="button">+ З улюблених</button>
           <label class="hud-btn projector-file-btn">
@@ -401,7 +411,7 @@
           <button id="projector-stop-btn" class="hud-btn" type="button">⏹️ Зупинити показ</button>
         </div>
         <div id="projector-local-hint" class="projector-local-hint">
-          Локально підтримуються зображення (PNG/JPG/WebP) та <strong>PDF</strong> (сторінки гортаються на 3D-екрані). Файли PowerPoint (<code>.pptx/.ppt/.odp</code>) збережіть як PDF або покажіть через «🖥️ Демонстрація екрана».
+          Підтримуються посилання <strong>Google Диску / Google Slides</strong>, а також локальні зображення (PNG/JPG/WebP) і <strong>PDF</strong>. Файли PowerPoint (<code>.pptx/.ppt/.odp</code>) збережіть як PDF або відкрийте через Google Диск / «🖥️ Демонстрація екрана».
         </div>
         <div id="projector-fav-box" class="projector-fav-box" hidden></div>
         <div id="projector-resources-list" class="projector-resources-list"></div>
@@ -462,6 +472,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=41"></script>
+  <script type="module" src="./js/main.js?v=42"></script>
 </body>
 </html>
