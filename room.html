@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>11room — Кабінет біології та екології №11</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/style.css?v=43">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="avatar-labels-layer" class="avatar-labels-layer" aria-hidden="true"></div>
+  <div id="hud" aria-live="polite">
+    <div class="hud-top">
+      <div class="hud-top-left">
+        <div class="hud-badge">11room · Кабінет №11</div>
+        <div id="hud-teacher-presence" class="hud-presence-pill" hidden>⚪ Вчителя зараз немає</div>
+        <div id="stealth-badge" class="hud-stealth-pill" hidden>👁️ Спостереження (учні не бачать вашого аватара)</div>
+        <div id="speaking-badge" class="speaking-badge" hidden>
+          <span>🎤 <strong id="speaking-name"></strong></span>
+          <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути</button>
+        </div>
+      </div>
+      <div class="hud-top-actions">
+        <div class="session-mode-wrap">
+          <button id="btn-session-mode" class="hud-toggle" type="button" title="Режим роботи в кабінеті">📚 Урок</button>
+          <div id="session-mode-popover" class="session-mode-popover" hidden role="menu" aria-label="Вибір режиму кабінету">
+            <button class="hud-btn mode-opt-btn" type="button" data-session-mode="lesson">📚 Урок</button>
+            <button class="hud-btn mode-opt-btn" type="button" data-session-mode="independent">📝 Самостійна робота</button>
+            <button class="hud-btn mode-opt-btn" type="button" data-session-mode="break">☕ Перерва</button>
+          </div>
+        </div>
+        <a id="btn-classroom-link" class="hud-toggle hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
+        <button id="btn-projector" class="hud-toggle" type="button" hidden>📽️ Проєктор</button>
+        <a id="btn-teacher-console" class="hud-toggle hud-console-link" href="./teacher.html?open=1" title="Повернутися до консолі вчителя" hidden>🛠️ Консоль</a>
+        <a id="btn-student-console" class="hud-toggle hud-console-link" href="./index.html" title="Повернутися до консолі учня" hidden>📋 Консоль</a>
+        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false" hidden>Демо</button>
+        <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
+        <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
+      </div>
+    </div>
+
+    <div id="raised-hands-panel" class="raised-hands-panel" hidden>
+      <div class="raised-hands-title">✋ Підняті руки</div>
+      <div id="raised-hands-list" class="raised-hands-list"></div>
+    </div>
+
+    <div id="hud-toast" class="hud-toast" hidden></div>
+    <div id="hud-hover-tip" class="hud-hover-tip" hidden></div>
+
+    <div id="walk-joystick" class="walk-joystick" hidden aria-label="Джойстик ходьби">
+      <div id="walk-joystick-knob" class="walk-joystick-knob"></div>
+    </div>
+
+    <div class="hud-bottom-wrap">
+      <div id="camera-popover" class="camera-popover" hidden role="menu" aria-label="Параметри камери та дій">
+        <button class="hud-btn camera-pop-btn" type="button" data-preset="teacher">🪑 Робоче місце вчителя</button>
+        <button id="btn-camera-view" class="hud-btn camera-pop-btn" type="button" hidden>👁️ Від 1-ї особи</button>
+        <button id="btn-teacher-walk" class="hud-btn camera-pop-btn" type="button" hidden>🚶 Ходити по кабінету</button>
+        <label class="camera-pop-check">
+          <input id="chk-show-names" type="checkbox" checked>
+          <span>Показувати імена</span>
+        </label>
+        <div id="hud-reactions" class="hud-reactions" hidden role="group" aria-label="Швидкі реакції">
+          <span class="hud-reactions-label">Реакція:</span>
+          <button class="hud-btn hud-react-btn" type="button" data-react="👍" title="Зрозуміло">👍</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="❓" title="Є питання">❓</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="👏" title="Оплески">👏</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom-row">
+        <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси та дії">
+          <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
+          <button class="hud-btn" type="button" data-preset="board" title="Навести камеру на екран для взаємодії">Екран</button>
+          <button id="btn-desk-preset" class="hud-btn" type="button" data-preset="desk">Від парти</button>
+          <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">Моє місце</button>
+          <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Рука</button>
+          <button id="btn-camera-menu" class="hud-btn" type="button" aria-expanded="false" aria-controls="camera-popover">Камера ▾</button>
+        </div>
+
+        <div class="hud-zoom" role="group" aria-label="Масштабування">
+          <button id="zoom-out" class="hud-btn hud-zoom-btn" type="button" title="Віддалити">−</button>
+          <button id="zoom-reset" class="hud-btn hud-zoom-btn" type="button" title="Скинути масштаб">1×</button>
+          <button id="zoom-in" class="hud-btn hud-zoom-btn" type="button" title="Наблизити">＋</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="help-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="stand-modal-card help-card">
+      <div class="stand-modal-header">
+        <h2 id="help-modal-title" class="stand-modal-title">Керування у кабінеті №11</h2>
+        <button id="help-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="help-body">
+        <div class="help-section">
+          <h3>На ПК (миша та клавіатура)</h3>
+          <ul>
+            <li><b>Керування екраном проєктора:</b> натисніть кнопку <b>«Екран»</b> унизу (камера фіксується перед екраном, можна гортати слайди та працювати зі сторінкою).</li>
+            <li><b>Огляд / Від парти:</b> обертайте камеру вільно без випадкового перехоплення екрана; <b>M</b> — «Моє місце».</li>
+            <li><b>Посадка:</b> клікніть по вільному стільцю; під час «Уроку» учень залишається на місці, у «Самостійній роботі» та на «Перерві» можна пересідати й ходити.</li>
+            <li><b>Підняти руку:</b> клавіша <b>H</b> або кнопка «✋ Рука».</li>
+            <li><b>Ходьба:</b> «Камера ▾ → 🚶 Ходити по кабінету», далі <b>WASD / Стрілки</b> або клік по підлозі.</li>
+          </ul>
+        </div>
+        <div class="help-section">
+          <h3>На смартфоні / планшеті</h3>
+          <ul>
+            <li><b>Екран:</b> кнопка <b>«Екран»</b> або <b>⤢ Розгорнути</b> для зручної роботи зі слайдами та матеріалами.</li>
+            <li><b>Огляд і зум:</b> проводьте одним пальцем по кімнаті; зведіть/розведіть два пальці чи натискайте <b>＋ / −</b>.</li>
+            <li><b>Взаємодія:</b> тапніть по стільцю, стенду, журналу, вимикачу або посиланням на дошці (у «Самостійній роботі»).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="stand-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="stand-modal-title">
+    <div class="stand-modal-card">
+      <div class="stand-modal-header">
+        <h2 id="stand-modal-title" class="stand-modal-title"></h2>
+        <button id="stand-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="stand-modal-body">
+        <img id="stand-modal-img" class="stand-modal-img" alt="">
+      </div>
+    </div>
+  </div>
+
+  <div id="journal-modal" class="stand-modal journal-modal" hidden role="dialog" aria-modal="true" aria-labelledby="journal-modal-title">
+    <div class="stand-modal-card journal-card">
+      <div class="stand-modal-header journal-no-print">
+        <h2 id="journal-modal-title" class="stand-modal-title">Класний журнал · Звіт відвідувань</h2>
+        <button id="journal-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="journal-body">
+        <div class="journal-form journal-no-print">
+          <label class="journal-field">
+            <span>Група / Клас</span>
+            <input id="journal-group" type="text" placeholder="Напр. 11-А">
+          </label>
+          <label class="journal-field">
+            <span>Дата</span>
+            <input id="journal-date" type="text">
+          </label>
+          <label class="journal-field journal-field-wide">
+            <span>Тема уроку (синхронізується з дошкою)</span>
+            <input id="journal-topic" type="text" placeholder="Введіть тему уроку">
+          </label>
+          <label class="journal-field journal-field-wide">
+            <span>Нотатки для дошки</span>
+            <input id="journal-notes" type="text" placeholder="Короткі нотатки на праву частину зеленої дошки">
+          </label>
+        </div>
+
+        <div id="journal-teacher-actions" class="journal-teacher-actions journal-no-print" hidden>
+          <button id="journal-mode-toggle" class="hud-btn" type="button">☕ Оголосити перерву</button>
+          <button id="journal-open-projector" class="hud-btn" type="button">📽️ Проєктор</button>
+          <a id="journal-classroom-link" class="hud-btn hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Завдання в Classroom</a>
+          <button id="journal-end-lesson" class="hud-btn" type="button" hidden>⏹️ Завершити урок</button>
+          <a id="journal-teacher-console-link" class="hud-btn" href="./teacher.html?open=1">Консоль вчителя →</a>
+        </div>
+
+        <div class="journal-add-row journal-no-print">
+          <input id="journal-student-name" type="text" placeholder="ПІБ учня для додавання у звіт...">
+          <button id="journal-add-student" class="hud-btn is-active" type="button">Додати</button>
+        </div>
+
+        <div class="journal-report-preview">
+          <div class="journal-report-head">
+            <span>Присутні (<strong id="journal-count">0</strong>)</span>
+          </div>
+          <div class="journal-table-wrap">
+            <table class="journal-table">
+              <thead>
+                <tr>
+                  <th>№</th>
+                  <th>ПІБ</th>
+                  <th>Місце</th>
+                  <th>Час</th>
+                  <th class="journal-no-print"></th>
+                </tr>
+              </thead>
+              <tbody id="journal-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="journal-actions journal-no-print">
+          <button id="journal-download-doc" class="hud-btn is-active" type="button">Завантажити Word (.doc)</button>
+          <button id="journal-print" class="hud-btn" type="button">Друкувати</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка керування проєктором (для вчителя) -->
+  <div id="projector-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="projector-modal-title">
+    <div class="stand-modal-card projector-card">
+      <div class="stand-modal-header">
+        <h2 id="projector-modal-title" class="stand-modal-title">📽️ Проєктор кабінету №11</h2>
+        <button id="projector-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="projector-modal-body">
+        <div class="projector-quick-url-row">
+          <input
+            id="projector-quick-url"
+            class="avatar-input"
+            type="url"
+            placeholder="Посилання з Google Диску, Google Slides, YouTube або сайту..."
+            autocomplete="off"
+          />
+          <button id="projector-quick-play-btn" class="hud-btn is-active" type="button">▶ Показати</button>
+        </div>
+        <div class="projector-top-actions">
+          <button id="projector-add-fav-btn" class="hud-btn" type="button">+ З улюблених</button>
+          <label class="hud-btn projector-file-btn">
+            📄 Слайди / PDF з ПК
+            <input id="projector-slides-input" type="file" accept="image/*,.pdf,.pptx,.ppt,.odp" multiple hidden />
+          </label>
+          <button id="projector-screenshare-btn" class="hud-btn" type="button">🖥️ Демонстрація екрана</button>
+          <button id="projector-stop-btn" class="hud-btn" type="button">⏹️ Зупинити показ</button>
+        </div>
+        <div id="projector-local-hint" class="projector-local-hint">
+          Підтримуються посилання <strong>Google Диску / Google Slides</strong>, а також локальні зображення (PNG/JPG/WebP) і <strong>PDF</strong>. Файли PowerPoint (<code>.pptx/.ppt/.odp</code>) збережіть як PDF або відкрийте через Google Диск / «🖥️ Демонстрація екрана».
+        </div>
+        <div id="projector-fav-box" class="projector-fav-box" hidden></div>
+        <div id="projector-resources-list" class="projector-resources-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Адаптивне робоче вікно матеріалу поверх 3D-сцени -->
+  <div id="resource-overlay" class="resource-overlay" hidden role="dialog" aria-modal="false" aria-labelledby="resource-overlay-title">
+    <div class="resource-overlay-card">
+      <div class="resource-overlay-head">
+        <div class="resource-overlay-meta">
+          <span id="resource-overlay-badge" class="resource-overlay-badge">📎 Матеріал</span>
+          <h2 id="resource-overlay-title" class="resource-overlay-title">Назва матеріалу</h2>
+        </div>
+        <div class="resource-overlay-actions">
+          <div id="resource-slide-nav" class="resource-slide-nav" hidden>
+            <button id="resource-slide-prev" class="hud-btn" type="button" aria-label="Попередній слайд">◀</button>
+            <span id="resource-slide-counter" class="resource-slide-counter">1 / 1</span>
+            <button id="resource-slide-next" class="hud-btn" type="button" aria-label="Наступний слайд">▶</button>
+          </div>
+          <a id="resource-overlay-newtab" class="hud-btn" href="#" target="_blank" rel="noopener noreferrer">Відкрити в новій вкладці ↗</a>
+          <button id="resource-overlay-minimize" class="hud-btn" type="button">Згорнути до кабінету</button>
+          <button id="resource-overlay-stop" class="hud-btn resource-stop-btn" type="button" hidden>Зупинити показ для всіх</button>
+        </div>
+      </div>
+      <div id="resource-overlay-body" class="resource-overlay-body"></div>
+    </div>
+  </div>
+
+  <!-- Картка очікування / завершеного уроку для учня -->
+  <div id="session-gate-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="session-gate-title">
+    <div class="stand-modal-card session-gate-card">
+      <div class="stand-modal-header">
+        <h2 id="session-gate-title" class="stand-modal-title">Очікування уроку</h2>
+      </div>
+      <div class="session-gate-body">
+        <p id="session-gate-group" class="session-gate-line"></p>
+        <p id="session-gate-time" class="session-gate-line"></p>
+        <p id="session-gate-topic" class="session-gate-topic"></p>
+        <p id="session-gate-desc" class="session-gate-desc"></p>
+        <div class="session-gate-actions">
+          <a id="session-gate-classroom" class="hud-btn hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
+          <a id="session-gate-console" class="hud-btn" href="./index.html">📋 До консолі учня</a>
+          <button id="session-gate-preview-btn" class="hud-btn is-active" type="button" hidden>Оглянути кабінет</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка списку всіх матеріалів на дошці -->
+  <div id="board-links-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="board-links-title">
+    <div class="stand-modal-card projector-card">
+      <div class="stand-modal-header">
+        <h2 id="board-links-title" class="stand-modal-title">📌 Матеріали на дошці</h2>
+        <button id="board-links-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div id="board-links-list" class="projector-modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=43"></script>
+</body>
+</html>

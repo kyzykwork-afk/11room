@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RESOURCE_TYPE_MAP } from './sessions.js?v=42';
+import { RESOURCE_TYPE_MAP } from './sessions.js?v=43';
 
 function wrapLines(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/);
@@ -93,7 +93,9 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     notes: 'Підготувати зошити. Сьогодні вивчаємо будову клітини та екологічні системи.',
     raisedHandsCount: 0,
     classroomUrl: '',
-    boardLinks: []
+    boardLinks: [],
+    mode: 'lesson',
+    viewerRole: 'student'
   };
   let clickableRegions = [];
 
@@ -108,8 +110,14 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
       notes = '',
       raisedHandsCount = 0,
       classroomUrl = '',
-      boardLinks = []
+      boardLinks = [],
+      mode = 'lesson',
+      viewerRole = 'student'
     } = lastBoardState;
+
+    const isBreak = mode === 'break';
+    const isIndependent = mode === 'independent';
+    const canInteractBoard = !isBreak && (viewerRole === 'teacher' || isIndependent);
 
     const w = boardCanvas.width;
     const h = boardCanvas.height;
@@ -142,7 +150,7 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     bCtx.textAlign = 'left';
     bCtx.fillText(`Дата: ${date}`, leftX, y);
 
-    if (raisedHandsCount > 0) {
+    if (raisedHandsCount > 0 && !isBreak) {
       bCtx.fillStyle = '#ffe082';
       bCtx.font = '700 18px system-ui, -apple-system, sans-serif';
       bCtx.textAlign = 'right';
@@ -159,11 +167,32 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
     bCtx.lineTo(w - 28, y);
     bCtx.stroke();
 
-    // Тема уроку
+    if (isBreak) {
+      y += 42;
+      bCtx.fillStyle = '#ffe082';
+      bCtx.font = '700 22px system-ui, -apple-system, sans-serif';
+      bCtx.fillText('☕ ПЕРЕРВА', leftX, y);
+      y += 32;
+      bCtx.fillStyle = 'rgba(235, 245, 238, 0.9)';
+      bCtx.font = '500 17px system-ui, -apple-system, sans-serif';
+      const breakLines = wrapLines(
+        bCtx,
+        'Відпочинок і спілкування у класі. Навчальні матеріали та екран тимчасово вимкнено.',
+        contentW
+      );
+      for (const line of breakLines) {
+        bCtx.fillText(line, leftX, y);
+        y += 24;
+      }
+      boardTex.needsUpdate = true;
+      return;
+    }
+
+    // Тема уроку / самостійної роботи
     y += 26;
-    bCtx.fillStyle = '#c8ebd5';
+    bCtx.fillStyle = isIndependent ? '#ffe082' : '#c8ebd5';
     bCtx.font = '700 14px system-ui, -apple-system, sans-serif';
-    bCtx.fillText('ТЕМА УРОКУ:', leftX, y);
+    bCtx.fillText(isIndependent ? 'САМОСТІЙНА РОБОТА:' : 'ТЕМА УРОКУ:', leftX, y);
 
     y += 25;
     bCtx.fillStyle = '#ffffff';
@@ -189,15 +218,21 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
       }
     }
 
-    // Посилання, увімкнені вчителем на дошці
+    // Посилання на дошці (активні для вчителя завжди, для учнів — лише у «Самостійній роботі»)
     const classroomBtnH = 34;
-    const classroomBtnY = h - 54; // 330 (чисто над крейдою на полиці)
-    const maxLinksBottom = classroomBtnY - 8; // 322
+    const classroomBtnY = h - 54;
+    const maxLinksBottom = classroomBtnY - 8;
     if (linksList.length > 0 && y + 48 <= maxLinksBottom) {
       y += 14;
-      bCtx.fillStyle = '#b9e3ca';
+      bCtx.fillStyle = canInteractBoard ? '#b9e3ca' : 'rgba(200, 224, 210, 0.72)';
       bCtx.font = '700 13px system-ui, -apple-system, sans-serif';
-      bCtx.fillText('МАТЕРІАЛИ УРОКУ (НАТИСНІТЬ):', leftX, y);
+      bCtx.fillText(
+        canInteractBoard
+          ? (isIndependent ? 'МАТЕРІАЛИ ДЛЯ ОПРАЦЮВАННЯ (НАТИСНІТЬ):' : 'МАТЕРІАЛИ УРОКУ (НАТИСНІТЬ):')
+          : 'МАТЕРІАЛИ УРОКУ (ВМИКАЄ ВЧИТЕЛЬ):',
+        leftX,
+        y
+      );
       y += 10;
 
       const rowH = 26;
@@ -211,33 +246,43 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
         const rowY = y + i * rowStep;
         const typeMeta = RESOURCE_TYPE_MAP[res.type] || RESOURCE_TYPE_MAP.link;
         const isTest = res.type === 'test';
-        const fill = isTest ? 'rgba(42, 74, 114, 0.88)' : 'rgba(24, 58, 41, 0.86)';
-        const stroke = isTest ? 'rgba(148, 200, 255, 0.78)' : 'rgba(138, 232, 179, 0.68)';
+        const fill = canInteractBoard
+          ? (isTest ? 'rgba(42, 74, 114, 0.88)' : 'rgba(24, 58, 41, 0.86)')
+          : 'rgba(24, 48, 36, 0.56)';
+        const stroke = canInteractBoard
+          ? (isTest ? 'rgba(148, 200, 255, 0.78)' : 'rgba(138, 232, 179, 0.68)')
+          : 'rgba(175, 208, 189, 0.34)';
 
         drawPill(bCtx, leftX, rowY, contentW, rowH, 7, fill, stroke, 1.5);
         bCtx.font = '600 14px system-ui, -apple-system, sans-serif';
-        bCtx.fillStyle = '#f3fbf7';
+        bCtx.fillStyle = canInteractBoard ? '#f3fbf7' : 'rgba(235, 245, 238, 0.78)';
         const label = truncateText(bCtx, `${typeMeta.icon} ${res.title}`, contentW - 102);
         bCtx.fillText(label, leftX + 10, rowY + 18);
 
         bCtx.textAlign = 'right';
-        bCtx.fillStyle = isTest ? '#bfe0ff' : '#9eecc0';
-        bCtx.fillText(isTest ? 'Тест ↗' : 'Відкрити ↗', leftX + contentW - 10, rowY + 18);
+        bCtx.fillStyle = canInteractBoard ? (isTest ? '#bfe0ff' : '#9eecc0') : 'rgba(200, 224, 210, 0.65)';
+        bCtx.fillText(
+          canInteractBoard ? (isTest ? 'Тест ↗' : 'Відкрити ↗') : '🔒 Вчитель',
+          leftX + contentW - 10,
+          rowY + 18
+        );
         bCtx.textAlign = 'left';
 
-        clickableRegions.push({
-          x: leftX,
-          y: rowY,
-          w: contentW,
-          h: rowH,
-          kind: 'resource',
-          label: res.title,
-          url: res.url,
-          resource: res
-        });
+        if (canInteractBoard) {
+          clickableRegions.push({
+            x: leftX,
+            y: rowY,
+            w: contentW,
+            h: rowH,
+            kind: 'resource',
+            label: res.title,
+            url: res.url,
+            resource: res
+          });
+        }
       }
 
-      if (overflow) {
+      if (overflow && canInteractBoard) {
         const moreY = y + visibleCount * rowStep;
         drawPill(bCtx, leftX, moreY, contentW, rowH, 7, 'rgba(30, 68, 49, 0.92)', 'rgba(190, 235, 209, 0.6)', 1.5);
         bCtx.font = '700 14px system-ui, -apple-system, sans-serif';
@@ -257,30 +302,32 @@ export function initBoard(meshes = {}, maxAnisotropy = 4) {
       }
     }
 
-    // Обов’язкова кнопка «Домашнє завдання в Classroom» внизу дошки
-    const hasClassroom = Boolean(classroomUrl);
-    const crFill = hasClassroom ? '#1d6944' : 'rgba(34, 62, 47, 0.72)';
-    const crStroke = hasClassroom ? '#7beaa8' : 'rgba(200, 235, 213, 0.42)';
-    drawPill(bCtx, leftX, classroomBtnY, contentW, classroomBtnH, 8, crFill, crStroke, 1.8);
-    bCtx.font = '700 15px system-ui, -apple-system, sans-serif';
-    bCtx.fillStyle = hasClassroom ? '#ffffff' : 'rgba(224, 240, 231, 0.8)';
-    bCtx.textAlign = 'center';
-    bCtx.fillText(
-      hasClassroom ? '📘 Домашнє завдання в Classroom ↗' : '📘 Домашнє завдання в Classroom',
-      leftX + contentW / 2,
-      classroomBtnY + 22
-    );
-    bCtx.textAlign = 'left';
+    // Кнопка «Домашнє завдання в Classroom» внизу дошки (активна для вчителя або в «Самостійній роботі»)
+    if (canInteractBoard) {
+      const hasClassroom = Boolean(classroomUrl);
+      const crFill = hasClassroom ? '#1d6944' : 'rgba(34, 62, 47, 0.72)';
+      const crStroke = hasClassroom ? '#7beaa8' : 'rgba(200, 235, 213, 0.42)';
+      drawPill(bCtx, leftX, classroomBtnY, contentW, classroomBtnH, 8, crFill, crStroke, 1.8);
+      bCtx.font = '700 15px system-ui, -apple-system, sans-serif';
+      bCtx.fillStyle = hasClassroom ? '#ffffff' : 'rgba(224, 240, 231, 0.8)';
+      bCtx.textAlign = 'center';
+      bCtx.fillText(
+        hasClassroom ? '📘 Домашнє завдання в Classroom ↗' : '📘 Домашнє завдання в Classroom',
+        leftX + contentW / 2,
+        classroomBtnY + 22
+      );
+      bCtx.textAlign = 'left';
 
-    clickableRegions.push({
-      x: leftX,
-      y: classroomBtnY,
-      w: contentW,
-      h: classroomBtnH,
-      kind: 'classroom',
-      label: 'Домашнє завдання в Classroom',
-      url: classroomUrl || ''
-    });
+      clickableRegions.push({
+        x: leftX,
+        y: classroomBtnY,
+        w: contentW,
+        h: classroomBtnH,
+        kind: 'classroom',
+        label: 'Домашнє завдання в Classroom',
+        url: classroomUrl || ''
+      });
+    }
 
     boardTex.needsUpdate = true;
   }

@@ -1,7 +1,35 @@
 export const SESSIONS_STORAGE_KEY = '11room_sessions';
 export const FAVORITES_STORAGE_KEY = '11room_favorite_resources';
 export const SESSION_JOURNALS_STORAGE_KEY = '11room_session_journals';
+export const TEACHER_PRESENCE_STORAGE_KEY = '11room_teacher_presence';
 export const SYNC_CHANNEL_NAME = '11room_sync';
+
+export const SESSION_MODE_META = {
+  lesson: {
+    id: 'lesson',
+    label: '📚 Урок',
+    shortLabel: 'Урок',
+    description: 'За участю вчителя: дошку й екран контролює вчитель'
+  },
+  independent: {
+    id: 'independent',
+    label: '📝 Самостійна робота',
+    shortLabel: 'Самостійна робота',
+    description: 'Учні самостійно відкривають матеріали, ходять і взаємодіють'
+  },
+  break: {
+    id: 'break',
+    label: '☕ Перерва',
+    shortLabel: 'Перерва',
+    description: 'Відпочинок і спілкування, екран і посилання вимкнено'
+  }
+};
+
+export function normalizeSessionMode(mode) {
+  if (mode === 'independent' || mode === 'self_study') return 'independent';
+  if (mode === 'break') return 'break';
+  return 'lesson';
+}
 
 export const RESOURCE_TYPES = [
   { id: 'simulator', label: '3D-симулятор', icon: '🧬' },
@@ -261,7 +289,7 @@ function sanitizeResource(item = {}) {
 
 function sanitizeSession(item = {}) {
   const status = ['scheduled', 'active', 'ended'].includes(item.status) ? item.status : 'scheduled';
-  const mode = item.mode === 'break' ? 'break' : 'lesson';
+  const mode = normalizeSessionMode(item.mode);
   return {
     id: item.id || makeId('s'),
     group: String(item.group || '').trim() || 'Група',
@@ -362,9 +390,10 @@ export function updateSession(sessionId, patch) {
 }
 
 export function setSessionStatus(sessionId, status) {
+  const existing = getSessionById(sessionId);
   const patch = { status };
   if (status === 'active') {
-    patch.mode = 'lesson';
+    patch.mode = existing?.mode === 'independent' ? 'independent' : 'lesson';
   } else if (status === 'ended') {
     patch.activeResourceId = null;
   }
@@ -372,7 +401,12 @@ export function setSessionStatus(sessionId, status) {
 }
 
 export function setSessionMode(sessionId, mode) {
-  return updateSession(sessionId, { mode: mode === 'break' ? 'break' : 'lesson' });
+  const nextMode = normalizeSessionMode(mode);
+  const patch = { mode: nextMode };
+  if (nextMode === 'break') {
+    patch.activeResourceId = null;
+  }
+  return updateSession(sessionId, patch);
 }
 
 export function setSessionActiveResource(sessionId, resourceId) {
@@ -394,7 +428,7 @@ export function duplicateSessionForGroup(sessionId, newGroup = '') {
     classroomUrl: src.classroomUrl,
     resources: clonedResources,
     status: 'scheduled',
-    mode: 'lesson',
+    mode: src.mode || 'lesson',
     activeResourceId: null
   });
 }
@@ -536,6 +570,39 @@ export function formatDateTimeUk(isoOrLocal) {
   });
 }
 
+export function setTeacherRoomPresence(inRoom, { sessionId = null, mode = null } = {}) {
+  const payload = {
+    inRoom: Boolean(inRoom),
+    sessionId: sessionId || null,
+    mode: mode ? normalizeSessionMode(mode) : null,
+    updatedAt: Date.now()
+  };
+  try {
+    localStorage.setItem(TEACHER_PRESENCE_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ігноруємо
+  }
+  publishSync({ type: 'teacher_presence', ...payload });
+  return payload;
+}
+
+export function getTeacherRoomPresence(maxAgeMs = 25000) {
+  try {
+    const raw = localStorage.getItem(TEACHER_PRESENCE_STORAGE_KEY);
+    if (!raw) return { inRoom: false, sessionId: null, mode: null, updatedAt: 0 };
+    const parsed = JSON.parse(raw);
+    const fresh = parsed?.updatedAt && Date.now() - Number(parsed.updatedAt) <= maxAgeMs;
+    return {
+      inRoom: Boolean(parsed?.inRoom && fresh),
+      sessionId: parsed?.sessionId || null,
+      mode: parsed?.mode || null,
+      updatedAt: Number(parsed?.updatedAt || 0)
+    };
+  } catch {
+    return { inRoom: false, sessionId: null, mode: null, updatedAt: 0 };
+  }
+}
+
 export function publishSync(payload = {}) {
   const ch = getChannel();
   if (!ch) return;
@@ -556,7 +623,8 @@ export function subscribeSync(handler) {
     if (
       event.key === SESSIONS_STORAGE_KEY ||
       event.key === FAVORITES_STORAGE_KEY ||
-      event.key === SESSION_JOURNALS_STORAGE_KEY
+      event.key === SESSION_JOURNALS_STORAGE_KEY ||
+      event.key === TEACHER_PRESENCE_STORAGE_KEY
     ) {
       handler({ type: 'storage', key: event.key, ts: Date.now() });
     }

@@ -11,8 +11,8 @@ const PRESETS = {
     target: new THREE.Vector3(-0.35, 1.15, -1.1)
   },
   board: {
-    position: new THREE.Vector3(0.08, 1.66, -1.42),
-    target: new THREE.Vector3(0.08, 1.50, -3.95)
+    position: new THREE.Vector3(-0.65, 1.62, -1.78),
+    target: new THREE.Vector3(-0.65, 1.62, -3.603)
   },
   desk: {
     position: new THREE.Vector3(0.39, 1.18, 1.07),
@@ -54,11 +54,11 @@ export function initControls(
     onWalkMove = null,
     onCameraLook = null,
     onPresetSelect = null,
+    onPresetChange = null,
     onAvatarClick = null,
     onViewModeChange = null,
     chalkboardMesh = null,
     projectionScreenMesh = null,
-    onProjectionScreenClick = null,
     hasActiveProjection = () => false,
     hitTestChalkboard = null,
     onChalkboardLinkClick = null,
@@ -152,11 +152,12 @@ export function initControls(
     updateZoomLabel();
   }
 
-  function startTransition(toPos, toTarget, seated = false, firstPerson = false) {
+  function startTransition(toPos, toTarget, seated = false, firstPerson = false, screenLocked = false) {
     controls.minDistance = seated ? (firstPerson ? 0.01 : 0.45) : 0.5;
     controls.maxDistance = seated ? (firstPerson ? 0.02 : 3.6) : 12.0;
-    controls.enablePan = !seated;
-    controls.enableZoom = !seated;
+    controls.enableRotate = !screenLocked;
+    controls.enablePan = !seated && !screenLocked;
+    controls.enableZoom = !seated && !screenLocked;
 
     transition = {
       toPos: toPos.clone(),
@@ -176,6 +177,7 @@ export function initControls(
       document.querySelectorAll('[data-preset]').forEach((btn) => {
         btn.classList.toggle('is-active', btn.dataset.preset === name);
       });
+      onPresetChange?.(activePreset);
       return;
     }
 
@@ -193,17 +195,18 @@ export function initControls(
       if (viewMode === 'third') {
         applySeatCamera(activeSeat);
       } else {
-        startTransition(preset.position, shortTarget, true, true);
+        startTransition(preset.position, shortTarget, true, true, false);
       }
     } else {
       activeSeat = null;
       updateBadge(DEFAULT_BADGE);
-      startTransition(preset.position, preset.target, false, false);
+      startTransition(preset.position, preset.target, false, false, name === 'board');
     }
 
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.preset === name);
     });
+    onPresetChange?.(activePreset);
   }
 
   function applySeatCamera(seat) {
@@ -323,6 +326,7 @@ export function initControls(
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.classList.remove('is-active');
     });
+    onPresetChange?.(activePreset);
   }
 
   function stopWalking() {
@@ -347,6 +351,7 @@ export function initControls(
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.classList.remove('is-active');
     });
+    onPresetChange?.(activePreset);
   }
 
   function setViewMode(mode) {
@@ -579,8 +584,7 @@ export function initControls(
         tipText = getSeatHoverLabel?.(seat) || (seat ? `🪑 Сісти: ${seat.label}` : '');
         shouldHighlight = true;
       } else if (obj === projectionScreenMesh && hasActiveProjection()) {
-        tipText = '📽️ Відкрити / розгорнути матеріал на екрані';
-        shouldHighlight = true;
+        tipText = '📽️ Для керування екраном натисніть кнопку «Екран»';
       } else if (obj === chalkboardMesh && hitTestChalkboard) {
         const hitRegion = hitTestChalkboard(hits[0].uv);
         if (hitRegion) {
@@ -681,14 +685,6 @@ export function initControls(
           onChalkboardLinkClick(hitRegion);
           return;
         }
-      }
-    }
-
-    // Клік по 3D-екрану проєктора розгортає/згортає активний матеріал
-    if (projectionScreenMesh && onProjectionScreenClick) {
-      const screenHits = raycaster.intersectObject(projectionScreenMesh, false);
-      if (screenHits.length && onProjectionScreenClick()) {
-        return;
       }
     }
 
@@ -890,11 +886,19 @@ export function initControls(
           onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
         }
       } else if (hasMoveKey && canFreeRoam()) {
-        activePreset = null;
+        if (activePreset !== null) {
+          activePreset = null;
+          document.querySelectorAll('[data-preset]').forEach((btn) => btn.classList.remove('is-active'));
+          controls.enableRotate = true;
+          controls.enablePan = true;
+          controls.enableZoom = true;
+          onPresetChange?.(null);
+        }
         if (activeSeat) {
           activeSeat = null;
           controls.minDistance = 0.5;
           controls.maxDistance = 10.5;
+          controls.enableRotate = true;
           controls.enablePan = true;
           controls.enableZoom = true;
           setTargetFov(DEFAULT_FOV);

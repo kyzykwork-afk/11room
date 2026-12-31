@@ -1,5 +1,7 @@
+import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=43';
 import {
   RESOURCE_TYPE_MAP,
+  SESSION_MODE_META,
   addFavorite,
   createSession,
   deleteFavorite,
@@ -18,11 +20,13 @@ import {
   isValidHttpUrl,
   isValidHttpsOrEmpty,
   makeId,
+  normalizeSessionMode,
+  setSessionMode,
   setSessionStatus,
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=42';
+} from './sessions.js?v=43';
 
 const doorStage = document.getElementById('door-stage');
 const doorLeaf = document.getElementById('door-leaf');
@@ -36,6 +40,7 @@ const navLessons = document.getElementById('nav-lessons');
 const navBreak = document.getElementById('nav-break');
 const navFavorites = document.getElementById('nav-favorites');
 const btnBackToLessons = document.getElementById('btn-back-to-lessons');
+const btnTeacherAvatar = document.getElementById('btn-teacher-avatar');
 const panelLessons = document.getElementById('panel-lessons');
 const panelFavorites = document.getElementById('panel-favorites');
 
@@ -46,6 +51,7 @@ const groupInput = document.getElementById('lesson-group');
 const groupsDatalist = document.getElementById('groups-datalist');
 const datetimeInput = document.getElementById('lesson-datetime');
 const topicInput = document.getElementById('lesson-topic');
+const modeSelect = document.getElementById('lesson-mode');
 const notesInput = document.getElementById('lesson-notes');
 const classroomUrlInput = document.getElementById('lesson-classroom-url');
 const formError = document.getElementById('form-error');
@@ -139,6 +145,7 @@ function openCabinetDoor() {
     if (teacherConsole) teacherConsole.hidden = false;
     isOpeningDoor = false;
     renderAll();
+    ensureTeacherAvatarPrompt();
   }, 580);
 }
 
@@ -172,7 +179,7 @@ navFavorites?.addEventListener('click', () => switchConsoleView('favorites'));
 btnBackToLessons?.addEventListener('click', () => switchConsoleView('lessons'));
 
 navBreak?.addEventListener('click', () => {
-  window.location.href = './index.html?mode=break&role=teacher';
+  window.location.href = './room.html?mode=break&role=teacher';
 });
 
 /* ==================== ФОРМА УРОКУ ТА РЕСУРСИ ==================== */
@@ -204,11 +211,12 @@ function resetLessonForm() {
   editingSessionId = null;
   draftResources = [];
   resetResourceBuilder();
-  if (formTitle) formTitle.textContent = 'Створити урок';
+  if (formTitle) formTitle.textContent = 'Створити заняття';
   if (formEditBadge) formEditBadge.hidden = true;
   if (groupInput) groupInput.value = '';
   if (datetimeInput) datetimeInput.value = getDefaultScheduledAt();
   if (topicInput) topicInput.value = '';
+  if (modeSelect) modeSelect.value = 'lesson';
   if (notesInput) notesInput.value = '';
   if (classroomUrlInput) classroomUrlInput.value = '';
   if (formError) formError.hidden = true;
@@ -227,11 +235,12 @@ function loadSessionIntoForm(session, focusGroup = false) {
   draftResources = session.resources.map((r) => ({ ...r }));
   resetResourceBuilder();
 
-  if (formTitle) formTitle.textContent = 'Редагувати урок';
+  if (formTitle) formTitle.textContent = 'Редагувати заняття';
   if (formEditBadge) formEditBadge.hidden = false;
   if (groupInput) groupInput.value = session.group || '';
   if (datetimeInput) datetimeInput.value = session.scheduledAt || getDefaultScheduledAt();
   if (topicInput) topicInput.value = session.topic || '';
+  if (modeSelect) modeSelect.value = session.mode === 'independent' ? 'independent' : 'lesson';
   if (notesInput) notesInput.value = session.boardNotes || '';
   if (classroomUrlInput) classroomUrlInput.value = session.classroomUrl || '';
   if (formError) formError.hidden = true;
@@ -426,6 +435,7 @@ function readLessonFormPayload() {
   const group = (groupInput?.value || '').trim();
   const scheduledAt = (datetimeInput?.value || '').trim() || getDefaultScheduledAt();
   const topic = (topicInput?.value || '').trim();
+  const mode = normalizeSessionMode(modeSelect?.value || 'lesson');
   const boardNotes = (notesInput?.value || '').trim();
   const classroomUrl = (classroomUrlInput?.value || '').trim();
 
@@ -435,7 +445,7 @@ function readLessonFormPayload() {
     return null;
   }
   if (!topic) {
-    showFormError('Вкажіть тему уроку.');
+    showFormError('Вкажіть тему заняття.');
     topicInput?.focus();
     return null;
   }
@@ -450,6 +460,7 @@ function readLessonFormPayload() {
     group,
     scheduledAt,
     topic,
+    mode,
     boardNotes,
     classroomUrl,
     resources: draftResources.map((r) => ({ ...r }))
@@ -463,16 +474,19 @@ lessonForm?.addEventListener('submit', (e) => {
 
   if (editingSessionId) {
     updateSession(editingSessionId, payload);
-    showToast('Зміни уроку збережено');
+    showToast('Зміни заняття збережено');
     resetLessonForm();
   } else {
     createSession({
       ...payload,
-      status: 'scheduled',
-      mode: 'lesson',
+      status: payload.mode === 'independent' ? 'active' : 'scheduled',
       activeResourceId: null
     });
-    showToast('Урок заплановано');
+    showToast(
+      payload.mode === 'independent'
+        ? 'Самостійну роботу створено та відкрито для учнів'
+        : 'Урок заплановано'
+    );
     resetLessonForm();
   }
   renderSessionsList();
@@ -486,13 +500,12 @@ btnStartNow?.addEventListener('click', () => {
   const created = createSession({
     ...payload,
     status: 'active',
-    mode: 'lesson',
     activeResourceId: null
   });
   resetLessonForm();
   renderSessionsList();
   refreshGroupsDatalist();
-  window.location.href = `./index.html?session=${encodeURIComponent(created.id)}&role=teacher`;
+  window.location.href = `./room.html?session=${encodeURIComponent(created.id)}&role=teacher`;
 });
 
 btnSaveEdit?.addEventListener('click', () => {
@@ -500,7 +513,7 @@ btnSaveEdit?.addEventListener('click', () => {
   const payload = readLessonFormPayload();
   if (!payload) return;
   updateSession(editingSessionId, payload);
-  showToast('Урок оновлено');
+  showToast('Заняття оновлено');
   resetLessonForm();
   renderSessionsList();
   refreshGroupsDatalist();
@@ -666,7 +679,11 @@ function createSessionCardElement(session) {
   card.className = `session-card${session.status === 'active' ? ' is-active-lesson' : ''}`;
 
   const statusText =
-    session.status === 'active' ? 'Іде урок' : session.status === 'ended' ? 'Завершено' : 'Заплановано';
+    session.status === 'active'
+      ? (session.mode === 'independent' ? 'Відкрито (Самостійна)' : 'Іде урок')
+      : session.status === 'ended'
+        ? 'Завершено'
+        : 'Заплановано';
   const statusClass =
     session.status === 'active' ? 'is-active' : session.status === 'ended' ? 'is-ended' : 'is-scheduled';
 
@@ -674,12 +691,9 @@ function createSessionCardElement(session) {
   badges.className = 'session-badges';
   badges.innerHTML = `<span class="status-pill ${statusClass}">${statusText}</span>`;
 
-  if (session.status === 'active') {
-    const modeLabel = session.mode === 'break' ? '☕ Пауза / Перерва' : '📚 Урок';
-    const modeCls = session.mode === 'break' ? 'is-break' : 'is-active';
-    badges.innerHTML += `<span class="status-pill ${modeCls}">${modeLabel}</span>`;
-  }
-
+  const modeMeta = SESSION_MODE_META[normalizeSessionMode(session.mode)];
+  const modeCls = session.mode === 'break' ? 'is-break' : session.mode === 'independent' ? 'is-scheduled' : 'is-active';
+  badges.innerHTML += `<span class="status-pill ${modeCls}">${modeMeta.label}</span>`;
   badges.innerHTML += `<span class="status-pill">📎 Ресурсів: ${session.resources.length}</span>`;
 
   const title = document.createElement('h3');
@@ -704,12 +718,12 @@ function createSessionCardElement(session) {
     card.appendChild(notesEl);
   }
 
-  // Перемикач статусу
+  // Перемикач статусу та формату
   const statusRow = document.createElement('div');
   statusRow.className = 'session-status-row';
   const statuses = [
     { id: 'scheduled', label: 'Заплановано' },
-    { id: 'active', label: 'Іде урок' },
+    { id: 'active', label: 'Активно' },
     { id: 'ended', label: 'Завершено' }
   ];
   for (const st of statuses) {
@@ -725,6 +739,25 @@ function createSessionCardElement(session) {
     });
     statusRow.appendChild(chip);
   }
+
+  const modeChoices = [
+    { id: 'lesson', label: '📚 Урок' },
+    { id: 'independent', label: '📝 Самостійна' },
+    { id: 'break', label: '☕ Перерва' }
+  ];
+  for (const m of modeChoices) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `status-chip${normalizeSessionMode(session.mode) === m.id ? ' is-current' : ''}`;
+    chip.textContent = m.label;
+    chip.addEventListener('click', () => {
+      if (normalizeSessionMode(session.mode) === m.id) return;
+      setSessionMode(session.id, m.id);
+      renderSessionsList();
+      showToast(`Режим змінено: ${m.label}`);
+    });
+    statusRow.appendChild(chip);
+  }
   card.appendChild(statusRow);
 
   // Кнопки дій
@@ -735,7 +768,7 @@ function createSessionCardElement(session) {
   enterLink.className = 'btn-primary';
   enterLink.style.padding = '7px 11px';
   enterLink.style.fontSize = '12.5px';
-  enterLink.href = `./index.html?session=${encodeURIComponent(session.id)}&role=teacher`;
+  enterLink.href = `./room.html?session=${encodeURIComponent(session.id)}&role=teacher`;
   enterLink.textContent = 'Увійти в кабінет';
 
   const copyLinkBtn = document.createElement('button');
@@ -1070,6 +1103,37 @@ favPickerModal?.addEventListener('click', (e) => {
 favPickerSearch?.addEventListener('input', renderFavPicker);
 favPickerType?.addEventListener('change', renderFavPicker);
 
+/* ==================== ПРОФІЛЬ ВЧИТЕЛЯ (АВАТАР У КОНСОЛІ) ==================== */
+
+function updateTeacherAvatarButton() {
+  if (!btnTeacherAvatar) return;
+  const saved = loadSavedProfile('teacher');
+  btnTeacherAvatar.textContent = saved?.displayName
+    ? `🧑‍🏫 ${saved.displayName}`
+    : '🧑‍🏫 Налаштувати аватара';
+}
+
+const teacherEditor = initAvatarEditor({
+  fixedRole: 'teacher',
+  saveLabel: 'Зберегти аватара вчителя',
+  hideInspect: true,
+  onEnter: () => {
+    updateTeacherAvatarButton();
+    showToast('Профіль і аватар вчителя збережено');
+  }
+});
+
+btnTeacherAvatar?.addEventListener('click', () => {
+  teacherEditor.open({ allowClose: true });
+});
+
+function ensureTeacherAvatarPrompt() {
+  updateTeacherAvatarButton();
+  if (!loadSavedProfile('teacher')) {
+    teacherEditor.open({ allowClose: false });
+  }
+}
+
 /* ==================== ІНІЦІАЛІЗАЦІЯ ТА СИНХРОНІЗАЦІЯ ==================== */
 
 function renderAll() {
@@ -1077,6 +1141,7 @@ function renderAll() {
   renderDraftResources();
   renderSessionsList();
   renderFavoritesList();
+  updateTeacherAvatarButton();
 }
 
 subscribeSync(() => {
@@ -1092,5 +1157,8 @@ const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('open') === '1') {
   if (doorStage) doorStage.hidden = true;
   if (teacherConsole) teacherConsole.hidden = false;
+  if (urlParams.get('setupAvatar') === '1' || !loadSavedProfile('teacher')) {
+    ensureTeacherAvatarPrompt();
+  }
 }
 renderAll();

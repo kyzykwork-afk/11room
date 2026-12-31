@@ -1,20 +1,25 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=42';
-import { initControls } from './controls.js?v=42';
-import { initBoard } from './board.js?v=42';
-import { initJournal } from './journal.js?v=42';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=42';
-import { initNetwork } from './network.js?v=42';
-import { initProjector } from './projector.js?v=42';
+import { buildRoom } from './room.js?v=43';
+import { initControls } from './controls.js?v=43';
+import { initBoard } from './board.js?v=43';
+import { initJournal } from './journal.js?v=43';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=43';
+import { initNetwork } from './network.js?v=43';
+import { initProjector } from './projector.js?v=43';
 import {
+  SESSION_MODE_META,
   formatDateTimeUk,
+  getActiveSession,
   getSessionById,
+  getTeacherRoomPresence,
+  normalizeSessionMode,
   setSessionMode,
   setSessionStatus,
+  setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=42';
+} from './sessions.js?v=43';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -55,11 +60,23 @@ const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 const urlParams = new URLSearchParams(window.location.search);
 const requestedSessionId = urlParams.get('session');
 const requestedMode = urlParams.get('mode');
-const requestedRole = urlParams.get('role');
+const requestedRole = urlParams.get('role') === 'teacher' ? 'teacher' : 'student';
 
-let activeSession = requestedSessionId ? getSessionById(requestedSessionId) : null;
+let activeSession = requestedSessionId
+  ? getSessionById(requestedSessionId)
+  : (!requestedMode ? getActiveSession() : null);
 const sessionNotFoundNotice = Boolean(requestedSessionId && !activeSession);
 const isStandaloneBreakMode = requestedMode === 'break' && !activeSession;
+
+// Перевіряємо збережений у Консолі профіль — у кімнаті конструктор не відкривається
+const savedConsoleProfile = loadSavedProfile(requestedRole);
+if (!savedConsoleProfile || (requestedRole === 'student' && !(savedConsoleProfile.displayName || '').trim())) {
+  const targetConsole =
+    requestedRole === 'teacher'
+      ? './teacher.html?open=1&setupAvatar=1'
+      : `./index.html?setup=1${requestedSessionId ? `&session=${encodeURIComponent(requestedSessionId)}` : ''}`;
+  window.location.replace(targetConsole);
+}
 
 // Ініціалізація модулів проєкту
 let roomData = {};
@@ -70,19 +87,14 @@ let networkState = null;
 let journalState = null;
 let projectorState = null;
 
-const SESSION_MODES = {
-  lesson: { label: '📚 Урок' },
-  break: { label: '☕ Перерва' }
-};
+const SESSION_MODES = SESSION_MODE_META;
 
 let userProfile = null;
 let userSeat = null;
 let lastStudentSeat = null;
-let sessionMode = requestedMode === 'break'
-  ? 'break'
-  : activeSession?.mode === 'break'
-    ? 'break'
-    : 'lesson'; // 'lesson' | 'break'
+let sessionMode = normalizeSessionMode(
+  requestedMode || activeSession?.mode || 'lesson'
+); // 'lesson' | 'independent' | 'break'
 let gateBypassed = false;
 let lastBlockedMoveToastAt = 0;
 let userHandRaised = false;
@@ -237,11 +249,15 @@ const DEMO_STUDENT_PRESETS = [
 ];
 
 const btnSessionMode = document.getElementById('btn-session-mode');
+const sessionModePopover = document.getElementById('session-mode-popover');
+const modeOptBtns = document.querySelectorAll('[data-session-mode]');
 const btnClassroomLink = document.getElementById('btn-classroom-link');
 const btnProjector = document.getElementById('btn-projector');
 const btnTeacherConsole = document.getElementById('btn-teacher-console');
-const btnAvatarEditor = document.getElementById('btn-avatar-editor');
+const btnStudentConsole = document.getElementById('btn-student-console');
 const btnDemoStudents = document.getElementById('btn-demo-students');
+const hudTeacherPresence = document.getElementById('hud-teacher-presence');
+const stealthBadge = document.getElementById('stealth-badge');
 const btnHelp = document.getElementById('btn-help');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
@@ -318,6 +334,7 @@ function syncBoardAndMonitor() {
   const jState = journalState?.getState?.();
 
   const boardLinks = (activeSession?.resources || []).filter((r) => r.onBoard);
+  const viewerRole = userProfile?.role || requestedRole;
 
   boardState?.updateChalkboard({
     date: jState?.date,
@@ -325,7 +342,9 @@ function syncBoardAndMonitor() {
     notes: jState?.notes,
     raisedHandsCount: raisedHands.length,
     classroomUrl: activeSession?.classroomUrl || '',
-    boardLinks
+    boardLinks,
+    mode: sessionMode,
+    viewerRole
   });
   boardState?.updateTeacherMonitor({
     visits: journalState?.getVisitsCount?.() || 0,
@@ -345,7 +364,7 @@ function syncBoardAndMonitor() {
 
   // Панель піднятих рук у HUD для швидкого виклику учня вчителем (особливо на смартфоні)
   if (raisedHandsPanel && raisedHandsList) {
-    const showPanel = userProfile?.role === 'teacher' && raisedHandEntries.length > 0;
+    const showPanel = userProfile?.role === 'teacher' && sessionMode !== 'break' && raisedHandEntries.length > 0;
     raisedHandsPanel.hidden = !showPanel;
     if (showPanel) {
       raisedHandsList.innerHTML = '';
@@ -375,6 +394,29 @@ function closeCameraPopover() {
   if (btnCameraMenu) btnCameraMenu.setAttribute('aria-expanded', 'false');
 }
 
+function closeSessionModePopover() {
+  if (sessionModePopover) sessionModePopover.hidden = true;
+}
+
+function isStealthTeacher() {
+  const role = userProfile?.role || requestedRole;
+  return role === 'teacher' && (sessionMode === 'independent' || sessionMode === 'break');
+}
+
+function updateTeacherPresenceIndicator() {
+  if (!hudTeacherPresence) return;
+  const role = userProfile?.role || requestedRole;
+  const showForStudent = role === 'student' && (sessionMode === 'independent' || sessionMode === 'break');
+  hudTeacherPresence.hidden = !showForStudent;
+  if (!showForStudent) return;
+
+  const presence = getTeacherRoomPresence();
+  hudTeacherPresence.classList.toggle('is-online', presence.inRoom);
+  hudTeacherPresence.textContent = presence.inRoom
+    ? '🟢 Вчитель у кімнаті'
+    : '⚪ Вчителя зараз немає';
+}
+
 function syncClassroomLinks() {
   const url = activeSession?.classroomUrl || '';
   if (btnClassroomLink) {
@@ -390,7 +432,9 @@ function syncClassroomLinks() {
 function updateSessionGate() {
   if (!sessionGateModal) return;
   const isTeacher = userProfile?.role === 'teacher' || (!userProfile && requestedRole === 'teacher');
-  if (!activeSession || isTeacher || gateBypassed || activeSession.status === 'active') {
+  const isIndependentOpen =
+    activeSession?.mode === 'independent' && activeSession?.status !== 'ended';
+  if (!activeSession || isTeacher || gateBypassed || activeSession.status === 'active' || isIndependentOpen) {
     sessionGateModal.hidden = true;
     return;
   }
@@ -410,8 +454,8 @@ function updateSessionGate() {
   }
   if (sessionGateDesc) {
     sessionGateDesc.textContent = isEnded
-      ? 'Викладач завершив це заняття. За потреби перегляньте завдання в Google Classroom або огляньте кабінет.'
-      : 'Викладач ще не розпочав урок. Щойно урок стане активним, кабінет відкриється автоматично.';
+      ? 'Викладач завершив це заняття. Завдання та матеріали перегляньте в Консолі учня або Класрумі.'
+      : 'У режимі «Урок» заняття починається після запуску вчителем. Щойно вчитель розпочне урок, кабінет відкриється автоматично.';
   }
   if (sessionGateClassroom) {
     sessionGateClassroom.hidden = !activeSession.classroomUrl;
@@ -422,23 +466,42 @@ function updateSessionGate() {
 
 function updateHudControls() {
   const hasAvatar = Boolean(userProfile);
-  const isTeacher = userProfile?.role === 'teacher';
+  const role = userProfile?.role || requestedRole;
+  const isTeacher = role === 'teacher';
   const isBreak = sessionMode === 'break';
-  const canWalk = isTeacher || (isBreak && userProfile?.role === 'student');
+  const isFree = sessionMode === 'independent' || isBreak;
+  const stealth = isStealthTeacher();
+  const canWalk = isTeacher || (isFree && role === 'student');
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
-  const showMySeat = Boolean(userSeat && !isTeacher);
+  const showMySeat = Boolean(userSeat && !isTeacher && !stealth);
 
   if (btnSessionMode) {
-    btnSessionMode.textContent = SESSION_MODES[sessionMode].label;
-    btnSessionMode.classList.toggle('is-active', isBreak);
+    const modeMeta = SESSION_MODES[sessionMode] || SESSION_MODES.lesson;
+    btnSessionMode.textContent = isTeacher ? `${modeMeta.label} ▾` : modeMeta.label;
+    btnSessionMode.classList.toggle('is-active', sessionMode !== 'lesson');
   }
 
+  modeOptBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.sessionMode === sessionMode);
+  });
+
+  if (stealthBadge) {
+    stealthBadge.hidden = !stealth;
+  }
+  updateTeacherPresenceIndicator();
+
   if (btnProjector) {
-    btnProjector.hidden = !isTeacher;
+    btnProjector.hidden = !isTeacher || isBreak;
   }
 
   if (btnTeacherConsole) {
     btnTeacherConsole.hidden = !isTeacher;
+  }
+  if (btnStudentConsole) {
+    btnStudentConsole.hidden = isTeacher;
+  }
+  if (btnDemoStudents) {
+    btnDemoStudents.hidden = !isTeacher;
   }
 
   if (journalTeacherActions) {
@@ -463,25 +526,25 @@ function updateHudControls() {
   }
 
   if (btnRaiseHand) {
-    btnRaiseHand.hidden = !hasAvatar || isTeacher;
+    btnRaiseHand.hidden = !hasAvatar || isTeacher || isBreak;
     btnRaiseHand.classList.toggle('is-active', userHandRaised);
     btnRaiseHand.setAttribute('aria-pressed', String(userHandRaised));
     btnRaiseHand.textContent = userHandRaised ? '👇 Опустити' : '✋ Рука';
   }
 
   if (hudReactions) {
-    hudReactions.hidden = !hasAvatar;
+    hudReactions.hidden = !hasAvatar || stealth;
   }
 
   if (btnCameraView) {
-    btnCameraView.hidden = !hasAvatar;
+    btnCameraView.hidden = !hasAvatar || stealth;
     const mode = controlsState?.getViewMode?.() || 'first';
     btnCameraView.textContent = mode === 'first' ? '👁️ Від 1-ї особи' : '🎥 Від 3-ї особи';
     btnCameraView.classList.toggle('is-active', mode === 'third');
   }
 
   if (btnTeacherWalk) {
-    btnTeacherWalk.hidden = !canWalk;
+    btnTeacherWalk.hidden = !canWalk || stealth;
     btnTeacherWalk.classList.toggle('is-active', isWalking);
     btnTeacherWalk.textContent = isWalking
       ? (isTeacher ? '🪑 Сісти за стіл' : '🪑 Сісти за парту')
@@ -503,7 +566,7 @@ function applyUserSeat(seat) {
     if (avatar) {
       avatar.setSeated(Boolean(userSeat), userSeat);
       const viewMode = controlsState?.getViewMode?.() || 'first';
-      avatar.setVisible(viewMode !== 'first');
+      avatar.setVisible(!isStealthTeacher() && viewMode !== 'first');
     }
   }
 }
@@ -669,7 +732,11 @@ try {
     projectionScreenMesh: roomData.projectionScreenMesh,
     maxAnisotropy,
     getSession: () => activeSession,
-    getRole: () => userProfile?.role || (requestedRole === 'teacher' ? 'teacher' : 'student'),
+    getRole: () => userProfile?.role || requestedRole,
+    isScreenPresetActive: () => controlsState?.getActivePreset?.() === 'board',
+    canInteractWithScreen: () =>
+      sessionMode !== 'break' &&
+      ((userProfile?.role || requestedRole) === 'teacher' || sessionMode === 'independent'),
     onSessionChange: (updated) => {
       activeSession = updated;
       syncBoardAndMonitor();
@@ -700,7 +767,11 @@ try {
     floorMesh: roomData.floorMesh,
     walkMarkerMesh: roomData.walkMarkerMesh,
     colliders: roomData.colliders,
-    canFreeRoam: () => !userProfile || userProfile?.role === 'teacher' || sessionMode === 'break',
+    canFreeRoam: () =>
+      !userProfile ||
+      userProfile?.role === 'teacher' ||
+      sessionMode === 'independent' ||
+      sessionMode === 'break',
     onBlockedMove: () => {
       const now = performance.now();
       if (now - lastBlockedMoveToastAt > 2200) {
@@ -733,11 +804,19 @@ try {
       updateHudControls();
       journalState.openModal();
     },
-    onProjectionScreenClick: () => projectorState?.toggleOverlayFrom3DScreen?.() || false,
     hasActiveProjection: () => projectorState?.hasActiveProjection?.() || false,
     hitTestChalkboard: (uv) => boardState?.hitTestChalkboard?.(uv) || null,
     onChalkboardLinkClick: (region) => {
       if (!region) return;
+      const role = userProfile?.role || requestedRole;
+      if (sessionMode === 'break') {
+        controlsState?.showToast?.('На перерві посилання на дошці вимкнено');
+        return;
+      }
+      if (sessionMode === 'lesson' && role !== 'teacher') {
+        controlsState?.showToast?.('У режимі «Урок» матеріали вмикає вчитель');
+        return;
+      }
       if (region.kind === 'classroom') {
         if (activeSession?.classroomUrl) {
           window.open(activeSession.classroomUrl, '_blank', 'noopener,noreferrer');
@@ -801,7 +880,7 @@ try {
       }
     },
     onPresetSelect: (name) => {
-      if (name === 'teacher' && userProfile?.role === 'teacher') {
+      if (name === 'teacher' && userProfile?.role === 'teacher' && !isStealthTeacher()) {
         const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
         if (teacherSeat) {
           applyUserSeat(teacherSeat);
@@ -813,10 +892,13 @@ try {
       updateHudControls();
       return false;
     },
+    onPresetChange: () => {
+      projectorState?.updateCss3dInteractivity?.();
+    },
     onViewModeChange: (viewMode) => {
       if (userProfile) {
         const avatar = avatarsState?.getAvatar(userProfile.uid);
-        avatar?.setVisible(viewMode !== 'first');
+        avatar?.setVisible(!isStealthTeacher() && viewMode !== 'first');
       }
       updateHudControls();
     },
@@ -846,94 +928,111 @@ try {
     updateHudControls();
   }
 
-  const editor = initAvatarEditor({
-    onEnter: (profile) => {
-      if (userProfile && userProfile.uid !== profile.uid) {
-        avatarsState.removeAvatar(userProfile.uid);
-        if (userSeat && occupiedSeats.get(userSeat.id) === userProfile.uid) {
-          occupiedSeats.delete(userSeat.id);
-          userSeat = null;
+  function applyTeacherStealthState() {
+    if (!userProfile || userProfile.role !== 'teacher') return;
+    const avatar = avatarsState?.getAvatar(userProfile.uid);
+    if (isStealthTeacher()) {
+      applyUserSeat(null);
+      controlsState.stopWalking();
+      if (avatar) {
+        avatar.setVisible(false);
+        avatar.setNameplateVisible(false);
+      }
+      controlsState.setPreset('overview');
+    } else {
+      if (userProfile.teacherEntryMode === 'stand') {
+        enterTeacherWalking();
+      } else {
+        const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
+        if (teacherSeat) {
+          applyUserSeat(teacherSeat);
+          controlsState.sitAtSeat(teacherSeat);
         }
       }
+    }
+    updateHudControls();
+  }
 
-      userProfile = profile;
-      if (profile.role === 'teacher') {
-        userHandRaised = false;
+  function enterSavedProfile(profile) {
+    if (!profile) return;
+    if (userProfile && userProfile.uid !== profile.uid) {
+      avatarsState.removeAvatar(userProfile.uid);
+      if (userSeat && occupiedSeats.get(userSeat.id) === userProfile.uid) {
+        occupiedSeats.delete(userSeat.id);
+        userSeat = null;
       }
-      const avatar = avatarsState.spawnAvatar(profile);
-      avatar.setHandRaised(userHandRaised);
-      avatar.setNameplateVisible(false);
+    }
 
-      journalState.upsertAttendee({
-        uid: profile.uid,
-        fullName: profile.displayName,
-        role: profile.role,
-        recordEvent: true
-      });
+    userProfile = { ...profile, role: requestedRole };
+    if (userProfile.role === 'teacher') {
+      userHandRaised = false;
+    }
+    const avatar = avatarsState.spawnAvatar(userProfile);
+    avatar.setHandRaised(userHandRaised);
+    avatar.setNameplateVisible(false);
 
-      if (profile.role === 'teacher') {
-        if (profile.teacherEntryMode === 'stand') {
-          enterTeacherWalking();
-          journalState.recordSeatVisit({ id: 'stand-teacher', label: 'Біля столу учителя', role: 'teacher' }, profile);
-        } else {
-          const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
-          if (teacherSeat) {
-            applyUserSeat(teacherSeat);
-            controlsState.sitAtSeat(teacherSeat);
-            journalState.recordSeatVisit(teacherSeat, profile);
-          }
+    journalState.upsertAttendee({
+      uid: userProfile.uid,
+      fullName: userProfile.displayName || 'Вчитель',
+      role: userProfile.role,
+      recordEvent: true
+    });
+
+    if (userProfile.role === 'teacher') {
+      if (isStealthTeacher()) {
+        applyTeacherStealthState();
+      } else if (userProfile.teacherEntryMode === 'stand') {
+        enterTeacherWalking();
+        journalState.recordSeatVisit({ id: 'stand-teacher', label: 'Біля столу учителя', role: 'teacher' }, userProfile);
+      } else {
+        const teacherSeat = (roomData.seats || []).find((s) => s.role === 'teacher');
+        if (teacherSeat) {
+          applyUserSeat(teacherSeat);
+          controlsState.sitAtSeat(teacherSeat);
+          journalState.recordSeatVisit(teacherSeat, userProfile);
+        }
+      }
+    } else {
+      controlsState.stopWalking();
+      if (userSeat && userSeat.role === 'teacher') {
+        applyUserSeat(null);
+      }
+      if (!userSeat) {
+        const freeStudentSeat = (roomData.seats || []).find(
+          (s) => s.role === 'student' && !occupiedSeats.has(s.id)
+        );
+        if (freeStudentSeat) {
+          lastStudentSeat = freeStudentSeat;
+          applyUserSeat(freeStudentSeat);
+          controlsState.sitAtSeat(freeStudentSeat);
+          journalState.recordSeatVisit(freeStudentSeat, userProfile);
         }
       } else {
-        controlsState.stopWalking();
-        if (userSeat && userSeat.role === 'teacher') {
-          applyUserSeat(null);
-        }
-        if (!userSeat) {
-          const freeStudentSeat = (roomData.seats || []).find(
-            (s) => s.role === 'student' && !occupiedSeats.has(s.id)
-          );
-          if (freeStudentSeat) {
-            lastStudentSeat = freeStudentSeat;
-            applyUserSeat(freeStudentSeat);
-            controlsState.sitAtSeat(freeStudentSeat);
-            journalState.recordSeatVisit(freeStudentSeat, profile);
-          }
-        } else {
-          applyUserSeat(userSeat);
-          controlsState.sitAtSeat(userSeat);
-        }
+        applyUserSeat(userSeat);
+        controlsState.sitAtSeat(userSeat);
       }
-
-      if (profile.role !== 'teacher' && speakingUid) {
-        clearSpeaking();
-      }
-
-      updateSessionGate();
-      if (activeSession) {
-        projectorState?.syncFromSession(activeSession);
-      }
-      updateHudControls();
-      syncBoardAndMonitor();
-    },
-    onInspectWithoutAvatar: () => {
-      controlsState.stopWalking();
-      if (userProfile) {
-        avatarsState.removeAvatar(userProfile.uid);
-        applyUserSeat(null);
-        userProfile = null;
-      }
-      userHandRaised = false;
-      clearSpeaking();
-      updateHudControls();
-      controlsState.setPreset('overview');
     }
-  });
 
-  btnAvatarEditor?.addEventListener('click', () => editor.open());
-  btnDemoStudents?.addEventListener('click', () => toggleDemoStudents());
+    if (userProfile.role !== 'teacher' && speakingUid) {
+      clearSpeaking();
+    }
+
+    updateSessionGate();
+    if (activeSession) {
+      projectorState?.syncFromSession(activeSession, { isInitial: true });
+    }
+    updateHudControls();
+    syncBoardAndMonitor();
+  }
+
+  btnDemoStudents?.addEventListener('click', () => {
+    if (userProfile?.role !== 'teacher') return;
+    toggleDemoStudents();
+  });
   btnRaiseHand?.addEventListener('click', () => toggleHandRaise());
   btnCameraMenu?.addEventListener('click', (e) => {
     e.stopPropagation();
+    closeSessionModePopover();
     if (!cameraPopover) return;
     const nextHidden = !cameraPopover.hidden;
     cameraPopover.hidden = nextHidden;
@@ -949,18 +1048,30 @@ try {
     if (cameraPopover && !cameraPopover.hidden && !e.target.closest('#camera-popover, #btn-camera-menu')) {
       closeCameraPopover();
     }
+    if (
+      sessionModePopover &&
+      !sessionModePopover.hidden &&
+      !e.target.closest('#session-mode-popover, #btn-session-mode')
+    ) {
+      closeSessionModePopover();
+    }
   });
   btnCameraView?.addEventListener('click', () => {
     const next = controlsState.getViewMode() === 'first' ? 'third' : 'first';
     controlsState.setViewMode(next);
   });
+
   function setClassroomMode(nextMode, { persistToSession = true, notify = true } = {}) {
     const prev = sessionMode;
-    sessionMode = nextMode === 'break' ? 'break' : 'lesson';
+    sessionMode = normalizeSessionMode(nextMode);
 
     if (persistToSession && activeSession) {
       const updated = setSessionMode(activeSession.id, sessionMode);
       if (updated) activeSession = updated;
+    }
+
+    if (sessionMode === 'break') {
+      projectorState?.stopLocalProjection?.();
     }
 
     if (sessionMode === 'lesson' && userProfile?.role === 'student' && (controlsState.isWalkingMode() || !userSeat)) {
@@ -972,22 +1083,32 @@ try {
       }
     }
 
-    if (notify && prev !== sessionMode) {
-      controlsState.showToast(
-        sessionMode === 'break'
-          ? 'Оголошено перерву — можна вільно рухатися кабінетом'
-          : 'Урок продовжується — повертаємось на місця'
-      );
+    if (prev !== sessionMode && userProfile?.role === 'teacher') {
+      applyTeacherStealthState();
+      setTeacherRoomPresence(true, { sessionId: activeSession?.id, mode: sessionMode });
     }
+
+    if (notify && prev !== sessionMode) {
+      const messages = {
+        lesson: 'Увімкнено режим «Урок» — матеріалами й екраном керує вчитель',
+        independent: 'Увімкнено «Самостійну роботу» — учні можуть відкривати матеріали на дошці й рухатись',
+        break: 'Оголошено «Перерву» — екран і посилання вимкнено, вільне спілкування'
+      };
+      controlsState.showToast(messages[sessionMode] || 'Режим змінено');
+    }
+
+    updateSessionGate();
     updateHudControls();
+    syncBoardAndMonitor();
+    projectorState?.updateCss3dInteractivity?.();
   }
 
   function toggleLessonBreakFromTeacher() {
-    if (userProfile?.role === 'student') {
-      controlsState.showToast('Режим «Урок» / «Перерва» перемикає викладач');
+    if ((userProfile?.role || requestedRole) !== 'teacher') {
+      controlsState.showToast('Режим роботи кабінету перемикає вчитель');
       return;
     }
-    setClassroomMode(sessionMode === 'lesson' ? 'break' : 'lesson', {
+    setClassroomMode(sessionMode === 'break' ? 'lesson' : 'break', {
       persistToSession: true,
       notify: true
     });
@@ -1017,7 +1138,7 @@ try {
         notes: session.boardNotes || ''
       });
 
-      const targetMode = session.mode === 'break' ? 'break' : 'lesson';
+      const targetMode = normalizeSessionMode(session.mode);
       if (!isInitial && targetMode !== sessionMode) {
         setClassroomMode(targetMode, { persistToSession: false, notify: true });
       } else {
@@ -1031,14 +1152,33 @@ try {
     updateSessionGate();
     if (!isInitial && wasGateOpen && sessionGateModal?.hidden && prevStatus !== 'active' && session?.status === 'active') {
       controlsState.showToast('Урок розпочався!');
-      if (!userProfile) editor.open();
     }
 
     updateHudControls();
     syncBoardAndMonitor();
+    projectorState?.updateCss3dInteractivity?.();
   }
 
-  btnSessionMode?.addEventListener('click', toggleLessonBreakFromTeacher);
+  btnSessionMode?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if ((userProfile?.role || requestedRole) !== 'teacher') {
+      controlsState.showToast('Режим роботи кабінету перемикає вчитель');
+      return;
+    }
+    closeCameraPopover();
+    if (sessionModePopover) {
+      sessionModePopover.hidden = !sessionModePopover.hidden;
+    }
+  });
+
+  modeOptBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeSessionModePopover();
+      if ((userProfile?.role || requestedRole) !== 'teacher') return;
+      setClassroomMode(btn.dataset.sessionMode, { persistToSession: true, notify: true });
+    });
+  });
+
   journalModeToggle?.addEventListener('click', toggleLessonBreakFromTeacher);
 
   btnProjector?.addEventListener('click', () => {
@@ -1063,12 +1203,11 @@ try {
   sessionGatePreviewBtn?.addEventListener('click', () => {
     gateBypassed = true;
     if (sessionGateModal) sessionGateModal.hidden = true;
-    if (!userProfile) editor.open();
   });
 
   btnTeacherWalk?.addEventListener('click', () => {
     const isTeacher = userProfile?.role === 'teacher';
-    const canWalk = isTeacher || (sessionMode === 'break' && userProfile?.role === 'student');
+    const canWalk = isTeacher || ((sessionMode === 'independent' || sessionMode === 'break') && userProfile?.role === 'student');
     if (!canWalk) {
       controlsState.showToast('Під час уроку потрібно залишатися на своєму місці');
       return;
@@ -1099,7 +1238,7 @@ try {
   });
   document.querySelectorAll('[data-react]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (!userProfile) return;
+      if (!userProfile || isStealthTeacher()) return;
       avatarsState?.getAvatar(userProfile.uid)?.triggerReaction(btn.dataset.react);
     });
   });
@@ -1117,6 +1256,7 @@ try {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeCameraPopover();
+      closeSessionModePopover();
       if (boardLinksModal && !boardLinksModal.hidden) {
         boardLinksModal.hidden = true;
         return;
@@ -1128,10 +1268,8 @@ try {
     }
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    const avatarModal = document.getElementById('avatar-modal');
-    if (avatarModal && !avatarModal.hidden) return;
     if (e.code === 'KeyH') toggleHandRaise();
-    if (e.code === 'KeyM' && userSeat) {
+    if (e.code === 'KeyM' && userSeat && !isStealthTeacher()) {
       controlsState.sitAtSeat(userSeat);
       updateHudControls();
     }
@@ -1148,16 +1286,38 @@ try {
   }
 
   if (sessionNotFoundNotice) {
-    controlsState.showToast('Урок не знайдено локально — відкрито звичайний режим');
+    controlsState.showToast('Заняття не знайдено локально — відкрито звичайний режим');
   }
 
-  if (!sessionGateModal || sessionGateModal.hidden) {
-    editor.open();
+  if (savedConsoleProfile) {
+    enterSavedProfile(savedConsoleProfile);
   }
 
-  subscribeSync(() => {
-    if (!requestedSessionId) return;
-    const fresh = getSessionById(requestedSessionId);
+  // Пульс присутності вчителя (для підказки учням у «Самостійній роботі» та на «Перерві»)
+  if (requestedRole === 'teacher') {
+    const pushPresence = () =>
+      setTeacherRoomPresence(true, { sessionId: activeSession?.id, mode: sessionMode });
+    pushPresence();
+    const presenceTimer = setInterval(pushPresence, 8000);
+    window.addEventListener('pagehide', () => {
+      clearInterval(presenceTimer);
+      setTeacherRoomPresence(false);
+    });
+    window.addEventListener('beforeunload', () => {
+      clearInterval(presenceTimer);
+      setTeacherRoomPresence(false);
+    });
+  } else {
+    setInterval(updateTeacherPresenceIndicator, 5000);
+  }
+
+  subscribeSync((msg) => {
+    if (msg?.type === 'teacher_presence' || msg?.key === '11room_teacher_presence') {
+      updateTeacherPresenceIndicator();
+    }
+    const targetId = requestedSessionId || activeSession?.id;
+    if (!targetId) return;
+    const fresh = getSessionById(targetId);
     if (fresh) {
       applySessionToClassroom(fresh, { isInitial: false });
     }

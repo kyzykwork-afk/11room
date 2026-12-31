@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 const PROFILE_STORAGE_KEY = '11room_profile_v1';
+const STUDENT_PROFILE_STORAGE_KEY = '11room_student_profile_v1';
+const TEACHER_PROFILE_STORAGE_KEY = '11room_teacher_profile_v1';
 
 export const SKIN_PALETTE = ['#fde2c8', '#f5cba7', '#e5b288', '#c88c5c', '#9c643b', '#6d4328'];
 export const HAIR_PALETTE = ['#1c1917', '#3b261d', '#633c24', '#8b5e3c', '#d4a762', '#b84a27', '#9ca3af', '#7c6552'];
@@ -317,17 +319,19 @@ export function getOutfitHipRadius(profile = {}) {
   return isFemale ? 0.126 : 0.144;
 }
 
-export function createDefaultProfile(gender = 'male') {
+export function createDefaultProfile(gender = 'male', role = 'student') {
   const isF = gender === 'female';
   const gKey = isF ? 'female' : 'male';
+  const rKey = role === 'teacher' ? 'teacher' : 'student';
   return {
     uid: `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     displayName: '',
     accountName: '',
-    role: 'student',
+    group: '',
+    role: rKey,
     teacherEntryMode: 'sit',
     gender: gKey,
-    ageGroup: 'teen',
+    ageGroup: rKey === 'teacher' ? 'adult' : 'teen',
     outfitStyle: isF ? 'blouse' : 'classic_shirt',
     bottomStyle: 'trousers',
     shoeStyle: 'sneakers',
@@ -436,9 +440,36 @@ export function normalizeProfile(raw = {}) {
   return p;
 }
 
-export function loadSavedProfile() {
+export function loadSavedProfile(expectedRole = null) {
   try {
-    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (expectedRole === 'teacher') {
+      const tRaw = localStorage.getItem(TEACHER_PROFILE_STORAGE_KEY);
+      if (tRaw) {
+        const parsed = normalizeProfile({ ...JSON.parse(tRaw), role: 'teacher' });
+        return parsed;
+      }
+      const legacy = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (legacy) {
+        const p = normalizeProfile(JSON.parse(legacy));
+        if (p.role === 'teacher') return p;
+      }
+      return null;
+    }
+    if (expectedRole === 'student') {
+      const sRaw = localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY);
+      if (sRaw) {
+        return normalizeProfile({ ...JSON.parse(sRaw), role: 'student' });
+      }
+      const legacy = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (legacy) {
+        const p = normalizeProfile(JSON.parse(legacy));
+        if (p.role !== 'teacher') return p;
+      }
+      return null;
+    }
+    const raw =
+      localStorage.getItem(PROFILE_STORAGE_KEY) ||
+      localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY);
     if (!raw) return null;
     return normalizeProfile(JSON.parse(raw));
   } catch {
@@ -447,11 +478,17 @@ export function loadSavedProfile() {
 }
 
 export function saveProfile(profile) {
+  const normalized = normalizeProfile(profile);
   try {
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(normalizeProfile(profile)));
+    const roleKey =
+      normalized.role === 'teacher' ? TEACHER_PROFILE_STORAGE_KEY : STUDENT_PROFILE_STORAGE_KEY;
+    const json = JSON.stringify(normalized);
+    localStorage.setItem(roleKey, json);
+    localStorage.setItem(PROFILE_STORAGE_KEY, json);
   } catch {
     // Ігноруємо помилки localStorage
   }
+  return normalized;
 }
 
 /**
@@ -3344,13 +3381,20 @@ function populateSelect(selectEl, options, selectedValue) {
 /**
  * Ініціалізує оновлений редактор персонажа з вкладками, суворим розділенням статі та великим планом обличчя.
  */
-export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
+export function initAvatarEditor({
+  fixedRole = null,
+  saveLabel = '',
+  hideInspect = false,
+  onEnter,
+  onInspectWithoutAvatar
+} = {}) {
   const modal = document.getElementById('avatar-modal');
   const closeBtn = document.getElementById('avatar-modal-close');
   const previewCanvas = document.getElementById('avatar-preview-canvas');
   const randomBtn = document.getElementById('avatar-random-btn');
   const previewPoseBtns = document.querySelectorAll('[data-preview-pose]');
 
+  const roleSwitchWrap = document.querySelector('.avatar-role-switch');
   const roleBtns = document.querySelectorAll('[data-role-choice]');
   const teacherEntryBox = document.getElementById('teacher-entry-mode');
   const teacherPosBtns = document.querySelectorAll('[data-teacher-pos]');
@@ -3359,6 +3403,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
   const tabPanels = document.querySelectorAll('[data-editor-panel]');
 
   const nameInput = document.getElementById('avatar-name');
+  const groupInput = document.getElementById('avatar-group');
   const nameError = document.getElementById('avatar-name-error');
   const genderBtns = document.querySelectorAll('[data-gender-choice]');
   const ageSelect = document.getElementById('avatar-age');
@@ -3397,8 +3442,16 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
 
   const enterBtn = document.getElementById('avatar-enter-btn');
   const inspectBtn = document.getElementById('avatar-inspect-btn');
+  if (enterBtn && saveLabel) {
+    enterBtn.textContent = saveLabel;
+  }
+  if (inspectBtn && hideInspect) {
+    inspectBtn.hidden = true;
+  }
 
-  let profile = loadSavedProfile() || createDefaultProfile('male');
+  let profile =
+    loadSavedProfile(fixedRole) ||
+    createDefaultProfile('male', fixedRole || 'student');
 
   let pRenderer = null;
   let pScene = null;
@@ -3708,6 +3761,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     syncTeacherControls();
     syncGenderCatalogs();
     if (nameInput) nameInput.value = profile.displayName || '';
+    if (groupInput) groupInput.value = profile.group || '';
     if (ageSelect) ageSelect.value = profile.ageGroup;
     renderSwatches();
   }
@@ -3716,6 +3770,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
     const prevOutfit = profile.outfitStyle;
     profile.displayName = nameInput ? nameInput.value.trim() : profile.displayName;
     profile.accountName = profile.displayName || (profile.role === 'teacher' ? 'Вчитель' : 'Учень');
+    if (groupInput) profile.group = groupInput.value.trim();
     if (ageSelect) profile.ageGroup = ageSelect.value;
     if (hairSelect) profile.hairStyle = hairSelect.value;
     if (facialHairSelect && profile.gender === 'male') profile.facialHair = facialHairSelect.value;
@@ -3793,8 +3848,11 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
 
   const urlParams = new URLSearchParams(window.location.search);
   const urlRole = urlParams.get('role');
-  const isStudentInvite = urlRole === 'student';
-  const isTeacherInvite = urlRole === 'teacher';
+  const isStudentInvite = fixedRole === 'student' || urlRole === 'student';
+  const isTeacherInvite = fixedRole === 'teacher' || urlRole === 'teacher';
+  if (fixedRole && roleSwitchWrap) {
+    roleSwitchWrap.hidden = true;
+  }
   if (isStudentInvite) {
     profile.role = 'student';
     if (profile.ageGroup === 'adult') profile.ageGroup = 'teen';
@@ -3815,7 +3873,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
 
   roleBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      // TODO: у майбутньому реальна перевірка ролі вчителя перейде в правила безпеки Firebase
+      if (fixedRole) return;
       if (isStudentInvite && btn.dataset.roleChoice === 'teacher') return;
       profile.role = btn.dataset.roleChoice;
       if (profile.role === 'teacher') {
@@ -3854,7 +3912,7 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
   randomBtn?.addEventListener('click', randomizeProfile);
 
   [
-    nameInput, ageSelect, hairSelect, facialHairSelect,
+    nameInput, groupInput, ageSelect, hairSelect, facialHairSelect,
     faceShapeSelect, chinShapeSelect, eyeShapeSelect, eyebrowShapeSelect,
     noseShapeSelect, earShapeSelect, lipShapeSelect,
     outfitSelect, bottomSelect, shoeSelect, glassesSelect, hatSelect, extraAccSelect
@@ -3868,8 +3926,12 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
       });
     });
 
-  function open() {
+  let allowModalClose = true;
+
+  function open({ allowClose = true } = {}) {
     if (!modal) return;
+    allowModalClose = Boolean(allowClose);
+    if (closeBtn) closeBtn.hidden = !allowModalClose;
     syncInputsFromProfile();
     if (nameError) nameError.textContent = '';
     manualPoseLocked = false;
@@ -3901,9 +3963,10 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
         profile.displayName = 'Вчитель';
         profile.accountName = 'Вчитель';
       }
-      saveProfile(profile);
+      const saved = saveProfile(profile);
+      profile = saved;
       close();
-      onEnter?.({ ...profile });
+      onEnter?.({ ...saved });
     });
   }
 
@@ -3915,12 +3978,15 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
   }
 
   if (closeBtn) {
-    closeBtn.addEventListener('click', close);
+    closeBtn.addEventListener('click', () => {
+      if (allowModalClose) close();
+    });
   }
 
   return {
     open,
     close,
-    getProfile: () => ({ ...profile })
+    getProfile: () => ({ ...profile }),
+    hasSavedProfile: () => Boolean(loadSavedProfile(fixedRole))
   };
 }

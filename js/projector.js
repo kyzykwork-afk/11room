@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=42';
+} from './sessions.js?v=43';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -149,6 +149,8 @@ export function initProjector({
   maxAnisotropy = 4,
   getSession,
   getRole,
+  isScreenPresetActive = () => false,
+  canInteractWithScreen = () => true,
   onSessionChange,
   onStudentFocusScreen,
   showToast
@@ -496,6 +498,17 @@ export function initProjector({
 
   /* ==================== CSS3D ЖИВЕ ВІКНО НА 3D-ЕКРАНІ ==================== */
 
+  function updateCss3dInteractivity() {
+    const isExp = cssDisplayMode === 'expanded';
+    const canInteract = Boolean(canInteractWithScreen?.());
+    const screenInteractive = Boolean(isScreenPresetActive?.()) && canInteract;
+    cssRenderer.domElement.classList.toggle('is-screen-interactive', screenInteractive);
+    cssRenderer.domElement.classList.toggle('is-readonly-body', !canInteract);
+    cssCardEl.style.pointerEvents = isExp || screenInteractive ? 'auto' : 'none';
+    cssAltBtn.hidden = !(cssAlternatives.length > 1 && canInteract);
+    floatAltBtn.hidden = !(cssAlternatives.length > 1 && canInteract && !isExp && cssActiveResource);
+  }
+
   function setCss3dMode(mode) {
     cssDisplayMode = mode === 'expanded' ? 'expanded' : 'screen3d';
     const isExp = cssDisplayMode === 'expanded';
@@ -503,6 +516,7 @@ export function initProjector({
     cssRenderer.domElement.classList.toggle('is-expanded', isExp);
     cssExpandBtn.textContent = isExp ? '⤡ Згорнути на 3D-екран' : '⤢ Розгорнути';
     floatBar.hidden = isExp || !cssActiveResource;
+    updateCss3dInteractivity();
 
     if (isExp) {
       cssCardEl.style.visibility = 'visible';
@@ -931,7 +945,16 @@ export function initProjector({
   }
 
   function syncFromSession(session, { isInitial = false } = {}) {
+    if (session?.mode === 'break') {
+      stopLocalProjection();
+      renderProjectorModal();
+      return;
+    }
     if (screenStream || localSlides.length) return;
+    if (session?.mode === 'independent' && localOpenResource && getRole?.() !== 'teacher') {
+      renderProjectorModal();
+      return;
+    }
     const resId = session?.activeResourceId || null;
     const nextRes = resId ? (session.resources || []).find((r) => r.id === resId) || null : null;
 
@@ -1437,6 +1460,7 @@ export function initProjector({
       floatBar.hidden = true;
       return;
     }
+    updateCss3dInteractivity();
     if (cssDisplayMode === 'expanded') {
       cssCardEl.style.visibility = 'visible';
       floatBar.hidden = true;
@@ -1450,6 +1474,7 @@ export function initProjector({
     }
 
     cssRenderer.render(cssScene, camera);
+    updateCss3dInteractivity();
 
     // Проєктуємо 2D-панель керування над верхнім краєм 3D-екрана
     screenProjVec.copy(screenTopWorldPos).project(camera);
@@ -1472,7 +1497,9 @@ export function initProjector({
     openLocalResource,
     syncFromSession,
     toggleOverlayFrom3DScreen,
+    stopLocalProjection,
     stopAllForClass,
+    updateCss3dInteractivity,
     render3D,
     resize,
     hasActiveProjection: () =>

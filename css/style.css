@@ -44,7 +44,7 @@ body > canvas {
   flex-direction: column;
   justify-content: space-between;
   padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  z-index: 10;
+  z-index: 25;
 }
 
 .hud-top {
@@ -531,10 +531,11 @@ body > canvas {
 
 #hud.is-collapsed .hud-top-left,
 #hud.is-collapsed #btn-session-mode,
+#hud.is-collapsed #session-mode-popover,
 #hud.is-collapsed #btn-classroom-link,
 #hud.is-collapsed #btn-projector,
 #hud.is-collapsed #btn-teacher-console,
-#hud.is-collapsed #btn-avatar-editor,
+#hud.is-collapsed #btn-student-console,
 #hud.is-collapsed #btn-demo-students,
 #hud.is-collapsed #btn-help,
 #hud.is-collapsed .raised-hands-panel {
@@ -1381,8 +1382,17 @@ body > canvas {
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-  pointer-events: auto;
+  pointer-events: none !important;
   backface-visibility: hidden;
+}
+
+.css3d-layer.is-expanded .css3d-screen-card,
+.css3d-layer.is-screen-interactive .css3d-screen-card {
+  pointer-events: auto !important;
+}
+
+.css3d-layer.is-readonly-body .css3d-screen-body {
+  pointer-events: none;
 }
 
 .css3d-layer:not(.is-expanded) .css3d-screen-head {
@@ -1606,4 +1616,69 @@ body > canvas {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+.hud-console-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-presence-pill,
+.hud-stealth-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 28, 24, 0.84);
+  color: #dbe9e1;
+}
+
+.hud-presence-pill.is-online {
+  border-color: rgba(112, 232, 166, 0.55);
+  color: #d6ffea;
+}
+
+.hud-stealth-pill {
+  border-color: rgba(242, 184, 75, 0.55);
+  background: rgba(34, 28, 16, 0.88);
+  color: #fde9ba;
+}
+
+.session-mode-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.session-mode-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(16, 26, 22, 0.96);
+  border: 1px solid rgba(129, 201, 149, 0.32);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+
+.session-mode-popover[hidden] {
+  display: none !important;
+}
+
+.mode-opt-btn {
+  width: 100%;
+  text-align: left;
 }

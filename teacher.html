@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>11room — Консоль вчителя · Кабінет №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/teacher.css?v=42" />
+  <link rel="stylesheet" href="./css/teacher.css?v=43" />
+  <link rel="stylesheet" href="./css/avatar-modal.css?v=43" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <!-- Екран входу: коридор перед реальними дверима кабінету №11 -->
@@ -63,7 +72,7 @@
         Відчинити кабінет (тестовий вхід)
       </button>
       <div class="door-sub-links">
-        <a class="student-entry-link" href="./index.html">Вхід для учнів →</a>
+        <a class="student-entry-link" href="./index.html">Консоль учня →</a>
       </div>
       <p class="door-mode-note">
         Локальний тестовий режим (без пароля у коді). На етапі Firebase сюди додасться авторизація через Google-акаунт викладача.
@@ -91,13 +100,13 @@
             role="tab"
             aria-selected="true"
           >
-            📚 Урок
+            📚 Уроки та плани
           </button>
           <button
             id="nav-break"
             class="console-nav-btn console-break-btn"
             type="button"
-            title="Відкрити кабінет у вільному режимі «Перерва» без запису уроку в журнал"
+            title="Відкрити кабінет у режимі спостереження «Перерва»"
           >
             ☕ Перерва
           </button>
@@ -108,12 +117,14 @@
             role="tab"
             aria-selected="false"
           >
-            ⭐ Мої улюблені ресурси
+            ⭐ Мої ресурси
           </button>
         </div>
 
         <div class="console-utility-group">
-          <a class="btn-secondary" href="./index.html?role=teacher">Відкрити 3D-кабінет</a>
+          <button id="btn-teacher-avatar" class="btn-secondary" type="button">🧑‍🏫 Мій аватар</button>
+          <a class="btn-secondary" href="./room.html?role=teacher">Відкрити 3D-кабінет</a>
+          <a class="btn-ghost" href="./index.html" title="Перевірити режим консолі учня">🎓 Консоль учня</a>
           <button id="btn-close-door" class="btn-ghost" type="button">Зачинити двері</button>
         </div>
       </div>
@@ -149,16 +160,26 @@
               </label>
             </div>
 
-            <label class="field-label">
-              <span>Тема уроку *</span>
-              <input
-                id="lesson-topic"
-                type="text"
-                placeholder="Напр.: Клітина — структурно-функціональна одиниця живого"
-                maxlength="140"
-                required
-              />
-            </label>
+            <div class="field-row two-col">
+              <label class="field-label">
+                <span>Тема заняття *</span>
+                <input
+                  id="lesson-topic"
+                  type="text"
+                  placeholder="Напр.: Клітина — структурно-функціональна одиниця живого"
+                  maxlength="140"
+                  required
+                />
+              </label>
+
+              <label class="field-label">
+                <span>Формат проведення</span>
+                <select id="lesson-mode">
+                  <option value="lesson">📚 Урок (присутність вчителя)</option>
+                  <option value="independent">📝 Самостійна робота (відкрито для учнів)</option>
+                </select>
+              </label>
+            </div>
 
             <label class="field-label">
               <span>Нотатки для дошки (необов'язково)</span>
@@ -394,6 +415,191 @@
 
   <div id="teacher-toast" class="teacher-toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="./js/teacher.js?v=42"></script>
+  <!-- Налаштування аватара вчителя (тільки в Консолі) -->
+  <div id="avatar-modal" class="stand-modal avatar-modal" hidden role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title">
+    <div class="stand-modal-card avatar-card">
+      <div class="stand-modal-header">
+        <h2 id="avatar-modal-title" class="stand-modal-title">Профіль вчителя · Персонаж</h2>
+        <button id="avatar-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="avatar-editor-body">
+        <div class="avatar-preview-wrap">
+          <canvas id="avatar-preview-canvas" width="240" height="280" title="Перетягуйте для обертання на 360°"></canvas>
+          <div class="avatar-pose-switch" role="group" aria-label="Ракурс перегляду">
+            <button type="button" class="hud-btn is-active" data-preview-pose="front">Спереду</button>
+            <button type="button" class="hud-btn" data-preview-pose="face">Обличчя</button>
+            <button type="button" class="hud-btn" data-preview-pose="back">Ззаду</button>
+            <button type="button" class="hud-btn" data-preview-pose="sit">Сидить</button>
+          </div>
+          <button id="avatar-random-btn" class="hud-btn avatar-random-btn" type="button">🎲 Випадковий</button>
+        </div>
+
+        <div class="avatar-form">
+          <div class="avatar-tabs" role="tablist" aria-label="Розділи налаштування">
+            <button type="button" class="hud-btn avatar-tab-btn is-active" data-editor-tab="profile">Профіль</button>
+            <button type="button" class="hud-btn avatar-tab-btn" data-editor-tab="face">Обличчя</button>
+            <button type="button" class="hud-btn avatar-tab-btn" data-editor-tab="clothes">Одяг</button>
+            <button type="button" class="hud-btn avatar-tab-btn" data-editor-tab="acc">Аксесуари</button>
+          </div>
+
+          <div class="avatar-tab-panel" data-editor-panel="profile">
+            <div class="avatar-role-switch" hidden role="group" aria-label="Роль">
+              <button type="button" class="hud-btn" data-role-choice="student">Учень</button>
+              <button type="button" class="hud-btn is-active" data-role-choice="teacher">Вчитель</button>
+            </div>
+
+            <div id="teacher-entry-mode" class="avatar-role-switch" role="group" aria-label="Позиція викладача">
+              <button type="button" class="hud-btn is-active" data-teacher-pos="sit">🪑 Сидіти за столом</button>
+              <button type="button" class="hud-btn" data-teacher-pos="stand">🚶 Стояти поруч</button>
+            </div>
+
+            <label class="journal-field">
+              <span>ПІБ викладача</span>
+              <input id="avatar-name" type="text" placeholder="Напр.: Олена Коваль">
+              <small id="avatar-name-error" class="avatar-error"></small>
+            </label>
+
+            <div class="avatar-grid">
+              <div class="journal-field">
+                <span>Стать / Стилістика</span>
+                <div class="avatar-bottom-switch" role="group" aria-label="Стать персонажа">
+                  <button type="button" class="hud-btn is-active" data-gender-choice="male">Чоловіча</button>
+                  <button type="button" class="hud-btn" data-gender-choice="female">Жіноча</button>
+                </div>
+              </div>
+              <label class="journal-field">
+                <span>Вік</span>
+                <select id="avatar-age">
+                  <option value="teen">Підліток</option>
+                  <option value="youth">Юність</option>
+                  <option value="adult" selected>Дорослий</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="avatar-tab-panel" data-editor-panel="face" hidden>
+            <div class="avatar-grid">
+              <label class="journal-field">
+                <span>Зачіска</span>
+                <select id="avatar-hair"></select>
+              </label>
+              <label id="avatar-facial-hair-wrap" class="journal-field">
+                <span>Щетина / Борода</span>
+                <select id="avatar-facial-hair"></select>
+              </label>
+              <label class="journal-field">
+                <span>Контур обличчя</span>
+                <select id="avatar-face-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Підборіддя</span>
+                <select id="avatar-chin-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Форма очей</span>
+                <select id="avatar-eye-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Брови</span>
+                <select id="avatar-eyebrow-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Форма носа</span>
+                <select id="avatar-nose-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Вуха</span>
+                <select id="avatar-ear-shape"></select>
+              </label>
+              <label class="journal-field">
+                <span>Губи / рот</span>
+                <select id="avatar-lip-shape"></select>
+              </label>
+            </div>
+            <div class="avatar-swatches-list">
+              <div class="swatch-row">
+                <span class="swatch-label">Шкіра</span>
+                <div id="swatch-skin" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Волосся</span>
+                <div id="swatch-hair" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Очі</span>
+                <div id="swatch-eyes" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Губи</span>
+                <div id="swatch-lips" class="swatch-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="avatar-tab-panel" data-editor-panel="clothes" hidden>
+            <div class="avatar-grid">
+              <label class="journal-field">
+                <span>Одяг (верх)</span>
+                <select id="avatar-outfit"></select>
+              </label>
+              <label id="avatar-bottom-wrap" class="journal-field">
+                <span>Низ</span>
+                <select id="avatar-bottom"></select>
+              </label>
+              <label class="journal-field">
+                <span>Взуття</span>
+                <select id="avatar-shoes-style"></select>
+              </label>
+            </div>
+            <div class="avatar-swatches-list">
+              <div class="swatch-row">
+                <span class="swatch-label">Верх</span>
+                <div id="swatch-top" class="swatch-grid"></div>
+              </div>
+              <div id="swatch-pants-row" class="swatch-row">
+                <span class="swatch-label">Низ</span>
+                <div id="swatch-pants" class="swatch-grid"></div>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-label">Взуття</span>
+                <div id="swatch-shoes" class="swatch-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="avatar-tab-panel" data-editor-panel="acc" hidden>
+            <div class="avatar-grid">
+              <label class="journal-field">
+                <span>Окуляри</span>
+                <select id="avatar-glasses"></select>
+              </label>
+              <label class="journal-field">
+                <span>Головний убір</span>
+                <select id="avatar-hat"></select>
+              </label>
+              <label class="journal-field avatar-field-wide">
+                <span>Додатковий аксесуар</span>
+                <select id="avatar-extra-acc"></select>
+              </label>
+            </div>
+            <div class="avatar-swatches-list">
+              <div class="swatch-row">
+                <span class="swatch-label">Аксесуар</span>
+                <div id="swatch-acc" class="swatch-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="avatar-actions">
+            <button id="avatar-inspect-btn" class="hud-btn" type="button" hidden>Оглянути</button>
+            <button id="avatar-enter-btn" class="hud-btn is-active" type="button">Зберегти профіль вчителя</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/teacher.js?v=43"></script>
 </body>
 </html>
