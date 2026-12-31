@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=46';
-import { initControls } from './controls.js?v=46';
-import { initBoard } from './board.js?v=46';
-import { initJournal } from './journal.js?v=46';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=46';
-import { initNetwork } from './network.js?v=46';
-import { initProjector } from './projector.js?v=46';
+import { buildRoom } from './room.js?v=47';
+import { initControls } from './controls.js?v=47';
+import { initBoard } from './board.js?v=47';
+import { initJournal } from './journal.js?v=47';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=47';
+import { initNetwork } from './network.js?v=47';
+import { initProjector } from './projector.js?v=47';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -19,7 +19,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=46';
+} from './sessions.js?v=47';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -903,6 +903,17 @@ try {
         avatar?.setVisible(!isStealthTeacher() && viewMode !== 'first');
       }
       updateHudControls();
+    },
+    onBoardFocusChange: (focused) => {
+      if (!userProfile) return;
+      const avatar = avatarsState?.getAvatar(userProfile.uid);
+      if (!avatar) return;
+      if (focused) {
+        avatar.setVisible(false);
+      } else {
+        const vm = controlsState?.getViewMode?.() || 'first';
+        avatar.setVisible(!isStealthTeacher() && vm !== 'first');
+      }
     },
     onAvatarClick: (uid) => toggleSpeakForStudent(uid),
     toggleLightZone: (zone) => {

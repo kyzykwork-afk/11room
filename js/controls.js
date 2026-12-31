@@ -2,8 +2,17 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const DEFAULT_FOV = 62;
-const MIN_FOV = 20;
-const MAX_FOV = 85;
+const MIN_FOV = 25;
+const MAX_FOV = DEFAULT_FOV;
+
+const ROOM_BOUNDS = {
+  minX: -2.85,
+  maxX: 2.85,
+  minY: 0.35,
+  maxY: 2.65,
+  minZ: -3.95,
+  maxZ: 3.95
+};
 
 const PRESETS = {
   overview: {
@@ -57,6 +66,7 @@ export function initControls(
     onPresetChange = null,
     onAvatarClick = null,
     onViewModeChange = null,
+    onBoardFocusChange = null,
     chalkboardMesh = null,
     projectionScreenMesh = null,
     hasActiveProjection = () => false,
@@ -95,11 +105,129 @@ export function initControls(
   let activeSeat = null;
   let activePreset = 'overview';
   let viewMode = 'first'; // 'first' | 'third'
+  let seatScreenFocused = false;
+  let lastFocusedMesh = null;
   let transition = null;
   let targetFov = DEFAULT_FOV;
   let pinchStartDist = null;
   let pinchStartFov = DEFAULT_FOV;
   let toastTimer = null;
+
+  const tmpDir = new THREE.Vector3();
+  const tmpBox = new THREE.Box3();
+  const tmpCenter = new THREE.Vector3();
+  const tmpSize = new THREE.Vector3();
+  const tmpCorners = Array.from({ length: 4 }, () => new THREE.Vector3());
+
+  function clampRoomPos(v) {
+    v.x = THREE.MathUtils.clamp(v.x, ROOM_BOUNDS.minX, ROOM_BOUNDS.maxX);
+    v.y = THREE.MathUtils.clamp(v.y, ROOM_BOUNDS.minY, ROOM_BOUNDS.maxY);
+    v.z = THREE.MathUtils.clamp(v.z, ROOM_BOUNDS.minZ, ROOM_BOUNDS.maxZ);
+    return v;
+  }
+
+  function wrapAngle(rad) {
+    let a = rad;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function dirToYawPitch(dir) {
+    const horiz = Math.hypot(dir.x, dir.z);
+    return {
+      yaw: Math.atan2(dir.x, dir.z),
+      pitch: Math.atan2(dir.y, Math.max(1e-5, horiz))
+    };
+  }
+
+  function yawPitchToDir(yaw, pitch, out = new THREE.Vector3()) {
+    const cp = Math.cos(pitch);
+    return out.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp).normalize();
+  }
+
+  function syncOrbitControlsHard() {
+    const prevDamp = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = prevDamp;
+  }
+
+  function cancelFocusAnim() {
+    if (!transition) return;
+    const finalDist = THREE.MathUtils.clamp(
+      transition.curOrbitDist,
+      controls.minDistance,
+      controls.maxDistance
+    );
+    yawPitchToDir(transition.curYaw, transition.curPitch, tmpDir);
+    controls.target.copy(camera.position).addScaledVector(tmpDir, finalDist);
+    camera.lookAt(controls.target);
+    transition = null;
+    syncOrbitControlsHard();
+  }
+
+  function getObjectFrameData(mesh, rightHalfOnly = false) {
+    if (!mesh) {
+      tmpCenter.set(-0.65, 1.62, -3.605);
+      tmpSize.set(1.8, 1.35, 0.02);
+    } else {
+      mesh.updateWorldMatrix(true, false);
+      if (!mesh.geometry?.boundingBox) {
+        mesh.geometry?.computeBoundingBox?.();
+      }
+      if (mesh.geometry?.boundingBox) {
+        tmpBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+      } else {
+        tmpBox.setFromObject(mesh);
+      }
+      tmpBox.getCenter(tmpCenter);
+      tmpBox.getSize(tmpSize);
+
+      if (rightHalfOnly) {
+        // Ліва половина зеленої дошки перекрита екраном проєктора, фокусуємо видиму праву частину
+        const minX = tmpCenter.x;
+        const maxX = tmpBox.max.x;
+        tmpCenter.x = (minX + maxX) * 0.5;
+        tmpSize.x = maxX - minX;
+      }
+    }
+    const hw = tmpSize.x * 0.5;
+    const hh = tmpSize.y * 0.5;
+    const topPad = mesh === projectionScreenMesh ? 0.06 : 0;
+    tmpCorners[0].set(tmpCenter.x - hw, tmpCenter.y + hh + topPad, tmpCenter.z);
+    tmpCorners[1].set(tmpCenter.x + hw, tmpCenter.y + hh + topPad, tmpCenter.z);
+    tmpCorners[2].set(tmpCenter.x - hw, tmpCenter.y - hh, tmpCenter.z);
+    tmpCorners[3].set(tmpCenter.x + hw, tmpCenter.y - hh, tmpCenter.z);
+    return { center: tmpCenter.clone(), size: tmpSize.clone(), corners: tmpCorners.map((c) => c.clone()) };
+  }
+
+  function computeFitFov(corners, center, camPos, minFov = 26, maxFov = DEFAULT_FOV, margin = 0.78) {
+    const fwd = center.clone().sub(camPos).normalize();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+    const rightAxis = new THREE.Vector3().crossVectors(fwd, worldUp);
+    if (rightAxis.lengthSq() < 1e-6) rightAxis.set(1, 0, 0);
+    else rightAxis.normalize();
+    const upAxis = new THREE.Vector3().crossVectors(rightAxis, fwd).normalize();
+
+    let maxTanHalf = 0;
+    const rel = new THREE.Vector3();
+    const aspect = Math.max(0.35, camera.aspect || 1);
+    for (const c of corners) {
+      rel.copy(c).sub(camPos);
+      const zCam = rel.dot(fwd);
+      if (zCam <= 0.15) continue;
+      const xCam = Math.abs(rel.dot(rightAxis));
+      const yCam = Math.abs(rel.dot(upAxis));
+      const tanY = yCam / (zCam * margin);
+      const tanX = xCam / (zCam * aspect * margin);
+      if (tanY > maxTanHalf) maxTanHalf = tanY;
+      if (tanX > maxTanHalf) maxTanHalf = tanX;
+    }
+    if (maxTanHalf <= 0) return DEFAULT_FOV;
+    const fitDeg = THREE.MathUtils.radToDeg(2 * Math.atan(maxTanHalf));
+    return THREE.MathUtils.clamp(fitDeg, minFov, maxFov);
+  }
 
   const walkState = {
     active: false,
@@ -153,15 +281,33 @@ export function initControls(
   }
 
   function startTransition(toPos, toTarget, seated = false, firstPerson = false, screenLocked = false) {
-    controls.minDistance = seated ? (firstPerson ? 0.01 : 0.45) : 0.5;
+    const safePos = clampRoomPos(toPos.clone());
+    const desiredDir = toTarget.clone().sub(safePos);
+    if (desiredDir.lengthSq() < 1e-6) desiredDir.set(0, 0, -1);
+    desiredDir.normalize();
+
+    const { yaw: targetYaw, pitch: targetPitch } = dirToYawPitch(desiredDir);
+    camera.getWorldDirection(tmpDir);
+    const { yaw: curYaw, pitch: curPitch } = dirToYawPitch(tmpDir);
+
+    controls.minDistance = seated ? (firstPerson ? 0.01 : 0.25) : 0.5;
     controls.maxDistance = seated ? (firstPerson ? 0.02 : 3.6) : 12.0;
+    controls.maxPolarAngle = seated ? (firstPerson ? Math.PI * 0.85 : Math.PI * 0.62) : Math.PI * 0.54;
     controls.enableRotate = !screenLocked;
     controls.enablePan = !seated && !screenLocked;
     controls.enableZoom = !seated && !screenLocked;
 
+    const rawOrbitDist = seated && firstPerson ? 0.015 : Math.max(0.25, safePos.distanceTo(toTarget));
+    const curOrbitDist = Math.max(0.015, camera.position.distanceTo(controls.target));
+
     transition = {
-      toPos: toPos.clone(),
-      toTarget: toTarget.clone()
+      toPos: safePos,
+      targetYaw,
+      targetPitch: THREE.MathUtils.clamp(targetPitch, -1.35, 1.35),
+      curYaw,
+      curPitch,
+      orbitDist: THREE.MathUtils.clamp(rawOrbitDist, controls.minDistance, controls.maxDistance),
+      curOrbitDist
     };
   }
 
@@ -170,6 +316,9 @@ export function initControls(
     if (!preset) return;
 
     stopWalking();
+    seatScreenFocused = false;
+    lastFocusedMesh = null;
+    onBoardFocusChange?.(false);
     activePreset = name;
     setTargetFov(DEFAULT_FOV);
 
@@ -197,10 +346,16 @@ export function initControls(
       } else {
         startTransition(preset.position, shortTarget, true, true, false);
       }
+    } else if (name === 'board') {
+      activeSeat = null;
+      updateBadge(DEFAULT_BADGE);
+      const { center } = getObjectFrameData(projectionScreenMesh, false);
+      const boardPos = clampRoomPos(new THREE.Vector3(center.x, center.y, center.z + 1.82));
+      startTransition(boardPos, center, false, false, true);
     } else {
       activeSeat = null;
       updateBadge(DEFAULT_BADGE);
-      startTransition(preset.position, preset.target, false, false, name === 'board');
+      startTransition(preset.position, preset.target, false, false, false);
     }
 
     document.querySelectorAll('[data-preset]').forEach((btn) => {
@@ -212,7 +367,7 @@ export function initControls(
   function applySeatCamera(seat) {
     if (!seat) return;
     const eyeY = seat.position.y + 0.74;
-    const eyePos = new THREE.Vector3(seat.position.x, eyeY, seat.position.z);
+    const eyePos = clampRoomPos(new THREE.Vector3(seat.position.x, eyeY, seat.position.z));
     const lookDir = new THREE.Vector3(
       seat.lookAt.x - eyePos.x,
       seat.lookAt.y - eyePos.y,
@@ -221,15 +376,13 @@ export function initControls(
 
     if (viewMode === 'third') {
       const rightVec = new THREE.Vector3().crossVectors(lookDir, new THREE.Vector3(0, 1, 0)).normalize();
-      const camPos = eyePos.clone()
-        .addScaledVector(lookDir, -1.25)
-        .addScaledVector(rightVec, -0.34)
-        .add(new THREE.Vector3(0, 0.46, 0));
-      camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
-      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.75);
-      camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      const focusTarget = eyePos.clone().addScaledVector(rightVec, -0.12);
-      startTransition(camPos, focusTarget, true, false);
+      const camPos = clampRoomPos(
+        eyePos.clone()
+          .addScaledVector(lookDir, -1.25)
+          .addScaledVector(rightVec, -0.34)
+          .add(new THREE.Vector3(0, 0.46, 0))
+      );
+      startTransition(camPos, eyePos, true, false);
     } else {
       const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
       startTransition(eyePos, shortTarget, true, true);
@@ -237,20 +390,18 @@ export function initControls(
   }
 
   function applyWalkCamera() {
-    const eyePos = new THREE.Vector3(walkState.x, 1.56, walkState.z);
+    const eyePos = clampRoomPos(new THREE.Vector3(walkState.x, 1.56, walkState.z));
     const lookDir = new THREE.Vector3(Math.sin(walkState.yaw), -0.08, Math.cos(walkState.yaw)).normalize();
 
     if (viewMode === 'third') {
       const rightVec = new THREE.Vector3().crossVectors(lookDir, new THREE.Vector3(0, 1, 0)).normalize();
-      const camPos = eyePos.clone()
-        .addScaledVector(lookDir, -1.35)
-        .addScaledVector(rightVec, -0.34)
-        .add(new THREE.Vector3(0, 0.42, 0));
-      camPos.x = THREE.MathUtils.clamp(camPos.x, -2.9, 2.9);
-      camPos.y = THREE.MathUtils.clamp(camPos.y, 0.6, 2.75);
-      camPos.z = THREE.MathUtils.clamp(camPos.z, -3.9, 3.9);
-      const focusTarget = eyePos.clone().addScaledVector(rightVec, -0.12);
-      startTransition(camPos, focusTarget, true, false);
+      const camPos = clampRoomPos(
+        eyePos.clone()
+          .addScaledVector(lookDir, -1.35)
+          .addScaledVector(rightVec, -0.34)
+          .add(new THREE.Vector3(0, 0.42, 0))
+      );
+      startTransition(camPos, eyePos, true, false);
     } else {
       const shortTarget = eyePos.clone().addScaledVector(lookDir, 0.015);
       startTransition(eyePos, shortTarget, true, true);
@@ -309,6 +460,9 @@ export function initControls(
   function startWalking(spot = { x: -1.12, z: -2.15, lookAt: { x: 0.4, y: 1.4, z: 0.6 } }) {
     activeSeat = null;
     activePreset = null;
+    seatScreenFocused = false;
+    lastFocusedMesh = null;
+    onBoardFocusChange?.(false);
     walkState.active = true;
     walkState.x = spot.x;
     walkState.z = spot.z;
@@ -341,6 +495,9 @@ export function initControls(
   function sitAtSeat(seat) {
     if (!seat) return;
     stopWalking();
+    seatScreenFocused = false;
+    lastFocusedMesh = null;
+    onBoardFocusChange?.(false);
     activePreset = null;
     activeSeat = seat;
     setTargetFov(DEFAULT_FOV);
@@ -356,6 +513,9 @@ export function initControls(
 
   function setViewMode(mode) {
     viewMode = mode === 'third' ? 'third' : 'first';
+    seatScreenFocused = false;
+    lastFocusedMesh = null;
+    onBoardFocusChange?.(false);
     if (activeSeat) {
       applySeatCamera(activeSeat);
     } else if (walkState.active) {
@@ -365,38 +525,52 @@ export function initControls(
     return viewMode;
   }
 
-  function focusBoardPointFromSeat(worldPoint) {
-    if (!activeSeat) return;
-    const eyePos = camera.position.clone();
-    const dir = worldPoint.clone().sub(eyePos).normalize();
-    const nextTarget = eyePos.clone().addScaledVector(dir, 0.25);
+  function focusBoardFromSeat(targetMesh) {
+    if (!activeSeat || !targetMesh) return;
+    const isChalk = targetMesh === chalkboardMesh;
+    const { center, corners } = getObjectFrameData(targetMesh, isChalk);
 
-    transition = {
-      toPos: eyePos,
-      toTarget: nextTarget
-    };
+    camera.getWorldDirection(tmpDir);
+    const toTarget = center.clone().sub(camera.position).normalize();
+    const alreadyCentered = tmpDir.dot(toTarget) > 0.88;
 
-    // Перемикаємо наближення на екран/дошку (~2.2×) або назад до 1×
-    setTargetFov(targetFov > 42 ? 28 : DEFAULT_FOV);
+    if (seatScreenFocused && lastFocusedMesh === targetMesh && alreadyCentered && targetFov < DEFAULT_FOV - 3) {
+      seatScreenFocused = false;
+      lastFocusedMesh = null;
+      onBoardFocusChange?.(false);
+      setTargetFov(DEFAULT_FOV);
+      applySeatCamera(activeSeat);
+      return;
+    }
+
+    seatScreenFocused = true;
+    lastFocusedMesh = targetMesh;
+    onBoardFocusChange?.(true);
+
+    // Ставимо камеру точно на позицію очей сидячого користувача, щоб власна голова не заважала огляду
+    const eyePos = clampRoomPos(
+      new THREE.Vector3(activeSeat.position.x, activeSeat.position.y + 0.74, activeSeat.position.z)
+    );
+    const fitFov = computeFitFov(corners, center, eyePos, 26, DEFAULT_FOV, 0.78);
+    setTargetFov(fitFov);
+    startTransition(eyePos, center, true, true, false);
   }
 
-  const screenWorldCenter = new THREE.Vector3(-0.65, 1.62, -3.605);
   function focusProjectionScreen() {
-    if (projectionScreenMesh) {
-      projectionScreenMesh.getWorldPosition(screenWorldCenter);
-    }
+    const { center } = getObjectFrameData(projectionScreenMesh, false);
     const camDir = new THREE.Vector3();
     camera.getWorldDirection(camDir);
-    const toScreen = screenWorldCenter.clone().sub(camera.position).normalize();
+    const toScreen = center.clone().sub(camera.position).normalize();
     if (camDir.dot(toScreen) > 0.72) return false;
 
     if (activeSeat) {
-      if (viewMode === 'third') {
+      if (viewMode === 'third' && !seatScreenFocused) {
         applySeatCamera(activeSeat);
       } else {
-        const eyePos = camera.position.clone();
-        const nextTarget = eyePos.clone().addScaledVector(toScreen, 0.015);
-        startTransition(eyePos, nextTarget, true, true);
+        const eyePos = clampRoomPos(
+          new THREE.Vector3(activeSeat.position.x, activeSeat.position.y + 0.74, activeSeat.position.z)
+        );
+        startTransition(eyePos, center, true, true, false);
       }
       return true;
     }
@@ -439,13 +613,15 @@ export function initControls(
 
   // Колесо миші: оптичний зум, коли користувач сидить на місці
   domElement.addEventListener('wheel', (e) => {
+    cancelFocusAnim();
     if (!activeSeat) return;
     e.preventDefault();
     setTargetFov(targetFov + e.deltaY * 0.035);
-  }, { passive: false });
+  }, { passive: false, capture: true });
 
   // Сенсорний pinch-to-zoom (2 пальці) для смартфонів, коли користувач сидить на місці
   domElement.addEventListener('touchstart', (e) => {
+    cancelFocusAnim();
     if (!activeSeat || e.touches.length !== 2) {
       pinchStartDist = null;
       return;
@@ -454,7 +630,7 @@ export function initControls(
     const dy = e.touches[0].clientY - e.touches[1].clientY;
     pinchStartDist = Math.hypot(dx, dy);
     pinchStartFov = targetFov;
-  }, { passive: true });
+  }, { passive: true, capture: true });
 
   domElement.addEventListener('touchmove', (e) => {
     if (!activeSeat || e.touches.length !== 2 || !pinchStartDist) return;
@@ -522,8 +698,8 @@ export function initControls(
 
   domElement.addEventListener('pointerdown', (e) => {
     pointerDownPos = { x: e.clientX, y: e.clientY };
-    transition = null;
-  });
+    cancelFocusAnim();
+  }, { capture: true });
 
   let hoveredMesh = null;
   let hoveredOrigMat = null;
@@ -632,7 +808,7 @@ export function initControls(
     const dy = e.clientY - pointerDownPos.y;
     pointerDownPos = null;
 
-    if (Math.hypot(dx, dy) > 6) return;
+    if (Math.hypot(dx, dy) > 5) return;
 
     updatePointer(e);
     raycaster.setFromCamera(pointer, camera);
@@ -692,11 +868,11 @@ export function initControls(
       }
     }
 
-    // Якщо сидимо й клікнули на екран або дошку — наближаємо/віддаляємо з місця
+    // Якщо сидимо й клікнули на екран або дошку — плавно центруємо й масштабуємо з місця
     if (activeSeat && boardTargets.length) {
       const boardHits = raycaster.intersectObjects(boardTargets, false);
       if (boardHits.length) {
-        focusBoardPointFromSeat(boardHits[0].point);
+        focusBoardFromSeat(boardHits[0].object);
         return;
       }
     }
@@ -790,18 +966,34 @@ export function initControls(
       // Пропорційна чутливість обертання при наближенні
       controls.rotateSpeed = 0.75 * (camera.fov / DEFAULT_FOV);
 
-      // Плавний переліт до ракурсу або місця
+      // Плавний переліт до ракурсу або місця за (pos, yaw, pitch) без конфлікту з OrbitControls
       if (transition) {
-        const t = 1 - Math.exp(-8 * delta);
+        const t = 1 - Math.exp(-9 * delta);
         camera.position.lerp(transition.toPos, t);
-        controls.target.lerp(transition.toTarget, t);
+        clampRoomPos(camera.position);
+
+        const dYaw = wrapAngle(transition.targetYaw - transition.curYaw);
+        const dPitch = transition.targetPitch - transition.curPitch;
+        transition.curYaw = wrapAngle(transition.curYaw + dYaw * t);
+        transition.curPitch = THREE.MathUtils.clamp(transition.curPitch + dPitch * t, -1.35, 1.35);
+        transition.curOrbitDist = THREE.MathUtils.lerp(transition.curOrbitDist, transition.orbitDist, t);
+
+        yawPitchToDir(transition.curYaw, transition.curPitch, tmpDir);
+        controls.target.copy(camera.position).addScaledVector(tmpDir, transition.curOrbitDist);
+        camera.lookAt(controls.target);
+
         if (
-          camera.position.distanceTo(transition.toPos) < 0.015 &&
-          controls.target.distanceTo(transition.toTarget) < 0.015
+          camera.position.distanceTo(transition.toPos) < 0.01 &&
+          Math.abs(dYaw) < 0.004 &&
+          Math.abs(dPitch) < 0.004 &&
+          Math.abs(transition.curOrbitDist - transition.orbitDist) < 0.01
         ) {
           camera.position.copy(transition.toPos);
-          controls.target.copy(transition.toTarget);
+          yawPitchToDir(transition.targetYaw, transition.targetPitch, tmpDir);
+          controls.target.copy(camera.position).addScaledVector(tmpDir, transition.orbitDist);
+          camera.lookAt(controls.target);
           transition = null;
+          syncOrbitControlsHard();
         }
       }
 
@@ -823,7 +1015,7 @@ export function initControls(
           walkState.targetX = null;
           walkState.targetZ = null;
           if (walkMarkerMesh) walkMarkerMesh.visible = false;
-          transition = null;
+          cancelFocusAnim();
 
           camera.getWorldDirection(forward);
           forward.y = 0;
@@ -900,15 +1092,19 @@ export function initControls(
         }
         if (activeSeat) {
           activeSeat = null;
+          seatScreenFocused = false;
+          lastFocusedMesh = null;
+          onBoardFocusChange?.(false);
           controls.minDistance = 0.5;
           controls.maxDistance = 10.5;
+          controls.maxPolarAngle = Math.PI * 0.54;
           controls.enableRotate = true;
           controls.enablePan = true;
           controls.enableZoom = true;
           setTargetFov(DEFAULT_FOV);
           updateBadge(DEFAULT_BADGE);
         }
-        transition = null;
+        cancelFocusAnim();
 
         camera.getWorldDirection(forward);
         forward.y = 0;
@@ -929,7 +1125,9 @@ export function initControls(
         onBlockedMove();
       }
 
-      controls.update();
+      if (!transition) {
+        controls.update();
+      }
 
       // Передаємо напрямок камери для плавного обертання аватара в 3-й особі
       if (!transition && (walkState.active || activeSeat)) {
@@ -939,9 +1137,7 @@ export function initControls(
 
         if (walkState.active && viewMode === 'third' && walkState.targetX === null && !hasMoveKey && Math.hypot(joyVec.x, joyVec.y) <= 0.12) {
           // Плавно повертаємо тіло викладача слідом за камерою
-          let diff = camYaw - walkState.yaw;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
+          const diff = wrapAngle(camYaw - walkState.yaw);
           walkState.yaw += diff * (1 - Math.exp(-10 * delta));
           onWalkMove?.(walkState.x, walkState.z, walkState.yaw, false);
         }
@@ -949,18 +1145,16 @@ export function initControls(
         onCameraLook?.(camYaw, camPitch, {
           isSeated: Boolean(activeSeat),
           isWalking: walkState.active,
-          isThirdPerson: viewMode === 'third'
+          isThirdPerson: viewMode === 'third' && !seatScreenFocused
         });
       }
 
-      // Утримуємо камеру та ціль у межах кабінету
-      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.9, 2.9);
-      camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.45, 2.75);
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -3.95, 3.95);
+      // Утримуємо камеру та ціль у межах кабінету (відступ >= 0.25 м від стін, підлоги й стелі)
+      clampRoomPos(camera.position);
 
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.9, 2.9);
-      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 2.5);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -4.0, 4.0);
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -3.05, 3.05);
+      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 2.55);
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -4.15, 4.15);
     }
   };
 }
