@@ -1,10 +1,11 @@
 /**
  * Модуль журналу відвідувань кабінету №11:
- * - налаштування сесії вчителем (група, дата, тема уроку);
+ * - налаштування уроку вчителем (група, дата, тема уроку, нотатки для дошки);
  * - розумна фіксація присутніх за ключем uid із журналом подій events ([{ type: 'in'|'out', time }]);
  * - формування та завантаження звіту у форматі Word (.doc) з таблицею;
- * - друк звіту.
+ * - друк звіту та двостороння синхронізація з консоллю вчителя.
  */
+import { getSessionJournals, saveSessionJournalSnapshot } from './sessions.js?v=38';
 
 const STORAGE_KEY = '11room_journal_v2';
 
@@ -41,12 +42,13 @@ function formatTimeSummary(item) {
   return firstTime;
 }
 
-export function initJournal({ boardState, onBoardSync } = {}) {
+export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } = {}) {
   const modal = document.getElementById('journal-modal');
   const closeBtn = document.getElementById('journal-modal-close');
   const groupInput = document.getElementById('journal-group');
   const dateInput = document.getElementById('journal-date');
   const topicInput = document.getElementById('journal-topic');
+  const notesInput = document.getElementById('journal-notes');
   const studentNameInput = document.getElementById('journal-student-name');
   const addStudentBtn = document.getElementById('journal-add-student');
   const tableBody = document.getElementById('journal-table-body');
@@ -54,10 +56,13 @@ export function initJournal({ boardState, onBoardSync } = {}) {
   const downloadBtn = document.getElementById('journal-download-doc');
   const printBtn = document.getElementById('journal-print');
 
+  let skipRecording = false;
   let state = {
+    sessionId: null,
     group: '11-А',
     date: getTodayDisplay(),
     topic: '11room • Онлайн-кабінет біології та екології',
+    notes: '',
     attendees: [] // { uid, fullName, seatLabel, seatId, joinedAt, events: [{ type: 'in'|'out', time }] }
   };
 
@@ -77,8 +82,12 @@ export function initJournal({ boardState, onBoardSync } = {}) {
   }
 
   function persist() {
+    if (skipRecording) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (state.sessionId) {
+        saveSessionJournalSnapshot(state.sessionId, state);
+      }
     } catch {
       // Ігноруємо помилки localStorage
     }
@@ -86,11 +95,17 @@ export function initJournal({ boardState, onBoardSync } = {}) {
 
   function syncScene() {
     if (onBoardSync) {
-      onBoardSync({ date: state.date, topic: state.topic, visits: state.attendees.length });
+      onBoardSync({
+        date: state.date,
+        topic: state.topic,
+        notes: state.notes,
+        visits: state.attendees.length
+      });
     } else {
       boardState?.updateChalkboard?.({
         date: state.date,
-        topic: state.topic
+        topic: state.topic,
+        notes: state.notes
       });
       boardState?.updateTeacherMonitor?.({
         visits: state.attendees.length
@@ -131,6 +146,7 @@ export function initJournal({ boardState, onBoardSync } = {}) {
     if (groupInput) groupInput.value = state.group;
     if (dateInput) dateInput.value = state.date;
     if (topicInput) topicInput.value = state.topic;
+    if (notesInput) notesInput.value = state.notes || '';
     renderTable();
   }
 
@@ -138,6 +154,7 @@ export function initJournal({ boardState, onBoardSync } = {}) {
    * Реєструє або оновлює присутність користувача за його унікальним uid без дублювання рядків.
    */
   function upsertAttendee({ uid, fullName, seatLabel = '—', seatId = null, recordEvent = false }) {
+    if (skipRecording) return;
     const cleanName = String(fullName || '').trim();
     if (!cleanName || !uid) return;
 
@@ -269,6 +286,12 @@ export function initJournal({ boardState, onBoardSync } = {}) {
     groupInput.addEventListener('input', () => {
       state.group = groupInput.value.trim() || '—';
       persist();
+      onSessionFieldsChange?.({
+        sessionId: state.sessionId,
+        group: state.group,
+        topic: state.topic,
+        boardNotes: state.notes
+      });
     });
   }
   if (dateInput) {
@@ -283,7 +306,48 @@ export function initJournal({ boardState, onBoardSync } = {}) {
       state.topic = topicInput.value.trim() || '11room • Онлайн-кабінет біології та екології';
       persist();
       syncScene();
+      onSessionFieldsChange?.({
+        sessionId: state.sessionId,
+        group: state.group,
+        topic: state.topic,
+        boardNotes: state.notes
+      });
     });
+  }
+  if (notesInput) {
+    notesInput.addEventListener('input', () => {
+      state.notes = notesInput.value.trim();
+      persist();
+      syncScene();
+      onSessionFieldsChange?.({
+        sessionId: state.sessionId,
+        group: state.group,
+        topic: state.topic,
+        boardNotes: state.notes
+      });
+    });
+  }
+
+  function applySessionConfig({ sessionId, group, date, topic, notes } = {}) {
+    skipRecording = false;
+    if (sessionId && state.sessionId !== sessionId) {
+      const snaps = getSessionJournals();
+      state.sessionId = sessionId;
+      state.attendees = Array.isArray(snaps[sessionId]?.attendees) ? snaps[sessionId].attendees : [];
+    } else if (sessionId) {
+      state.sessionId = sessionId;
+    }
+    if (group !== undefined) state.group = group || '—';
+    if (date !== undefined) state.date = date || getTodayDisplay();
+    if (topic !== undefined) state.topic = topic || '11room • Онлайн-кабінет біології та екології';
+    if (notes !== undefined) state.notes = notes || '';
+    persist();
+    syncForm();
+    syncScene();
+  }
+
+  function setBreakOnlyMode(enabled) {
+    skipRecording = Boolean(enabled);
   }
 
   if (addStudentBtn && studentNameInput) {
@@ -340,6 +404,8 @@ export function initJournal({ boardState, onBoardSync } = {}) {
     upsertAttendee,
     recordSeatVisit,
     downloadWordReport,
+    applySessionConfig,
+    setBreakOnlyMode,
     getVisitsCount: () => state.attendees.length,
     getState: () => ({ ...state })
   };

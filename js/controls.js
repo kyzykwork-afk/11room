@@ -57,7 +57,10 @@ export function initControls(
     onAvatarClick = null,
     onViewModeChange = null,
     chalkboardMesh = null,
-    projectionScreenMesh = null
+    projectionScreenMesh = null,
+    onProjectionScreenClick = null,
+    hasActiveProjection = () => false,
+    onBlockedMove = null
   } = {}
 ) {
   const controls = new OrbitControls(camera, domElement);
@@ -545,6 +548,9 @@ export function initControls(
         const seat = seatMap.get(obj.userData.seatId);
         tipText = getSeatHoverLabel?.(seat) || (seat ? `🪑 Сісти: ${seat.label}` : '');
         shouldHighlight = true;
+      } else if (obj === projectionScreenMesh && hasActiveProjection()) {
+        tipText = '📽️ Відкрити / розгорнути матеріал на екрані';
+        shouldHighlight = true;
       } else if (activeSeat && boardTargets.includes(obj)) {
         tipText = obj === projectionScreenMesh ? '🔍 Наблизити / віддалити екран' : '🔍 Наблизити / віддалити дошку';
       }
@@ -621,6 +627,14 @@ export function initControls(
       }
     }
 
+    // Клік по 3D-екрану проєктора розгортає/згортає активний матеріал
+    if (projectionScreenMesh && onProjectionScreenClick) {
+      const screenHits = raycaster.intersectObject(projectionScreenMesh, false);
+      if (screenHits.length && onProjectionScreenClick()) {
+        return;
+      }
+    }
+
     // Якщо сидимо й клікнули на екран або дошку — наближаємо/віддаляємо з місця
     if (activeSeat && boardTargets.length) {
       const boardHits = raycaster.intersectObjects(boardTargets, false);
@@ -666,9 +680,16 @@ export function initControls(
   });
 
   // Клавіатура: WASD / Стрілки для вільного пересування по кабінету
+  const MOVE_KEY_CODES = new Set([
+    'KeyW', 'KeyA', 'KeyS', 'KeyD',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'
+  ]);
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
     keys.add(e.code);
+    if (MOVE_KEY_CODES.has(e.code) && !walkState.active && !canFreeRoam() && onBlockedMove) {
+      onBlockedMove();
+    }
   });
 
   window.addEventListener('keyup', (e) => {
@@ -838,6 +859,8 @@ export function initControls(
           camera.position.add(moveVec);
           controls.target.add(moveVec);
         }
+      } else if (hasMoveKey && onBlockedMove) {
+        onBlockedMove();
       }
 
       controls.update();

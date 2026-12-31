@@ -525,6 +525,8 @@ canvas {
 
 #hud.is-collapsed .hud-top-left,
 #hud.is-collapsed #btn-session-mode,
+#hud.is-collapsed #btn-classroom-link,
+#hud.is-collapsed #btn-projector,
 #hud.is-collapsed #btn-avatar-editor,
 #hud.is-collapsed #btn-demo-students,
 #hud.is-collapsed #btn-help,
@@ -1007,5 +1009,321 @@ canvas {
 @media (max-width: 520px) {
   .avatar-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== ПРОЄКТОР, РЕСУРС-ОВЕРЛЕЙ, CLASSROOM ТА GATE ==================== */
+
+.hud-classroom-btn {
+  background: rgba(29, 98, 63, 0.9);
+  border-color: rgba(112, 232, 166, 0.45);
+  color: #e4fff0;
+  text-decoration: none;
+}
+
+.journal-teacher-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0 4px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.journal-teacher-actions a.hud-btn {
+  text-decoration: none;
+}
+
+.projector-card {
+  width: min(94vw, 620px);
+}
+
+.projector-modal-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 76vh;
+  overflow-y: auto;
+  color: #eef5f1;
+}
+
+.projector-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.projector-file-btn {
+  cursor: pointer;
+}
+
+.projector-fav-box,
+.projector-resources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.projector-fav-box {
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(12, 18, 16, 0.72);
+  border: 1px solid rgba(112, 232, 166, 0.3);
+}
+
+.projector-res-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.projector-res-row.is-showing {
+  border-color: rgba(112, 232, 166, 0.65);
+  background: rgba(46, 139, 87, 0.22);
+}
+
+.projector-res-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.projector-res-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #eef5f1;
+  word-break: break-word;
+}
+
+.projector-res-meta {
+  font-size: 12px;
+  color: #9eb7aa;
+  margin-top: 2px;
+}
+
+.projector-empty {
+  padding: 14px;
+  text-align: center;
+  font-size: 13px;
+  color: #9eb7aa;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+}
+
+/* Адаптивне робоче вікно поверх 3D-кабінету */
+.resource-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  background: rgba(8, 13, 11, 0.68);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.resource-overlay-card {
+  width: min(96vw, 1080px);
+  height: min(88vh, 760px);
+  background: #141d1a;
+  border: 1px solid rgba(185, 209, 196, 0.28);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+}
+
+.resource-overlay-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  background: rgba(20, 31, 27, 0.96);
+  border-bottom: 1px solid rgba(185, 209, 196, 0.18);
+}
+
+.resource-overlay-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.resource-overlay-badge {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(46, 139, 87, 0.28);
+  border: 1px solid rgba(112, 232, 166, 0.42);
+  color: #cbffe2;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.resource-overlay-title {
+  margin: 0;
+  font-size: 14.5px;
+  color: #eef5f1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resource-overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.resource-overlay-actions a.hud-btn {
+  text-decoration: none;
+}
+
+.resource-stop-btn {
+  border-color: rgba(235, 92, 92, 0.55);
+  background: rgba(168, 46, 46, 0.36);
+  color: #ffd6d6;
+}
+
+.resource-slide-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resource-slide-counter {
+  font-size: 12px;
+  color: #cfe3d8;
+  min-width: 42px;
+  text-align: center;
+}
+
+.resource-overlay-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0c1210;
+}
+
+.resource-frame-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.resource-iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
+}
+
+.resource-embed-hint {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  color: #9eb7aa;
+  background: #141d1a;
+  border-top: 1px solid rgba(185, 209, 196, 0.14);
+  text-align: center;
+}
+
+.resource-video,
+.resource-local-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000000;
+}
+
+.resource-fallback-box {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+  color: #eef5f1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.resource-fallback-box a.hud-btn {
+  text-decoration: none;
+}
+
+/* Картка очікування / завершеного уроку */
+.session-gate-card {
+  width: min(92vw, 460px);
+}
+
+.session-gate-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #eef5f1;
+}
+
+.session-gate-line {
+  margin: 0;
+  font-size: 13.5px;
+  color: #b9d1c4;
+}
+
+.session-gate-topic {
+  margin: 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.session-gate-desc {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #9eb7aa;
+}
+
+.session-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.session-gate-actions a.hud-btn {
+  text-decoration: none;
+}
+
+@media (max-width: 600px) {
+  .resource-overlay {
+    padding: 6px;
+  }
+
+  .resource-overlay-card {
+    width: 100%;
+    height: 92dvh;
+    border-radius: 10px;
+  }
+
+  .resource-overlay-head {
+    padding: 8px 10px;
+  }
+
+  .resource-overlay-actions .hud-btn {
+    padding: 6px 8px;
+    font-size: 11.5px;
   }
 }

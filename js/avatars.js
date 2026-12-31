@@ -3792,15 +3792,26 @@ export function initAvatarEditor({ onEnter, onInspectWithoutAvatar } = {}) {
   }
 
   const urlParams = new URLSearchParams(window.location.search);
-  const isStudentInvite = urlParams.get('role') === 'student';
+  const urlRole = urlParams.get('role');
+  const isStudentInvite = urlRole === 'student';
+  const isTeacherInvite = urlRole === 'teacher';
   if (isStudentInvite) {
     profile.role = 'student';
+    if (profile.ageGroup === 'adult') profile.ageGroup = 'teen';
     roleBtns.forEach((btn) => {
       if (btn.dataset.roleChoice === 'teacher') {
         btn.hidden = true;
       }
     });
+  } else if (isTeacherInvite) {
+    profile.role = 'teacher';
+    profile.ageGroup = 'adult';
+  } else if (urlParams.get('session')) {
+    profile.role = 'student';
+    if (profile.ageGroup === 'adult') profile.ageGroup = 'teen';
   }
+  roleBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.roleChoice === profile.role));
+  syncTeacherControls();
 
   roleBtns.forEach((btn) => {
     btn.addEventListener('click', () => {

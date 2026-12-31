@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>11room — Консоль вчителя · Кабінет №11</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/teacher.css?v=38" />
+</head>
+<body>
+  <!-- Екран входу: коридор перед реальними дверима кабінету №11 -->
+  <main id="door-stage" class="door-stage">
+    <div class="corridor-wall">
+      <div class="door-frame">
+        <div class="door-opening-backdrop" aria-hidden="true">
+          <div class="classroom-peek-light"></div>
+          <span class="peek-label">Кабінет №11</span>
+        </div>
+
+        <!-- CSS/SVG репліка фільончастих дверей; для реального фото див. --door-photo-url у css/teacher.css -->
+        <div id="door-leaf" class="door-leaf" role="group" aria-label="Двері кабінету №11">
+          <div class="door-panel door-panel-top">
+            <svg class="door-arch-svg" viewBox="0 0 280 28" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M 0 28 Q 140 2 280 28" fill="none" stroke="rgba(128,118,104,0.45)" stroke-width="2" />
+              <path d="M 4 28 Q 140 5 276 28" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1.5" />
+            </svg>
+            <div class="door-plaque" role="img" aria-label="Табличка: Кабінет №11, біології, основ екології, хімії">
+              <div class="door-plaque-inner">
+                <span class="plaque-line-1">КАБІНЕТ №11</span>
+                <span class="plaque-line-2">БІОЛОГІЇ, ОСНОВ ЕКОЛОГІЇ, ХІМІЇ</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="door-panel door-panel-bottom"></div>
+
+          <button
+            id="btn-door-handle"
+            class="door-handle"
+            type="button"
+            title="Натисніть, щоб відчинити двері кабінету"
+            aria-label="Дверна ручка — відчинити кабінет"
+          >
+            <span class="door-handle-knob"></span>
+          </button>
+
+          <button
+            id="btn-door-lock"
+            class="door-lock"
+            type="button"
+            title="Відчинити кабінет"
+            aria-label="Замок дверей — відчинити кабінет"
+          ></button>
+        </div>
+      </div>
+
+      <div class="corridor-baseboard" aria-hidden="true"></div>
+      <div class="corridor-floor" aria-hidden="true"></div>
+    </div>
+
+    <div class="door-actions">
+      <button id="btn-open-door" class="btn-primary-door" type="button">
+        Відчинити кабінет (тестовий вхід)
+      </button>
+      <div class="door-sub-links">
+        <a class="student-entry-link" href="./index.html">Вхід для учнів →</a>
+      </div>
+      <p class="door-mode-note">
+        Локальний тестовий режим (без пароля у коді). На етапі Firebase сюди додасться авторизація через Google-акаунт викладача.
+      </p>
+    </div>
+  </main>
+
+  <!-- Консоль вчителя -->
+  <div id="teacher-console" class="teacher-console" hidden>
+    <header class="console-header">
+      <div class="console-brand">
+        <span class="brand-badge">11room</span>
+        <div>
+          <h1>Консоль вчителя</h1>
+          <p class="brand-sub">Кабінет №11 · Біології, основ екології, хімії</p>
+        </div>
+      </div>
+
+      <div class="console-header-actions">
+        <div class="console-mode-group" role="tablist" aria-label="Режими та розділи консолі">
+          <button
+            id="nav-lessons"
+            class="console-nav-btn is-active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+          >
+            📚 Урок
+          </button>
+          <button
+            id="nav-break"
+            class="console-nav-btn console-break-btn"
+            type="button"
+            title="Відкрити кабінет у вільному режимі «Перерва» без запису уроку в журнал"
+          >
+            ☕ Перерва
+          </button>
+          <button
+            id="nav-favorites"
+            class="console-nav-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            ⭐ Мої улюблені ресурси
+          </button>
+        </div>
+
+        <div class="console-utility-group">
+          <a class="btn-secondary" href="./index.html?role=teacher">Відкрити 3D-кабінет</a>
+          <button id="btn-close-door" class="btn-ghost" type="button">Зачинити двері</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="console-main">
+      <!-- Панель: Урок (форма планування + список уроків) -->
+      <section id="panel-lessons" class="console-grid">
+        <article class="console-card form-card">
+          <div class="card-head">
+            <h2 id="form-title">Створити урок</h2>
+            <span id="form-edit-badge" class="status-pill is-editing" hidden>Редагування</span>
+          </div>
+
+          <form id="lesson-form" novalidate>
+            <div class="field-row two-col">
+              <label class="field-label">
+                <span>Група *</span>
+                <input
+                  id="lesson-group"
+                  type="text"
+                  list="groups-datalist"
+                  placeholder="Напр.: Група 63"
+                  maxlength="40"
+                  required
+                />
+                <datalist id="groups-datalist"></datalist>
+              </label>
+
+              <label class="field-label">
+                <span>Дата й час зустрічі</span>
+                <input id="lesson-datetime" type="datetime-local" />
+              </label>
+            </div>
+
+            <label class="field-label">
+              <span>Тема уроку *</span>
+              <input
+                id="lesson-topic"
+                type="text"
+                placeholder="Напр.: Клітина — структурно-функціональна одиниця живого"
+                maxlength="140"
+                required
+              />
+            </label>
+
+            <label class="field-label">
+              <span>Нотатки для дошки (необов'язково)</span>
+              <textarea
+                id="lesson-notes"
+                rows="2"
+                placeholder="Коротка інформація на праву частину зеленої дошки (параграф, домашнє завдання, план)"
+                maxlength="280"
+              ></textarea>
+            </label>
+
+            <label class="field-label">
+              <span>Посилання на завдання в Google Classroom (необов'язково)</span>
+              <input
+                id="lesson-classroom-url"
+                type="url"
+                placeholder="https://classroom.google.com/..."
+              />
+            </label>
+
+            <!-- Блок ресурсів уроку -->
+            <div class="resources-box">
+              <div class="resources-head">
+                <div>
+                  <h3>Ресурси цього уроку</h3>
+                  <p class="small-muted">YouTube, презентації, 3D-симулятори, відео чи вебпосилання</p>
+                </div>
+                <button id="btn-open-fav-picker" class="btn-outline-sm" type="button">
+                  + З улюблених
+                </button>
+              </div>
+
+              <div class="resource-builder">
+                <div class="field-row two-col">
+                  <label class="field-label">
+                    <span>Назва матеріалу</span>
+                    <input id="res-title" type="text" placeholder="Напр.: 3D-модель клітини" maxlength="100" />
+                  </label>
+                  <label class="field-label">
+                    <span>Тип</span>
+                    <select id="res-type">
+                      <option value="simulator">🧬 3D-симулятор</option>
+                      <option value="youtube">▶️ YouTube</option>
+                      <option value="slides">📊 Презентація</option>
+                      <option value="video">🎬 Відео</option>
+                      <option value="link" selected>🔗 Вебпосилання</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="field-label">
+                  <span>URL ресурсу (https://...)</span>
+                  <input id="res-url" type="url" placeholder="https://..." />
+                </label>
+
+                <div class="field-row builder-bottom-row">
+                  <label class="field-label">
+                    <span>Примітка для вчителя</span>
+                    <input id="res-note" type="text" placeholder="Напр.: Показати після пояснення органел" maxlength="120" />
+                  </label>
+                  <div class="builder-btns">
+                    <button id="btn-add-resource" class="btn-secondary-sm" type="button">
+                      Додати ресурс
+                    </button>
+                    <button id="btn-cancel-resource-edit" class="btn-ghost-sm" type="button" hidden>
+                      Скасувати
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="lesson-resources-list" class="lesson-resources-list"></div>
+            </div>
+
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+
+            <div class="form-actions">
+              <button id="btn-schedule-lesson" class="btn-secondary" type="submit">
+                Запланувати урок
+              </button>
+              <button id="btn-start-now" class="btn-primary" type="button">
+                ▶ Почати урок зараз
+              </button>
+              <button id="btn-save-edit" class="btn-primary" type="button" hidden>
+                Зберегти зміни
+              </button>
+              <button id="btn-cancel-edit" class="btn-ghost" type="button" hidden>
+                Скасувати
+              </button>
+            </div>
+          </form>
+        </article>
+
+        <section class="lessons-column">
+          <div class="console-card">
+            <div class="card-head">
+              <h2>Активний і заплановані</h2>
+              <span id="active-count-badge" class="count-badge">0</span>
+            </div>
+            <div id="active-scheduled-list" class="sessions-list"></div>
+          </div>
+
+          <details id="ended-section" class="console-card ended-details">
+            <summary class="ended-summary">
+              <span>Завершені уроки</span>
+              <span id="ended-count-badge" class="count-badge">0</span>
+            </summary>
+            <div id="ended-list" class="sessions-list"></div>
+          </details>
+        </section>
+      </section>
+
+      <!-- Панель: Мої улюблені ресурси -->
+      <section id="panel-favorites" class="favorites-section" hidden>
+        <article class="console-card">
+          <div class="card-head">
+            <div>
+              <h2>Мої улюблені ресурси</h2>
+              <p class="small-muted">Багаторазова бібліотека матеріалів для швидкого додавання в будь-який урок</p>
+            </div>
+            <button id="btn-back-to-lessons" class="btn-secondary-sm" type="button">← До уроків</button>
+          </div>
+
+          <form id="fav-form" class="fav-form" novalidate>
+            <h3 id="fav-form-title">Додати матеріал у бібліотеку</h3>
+            <div class="field-row two-col">
+              <label class="field-label">
+                <span>Назва *</span>
+                <input id="fav-title" type="text" placeholder="Напр.: Будова хлоропласта" maxlength="100" required />
+              </label>
+              <label class="field-label">
+                <span>Тип</span>
+                <select id="fav-type">
+                  <option value="simulator">🧬 3D-симулятор</option>
+                  <option value="youtube">▶️ YouTube</option>
+                  <option value="slides">📊 Презентація</option>
+                  <option value="video">🎬 Відео</option>
+                  <option value="link" selected>🔗 Вебпосилання</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row two-col">
+              <label class="field-label">
+                <span>URL *</span>
+                <input id="fav-url" type="url" placeholder="https://..." required />
+              </label>
+              <label class="field-label">
+                <span>Примітка</span>
+                <input id="fav-note" type="text" placeholder="Короткий опис або підказка" maxlength="140" />
+              </label>
+            </div>
+            <p id="fav-form-error" class="form-error" role="alert" hidden></p>
+            <div class="form-actions">
+              <button id="btn-fav-save" class="btn-primary" type="submit">Зберегти в улюблені</button>
+              <button id="btn-fav-cancel" class="btn-ghost" type="button" hidden>Скасувати</button>
+            </div>
+          </form>
+
+          <div class="fav-toolbar">
+            <input
+              id="fav-search"
+              type="search"
+              placeholder="Пошук за назвою, приміткою або URL..."
+              aria-label="Пошук серед улюблених ресурсів"
+            />
+            <select id="fav-filter-type" aria-label="Фільтр за типом ресурсу">
+              <option value="all">Усі типи</option>
+              <option value="simulator">🧬 3D-симулятор</option>
+              <option value="youtube">▶️ YouTube</option>
+              <option value="slides">📊 Презентація</option>
+              <option value="video">🎬 Відео</option>
+              <option value="link">🔗 Вебпосилання</option>
+            </select>
+          </div>
+
+          <div id="favorites-list" class="favorites-list"></div>
+        </article>
+      </section>
+    </div>
+
+    <footer class="console-footer">
+      <p>
+        До підключення Firebase усі заплановані уроки, улюблені ресурси та журнали відвідувань зберігаються локально в цьому браузері (<code>localStorage</code>) та синхронізуються між сусідніми вкладками.
+      </p>
+    </footer>
+  </div>
+
+  <!-- Модалка вибору з улюблених ресурсів -->
+  <div id="fav-picker-modal" class="teacher-modal" hidden>
+    <div class="teacher-modal-card">
+      <div class="teacher-modal-head">
+        <h3>Додати з улюблених ресурсів</h3>
+        <button id="fav-picker-close" class="modal-x-btn" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="fav-toolbar">
+        <input id="fav-picker-search" type="search" placeholder="Пошук..." />
+        <select id="fav-picker-type">
+          <option value="all">Усі типи</option>
+          <option value="simulator">🧬 3D-симулятор</option>
+          <option value="youtube">▶️ YouTube</option>
+          <option value="slides">📊 Презентація</option>
+          <option value="video">🎬 Відео</option>
+          <option value="link">🔗 Вебпосилання</option>
+        </select>
+      </div>
+      <div id="fav-picker-list" class="picker-list"></div>
+    </div>
+  </div>
+
+  <!-- Модалка перегляду журналу/присутніх уроку -->
+  <div id="session-journal-modal" class="teacher-modal" hidden>
+    <div class="teacher-modal-card">
+      <div class="teacher-modal-head">
+        <h3 id="sj-title">Відвідуваність уроку</h3>
+        <button id="sj-close" class="modal-x-btn" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <p id="sj-meta" class="small-muted"></p>
+      <div id="sj-attendees" class="sj-attendees"></div>
+      <div class="form-actions">
+        <button id="sj-download-doc" class="btn-primary" type="button">Завантажити Word (.doc)</button>
+        <button id="sj-close-btn" class="btn-secondary" type="button">Закрити</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="teacher-toast" class="teacher-toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./js/teacher.js?v=38"></script>
+</body>
+</html>

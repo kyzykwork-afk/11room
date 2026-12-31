@@ -1,11 +1,20 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=37';
-import { initControls } from './controls.js?v=37';
-import { initBoard } from './board.js?v=37';
-import { initJournal } from './journal.js?v=37';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=37';
-import { initNetwork } from './network.js?v=37';
+import { buildRoom } from './room.js?v=38';
+import { initControls } from './controls.js?v=38';
+import { initBoard } from './board.js?v=38';
+import { initJournal } from './journal.js?v=38';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=38';
+import { initNetwork } from './network.js?v=38';
+import { initProjector } from './projector.js?v=38';
+import {
+  formatDateTimeUk,
+  getSessionById,
+  setSessionMode,
+  setSessionStatus,
+  subscribeSync,
+  updateSession
+} from './sessions.js?v=38';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -43,6 +52,15 @@ try {
 
 const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
+const urlParams = new URLSearchParams(window.location.search);
+const requestedSessionId = urlParams.get('session');
+const requestedMode = urlParams.get('mode');
+const requestedRole = urlParams.get('role');
+
+let activeSession = requestedSessionId ? getSessionById(requestedSessionId) : null;
+const sessionNotFoundNotice = Boolean(requestedSessionId && !activeSession);
+const isStandaloneBreakMode = requestedMode === 'break' && !activeSession;
+
 // Ініціалізація модулів проєкту
 let roomData = {};
 let boardState = null;
@@ -50,16 +68,23 @@ let controlsState = null;
 let avatarsState = null;
 let networkState = null;
 let journalState = null;
+let projectorState = null;
 
 const SESSION_MODES = {
-  lesson: { label: '📚 Сесія' },
-  free: { label: '🟢 Вільний' }
+  lesson: { label: '📚 Урок' },
+  break: { label: '☕ Перерва' }
 };
 
 let userProfile = null;
 let userSeat = null;
 let lastStudentSeat = null;
-let sessionMode = 'lesson'; // 'lesson' | 'free'
+let sessionMode = requestedMode === 'break'
+  ? 'break'
+  : activeSession?.mode === 'break'
+    ? 'break'
+    : 'lesson'; // 'lesson' | 'break'
+let gateBypassed = false;
+let lastBlockedMoveToastAt = 0;
 let userHandRaised = false;
 let demoEnabled = false;
 let speakingUid = null;
@@ -212,6 +237,8 @@ const DEMO_STUDENT_PRESETS = [
 ];
 
 const btnSessionMode = document.getElementById('btn-session-mode');
+const btnClassroomLink = document.getElementById('btn-classroom-link');
+const btnProjector = document.getElementById('btn-projector');
 const btnAvatarEditor = document.getElementById('btn-avatar-editor');
 const btnDemoStudents = document.getElementById('btn-demo-students');
 const btnHelp = document.getElementById('btn-help');
@@ -231,6 +258,21 @@ const speakingNameEl = document.getElementById('speaking-name');
 const speakingMuteBtn = document.getElementById('speaking-mute-btn');
 const raisedHandsPanel = document.getElementById('raised-hands-panel');
 const raisedHandsList = document.getElementById('raised-hands-list');
+
+const journalTeacherActions = document.getElementById('journal-teacher-actions');
+const journalModeToggle = document.getElementById('journal-mode-toggle');
+const journalOpenProjector = document.getElementById('journal-open-projector');
+const journalClassroomLink = document.getElementById('journal-classroom-link');
+const journalEndLessonBtn = document.getElementById('journal-end-lesson');
+
+const sessionGateModal = document.getElementById('session-gate-modal');
+const sessionGateTitle = document.getElementById('session-gate-title');
+const sessionGateGroup = document.getElementById('session-gate-group');
+const sessionGateTime = document.getElementById('session-gate-time');
+const sessionGateTopic = document.getElementById('session-gate-topic');
+const sessionGateDesc = document.getElementById('session-gate-desc');
+const sessionGateClassroom = document.getElementById('session-gate-classroom');
+const sessionGatePreviewBtn = document.getElementById('session-gate-preview-btn');
 
 function toggleSpeakForStudent(uid) {
   if (userProfile?.role !== 'teacher') return;
@@ -254,8 +296,9 @@ function toggleSpeakForStudent(uid) {
 function syncBoardAndMonitor() {
   const raisedHands = [];
   const raisedHandEntries = [];
-  if (userProfile && userHandRaised) {
+  if (userProfile && userHandRaised && userProfile.role !== 'teacher') {
     raisedHands.push(userProfile.displayName);
+    raisedHandEntries.push({ uid: userProfile.uid, name: userProfile.displayName });
   }
   if (demoEnabled) {
     for (const demo of demoStudents) {
@@ -271,8 +314,12 @@ function syncBoardAndMonitor() {
 
   const speakingAvatar = speakingUid ? avatarsState?.getAvatar(speakingUid) : null;
   const speakingName = speakingAvatar?.profile?.displayName || null;
+  const jState = journalState?.getState?.();
 
   boardState?.updateChalkboard({
+    date: jState?.date,
+    topic: jState?.topic,
+    notes: jState?.notes,
     raisedHandsCount: raisedHands.length
   });
   boardState?.updateTeacherMonitor({
@@ -323,18 +370,80 @@ function closeCameraPopover() {
   if (btnCameraMenu) btnCameraMenu.setAttribute('aria-expanded', 'false');
 }
 
+function syncClassroomLinks() {
+  const url = activeSession?.classroomUrl || '';
+  if (btnClassroomLink) {
+    btnClassroomLink.hidden = !url;
+    if (url) btnClassroomLink.href = url;
+  }
+  if (journalClassroomLink) {
+    journalClassroomLink.hidden = !url;
+    if (url) journalClassroomLink.href = url;
+  }
+}
+
+function updateSessionGate() {
+  if (!sessionGateModal) return;
+  const isTeacher = userProfile?.role === 'teacher' || (!userProfile && requestedRole === 'teacher');
+  if (!activeSession || isTeacher || gateBypassed || activeSession.status === 'active') {
+    sessionGateModal.hidden = true;
+    return;
+  }
+
+  const isEnded = activeSession.status === 'ended';
+  if (sessionGateTitle) {
+    sessionGateTitle.textContent = isEnded ? 'Урок завершено' : 'Очікування початку уроку';
+  }
+  if (sessionGateGroup) {
+    sessionGateGroup.textContent = `Група: ${activeSession.group}`;
+  }
+  if (sessionGateTime) {
+    sessionGateTime.textContent = `Час: ${formatDateTimeUk(activeSession.scheduledAt)}`;
+  }
+  if (sessionGateTopic) {
+    sessionGateTopic.textContent = activeSession.topic;
+  }
+  if (sessionGateDesc) {
+    sessionGateDesc.textContent = isEnded
+      ? 'Викладач завершив це заняття. За потреби перегляньте завдання в Google Classroom або огляньте кабінет.'
+      : 'Викладач ще не розпочав урок. Щойно урок стане активним, кабінет відкриється автоматично.';
+  }
+  if (sessionGateClassroom) {
+    sessionGateClassroom.hidden = !activeSession.classroomUrl;
+    if (activeSession.classroomUrl) sessionGateClassroom.href = activeSession.classroomUrl;
+  }
+  sessionGateModal.hidden = false;
+}
+
 function updateHudControls() {
   const hasAvatar = Boolean(userProfile);
   const isTeacher = userProfile?.role === 'teacher';
-  const isFree = sessionMode === 'free';
-  const canWalk = isTeacher || (isFree && userProfile?.role === 'student');
+  const isBreak = sessionMode === 'break';
+  const canWalk = isTeacher || (isBreak && userProfile?.role === 'student');
   const isWalking = Boolean(controlsState?.isWalkingMode?.());
   const showMySeat = Boolean(userSeat && !isTeacher);
 
   if (btnSessionMode) {
     btnSessionMode.textContent = SESSION_MODES[sessionMode].label;
-    btnSessionMode.classList.toggle('is-active', isFree);
+    btnSessionMode.classList.toggle('is-active', isBreak);
   }
+
+  if (btnProjector) {
+    btnProjector.hidden = !isTeacher;
+  }
+
+  if (journalTeacherActions) {
+    journalTeacherActions.hidden = !isTeacher;
+  }
+  if (journalModeToggle) {
+    journalModeToggle.textContent = isBreak ? '📚 Повернутися до уроку' : '☕ Оголосити перерву';
+    journalModeToggle.classList.toggle('is-active', isBreak);
+  }
+  if (journalEndLessonBtn) {
+    journalEndLessonBtn.hidden = !activeSession || activeSession.status === 'ended';
+  }
+
+  syncClassroomLinks();
 
   if (btnMySeat) {
     btnMySeat.hidden = !showMySeat;
@@ -458,7 +567,20 @@ try {
   );
   journalState = initJournal({
     boardState,
-    onBoardSync: () => syncBoardAndMonitor()
+    onBoardSync: () => syncBoardAndMonitor(),
+    onSessionFieldsChange: ({ sessionId, group, topic, boardNotes }) => {
+      if (!sessionId) return;
+      const updated = updateSession(sessionId, { group, topic, boardNotes });
+      if (updated) activeSession = updated;
+    }
+  });
+
+  projectorState = initProjector({
+    projectionScreenMesh: roomData.projectionScreenMesh,
+    maxAnisotropy,
+    getSession: () => activeSession,
+    getRole: () => userProfile?.role || (requestedRole === 'teacher' ? 'teacher' : 'student'),
+    showToast: (msg) => controlsState?.showToast?.(msg)
   });
 
   avatarsState = initAvatars(scene, {
@@ -476,7 +598,14 @@ try {
     floorMesh: roomData.floorMesh,
     walkMarkerMesh: roomData.walkMarkerMesh,
     colliders: roomData.colliders,
-    canFreeRoam: () => !userProfile,
+    canFreeRoam: () => !userProfile || userProfile?.role === 'teacher' || sessionMode === 'break',
+    onBlockedMove: () => {
+      const now = performance.now();
+      if (now - lastBlockedMoveToastAt > 2200) {
+        lastBlockedMoveToastAt = now;
+        controlsState?.showToast?.('Під час уроку потрібно залишатися на своєму місці');
+      }
+    },
     getAvatarHitMeshes: () => avatarsState?.getHitMeshes?.() || [],
     getSeatHoverLabel: (seat) => {
       if (!seat) return '';
@@ -484,7 +613,7 @@ try {
         return '🔒 Місце викладача недоступне';
       }
       if (sessionMode === 'lesson' && userProfile?.role === 'student' && userSeat && userSeat.id !== seat.id) {
-        return '🔒 Під час навчальної сесії пересідати заборонено';
+        return '🔒 Під час уроку потрібно залишатися на своєму місці';
       }
       const occupantUid = occupiedSeats.get(seat.id);
       if (occupantUid && occupantUid !== userProfile?.uid) {
@@ -498,13 +627,18 @@ try {
       if (!av) return '';
       return av.isSpeaking() ? `🔇 Вимкнути мікрофон: ${av.profile.displayName}` : `🎤 Надати слово: ${av.profile.displayName}`;
     },
-    onOpenJournal: () => journalState.openModal(),
+    onOpenJournal: () => {
+      updateHudControls();
+      journalState.openModal();
+    },
+    onProjectionScreenClick: () => projectorState?.toggleOverlayFrom3DScreen?.() || false,
+    hasActiveProjection: () => projectorState?.hasActiveProjection?.() || false,
     onSeatSelect: (seat) => {
       if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
         return { ok: false, reason: 'Місце викладача недоступне' };
       }
       if (sessionMode === 'lesson' && userProfile?.role === 'student' && userSeat && userSeat.id !== seat.id) {
-        return { ok: false, reason: 'Під час навчальної сесії змінювати місце заборонено' };
+        return { ok: false, reason: 'Під час уроку потрібно залишатися на своєму місці' };
       }
       const occupantUid = occupiedSeats.get(seat.id);
       if (occupantUid && occupantUid !== userProfile?.uid) {
@@ -653,6 +787,10 @@ try {
         clearSpeaking();
       }
 
+      updateSessionGate();
+      if (activeSession) {
+        projectorState?.syncFromSession(activeSession);
+      }
       updateHudControls();
       syncBoardAndMonitor();
     },
@@ -695,9 +833,16 @@ try {
     const next = controlsState.getViewMode() === 'first' ? 'third' : 'first';
     controlsState.setViewMode(next);
   });
-  btnSessionMode?.addEventListener('click', () => {
-    sessionMode = sessionMode === 'lesson' ? 'free' : 'lesson';
-    if (sessionMode === 'lesson' && userProfile?.role === 'student' && controlsState.isWalkingMode()) {
+  function setClassroomMode(nextMode, { persistToSession = true, notify = true } = {}) {
+    const prev = sessionMode;
+    sessionMode = nextMode === 'break' ? 'break' : 'lesson';
+
+    if (persistToSession && activeSession) {
+      const updated = setSessionMode(activeSession.id, sessionMode);
+      if (updated) activeSession = updated;
+    }
+
+    if (sessionMode === 'lesson' && userProfile?.role === 'student' && (controlsState.isWalkingMode() || !userSeat)) {
       const seat = lastStudentSeat || (roomData.seats || []).find((s) => s.role === 'student' && !occupiedSeats.has(s.id));
       if (seat) {
         lastStudentSeat = seat;
@@ -705,17 +850,108 @@ try {
         controlsState.sitAtSeat(seat);
       }
     }
-    controlsState.showToast(
-      sessionMode === 'free'
-        ? 'Увімкнено Вільний режим: учні можуть ходити і пересідати'
-        : 'Увімкнено Навчальну сесію: місця учнів зафіксовані'
-    );
+
+    if (notify && prev !== sessionMode) {
+      controlsState.showToast(
+        sessionMode === 'break'
+          ? 'Оголошено перерву — можна вільно рухатися кабінетом'
+          : 'Урок продовжується — повертаємось на місця'
+      );
+    }
     updateHudControls();
+  }
+
+  function toggleLessonBreakFromTeacher() {
+    if (userProfile?.role === 'student') {
+      controlsState.showToast('Режим «Урок» / «Перерва» перемикає викладач');
+      return;
+    }
+    setClassroomMode(sessionMode === 'lesson' ? 'break' : 'lesson', {
+      persistToSession: true,
+      notify: true
+    });
+  }
+
+  function formatSessionDateForBoard(scheduledAt) {
+    if (!scheduledAt) return undefined;
+    const d = new Date(scheduledAt);
+    if (Number.isNaN(d.getTime())) return undefined;
+    return d.toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  }
+
+  function applySessionToClassroom(session, { isInitial = false } = {}) {
+    const prevStatus = activeSession?.status;
+    activeSession = session;
+
+    if (session) {
+      journalState.applySessionConfig({
+        sessionId: session.id,
+        group: session.group,
+        date: formatSessionDateForBoard(session.scheduledAt),
+        topic: session.topic,
+        notes: session.boardNotes || ''
+      });
+
+      const targetMode = session.mode === 'break' ? 'break' : 'lesson';
+      if (!isInitial && targetMode !== sessionMode) {
+        setClassroomMode(targetMode, { persistToSession: false, notify: true });
+      } else {
+        sessionMode = targetMode;
+      }
+
+      projectorState?.syncFromSession(session);
+    }
+
+    const wasGateOpen = sessionGateModal && !sessionGateModal.hidden;
+    updateSessionGate();
+    if (!isInitial && wasGateOpen && sessionGateModal?.hidden && prevStatus !== 'active' && session?.status === 'active') {
+      controlsState.showToast('Урок розпочався!');
+      if (!userProfile) editor.open();
+    }
+
+    updateHudControls();
+    syncBoardAndMonitor();
+  }
+
+  btnSessionMode?.addEventListener('click', toggleLessonBreakFromTeacher);
+  journalModeToggle?.addEventListener('click', toggleLessonBreakFromTeacher);
+
+  btnProjector?.addEventListener('click', () => {
+    if (userProfile?.role !== 'teacher') return;
+    projectorState?.openModal();
   });
+
+  journalOpenProjector?.addEventListener('click', () => {
+    journalState?.closeModal();
+    projectorState?.openModal();
+  });
+
+  journalEndLessonBtn?.addEventListener('click', () => {
+    if (!activeSession || userProfile?.role !== 'teacher') return;
+    const updated = setSessionStatus(activeSession.id, 'ended');
+    if (updated) activeSession = updated;
+    projectorState?.stopAllForClass();
+    updateHudControls();
+    controlsState.showToast('Урок завершено');
+  });
+
+  sessionGatePreviewBtn?.addEventListener('click', () => {
+    gateBypassed = true;
+    if (sessionGateModal) sessionGateModal.hidden = true;
+    if (!userProfile) editor.open();
+  });
+
   btnTeacherWalk?.addEventListener('click', () => {
     const isTeacher = userProfile?.role === 'teacher';
-    const canWalk = isTeacher || (sessionMode === 'free' && userProfile?.role === 'student');
-    if (!canWalk) return;
+    const canWalk = isTeacher || (sessionMode === 'break' && userProfile?.role === 'student');
+    if (!canWalk) {
+      controlsState.showToast('Під час уроку потрібно залишатися на своєму місці');
+      return;
+    }
 
     if (controlsState.isWalkingMode()) {
       const targetSeat = isTeacher
@@ -776,9 +1012,31 @@ try {
     }
   });
 
-  updateHudControls();
-  syncBoardAndMonitor();
-  editor.open();
+  if (isStandaloneBreakMode) {
+    journalState.setBreakOnlyMode(true);
+  }
+  if (activeSession) {
+    applySessionToClassroom(activeSession, { isInitial: true });
+  } else {
+    updateHudControls();
+    syncBoardAndMonitor();
+  }
+
+  if (sessionNotFoundNotice) {
+    controlsState.showToast('Урок не знайдено локально — відкрито звичайний режим');
+  }
+
+  if (!sessionGateModal || sessionGateModal.hidden) {
+    editor.open();
+  }
+
+  subscribeSync(() => {
+    if (!requestedSessionId) return;
+    const fresh = getSessionById(requestedSessionId);
+    if (fresh) {
+      applySessionToClassroom(fresh, { isInitial: false });
+    }
+  });
 
   // Заморожуємо карту тіней після першого рендера (0 витрат FPS при русі камери)
   renderer.shadowMap.autoUpdate = false;

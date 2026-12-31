@@ -1,0 +1,485 @@
+export const SESSIONS_STORAGE_KEY = '11room_sessions';
+export const FAVORITES_STORAGE_KEY = '11room_favorite_resources';
+export const SESSION_JOURNALS_STORAGE_KEY = '11room_session_journals';
+export const SYNC_CHANNEL_NAME = '11room_sync';
+
+export const RESOURCE_TYPES = [
+  { id: 'simulator', label: '3D-симулятор', icon: '🧬' },
+  { id: 'youtube', label: 'YouTube', icon: '▶️' },
+  { id: 'slides', label: 'Презентація', icon: '📊' },
+  { id: 'video', label: 'Відео', icon: '🎬' },
+  { id: 'link', label: 'Вебпосилання', icon: '🔗' }
+];
+
+export const RESOURCE_TYPE_MAP = Object.fromEntries(RESOURCE_TYPES.map((t) => [t.id, t]));
+
+let broadcastChannel = null;
+function getChannel() {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (!broadcastChannel) {
+    try {
+      broadcastChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    } catch {
+      broadcastChannel = null;
+    }
+  }
+  return broadcastChannel;
+}
+
+export function makeId(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function isValidHttpUrl(raw) {
+  if (!raw || typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function isValidHttpsOrEmpty(raw) {
+  const val = (raw || '').trim();
+  if (!val) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function detectResourceType(rawUrl) {
+  const val = (rawUrl || '').trim().toLowerCase();
+  if (!val) return 'link';
+  try {
+    const u = new URL(val);
+    const host = u.hostname;
+    const path = u.pathname;
+    if (host.includes('youtube.com') || host === 'youtu.be' || host.endsWith('.youtu.be')) {
+      return 'youtube';
+    }
+    if (host.includes('docs.google.com') && path.includes('/presentation')) {
+      return 'slides';
+    }
+    if (path.endsWith('.mp4') || path.endsWith('.webm')) {
+      return 'video';
+    }
+    if (host.endsWith('github.io') || host.includes('kyzyklab.pp.ua')) {
+      return 'simulator';
+    }
+  } catch {
+    if (val.includes('youtube.com') || val.includes('youtu.be')) return 'youtube';
+    if (val.includes('docs.google.com/presentation')) return 'slides';
+    if (/\.(mp4|webm)(\?|#|$)/i.test(val)) return 'video';
+    if (val.includes('github.io') || val.includes('kyzyklab.pp.ua')) return 'simulator';
+  }
+  return 'link';
+}
+
+export function getResourceDomain(rawUrl) {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return 'локальний ресурс';
+  }
+}
+
+export function extractYouTubeId(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase();
+    if (host === 'youtu.be' || host.endsWith('.youtu.be')) {
+      return u.pathname.replace(/^\/+/, '').split('/')[0] || null;
+    }
+    if (host.includes('youtube.com')) {
+      if (u.searchParams.get('v')) return u.searchParams.get('v');
+      const parts = u.pathname.split('/').filter(Boolean);
+      const markerIdx = parts.findIndex((p) => p === 'shorts' || p === 'embed' || p === 'live');
+      if (markerIdx >= 0 && parts[markerIdx + 1]) return parts[markerIdx + 1];
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function buildGoogleSlidesEmbedUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (!u.hostname.includes('docs.google.com') || !u.pathname.includes('/presentation')) {
+      return rawUrl;
+    }
+    if (u.pathname.includes('/embed')) return rawUrl;
+    const match = u.pathname.match(/\/presentation\/d\/([^/]+)/);
+    if (match && match[1]) {
+      return `https://docs.google.com/presentation/d/${match[1]}/embed?start=false&loop=false&delayms=3000`;
+    }
+  } catch {
+    return rawUrl;
+  }
+  return rawUrl;
+}
+
+export function buildResourceEmbed(resource) {
+  if (!resource) return { kind: 'link', src: '', fallbackUrl: '', domain: '' };
+  const rawUrl = (resource.url || '').trim();
+  const domain = getResourceDomain(rawUrl);
+
+  if (resource.type === 'youtube') {
+    const ytId = extractYouTubeId(rawUrl);
+    if (ytId) {
+      return {
+        kind: 'iframe',
+        src: `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?rel=0`,
+        fallbackUrl: rawUrl,
+        domain
+      };
+    }
+  }
+
+  if (resource.type === 'slides') {
+    return {
+      kind: 'iframe',
+      src: buildGoogleSlidesEmbedUrl(rawUrl),
+      fallbackUrl: rawUrl,
+      domain
+    };
+  }
+
+  if (resource.type === 'video') {
+    if (isValidHttpUrl(rawUrl) || rawUrl.startsWith('blob:')) {
+      return { kind: 'video', src: rawUrl, fallbackUrl: rawUrl, domain };
+    }
+    return { kind: 'link', src: '', fallbackUrl: rawUrl, domain };
+  }
+
+  if (isValidHttpUrl(rawUrl)) {
+    return { kind: 'iframe', src: rawUrl, fallbackUrl: rawUrl, domain };
+  }
+  return { kind: 'link', src: '', fallbackUrl: rawUrl, domain };
+}
+
+function sanitizeResource(item = {}) {
+  const url = String(item.url || '').trim();
+  const type = RESOURCE_TYPE_MAP[item.type] ? item.type : detectResourceType(url);
+  return {
+    id: item.id || makeId('r'),
+    title: String(item.title || '').trim() || 'Навчальний матеріал',
+    type,
+    url,
+    note: String(item.note || '').trim()
+  };
+}
+
+function sanitizeSession(item = {}) {
+  const status = ['scheduled', 'active', 'ended'].includes(item.status) ? item.status : 'scheduled';
+  const mode = item.mode === 'break' ? 'break' : 'lesson';
+  return {
+    id: item.id || makeId('s'),
+    group: String(item.group || '').trim() || 'Група',
+    scheduledAt: String(item.scheduledAt || '').trim(),
+    topic: String(item.topic || '').trim() || 'Тема уроку',
+    boardNotes: String(item.boardNotes || '').trim(),
+    classroomUrl: String(item.classroomUrl || '').trim(),
+    resources: Array.isArray(item.resources) ? item.resources.map(sanitizeResource) : [],
+    status,
+    mode,
+    activeResourceId: item.activeResourceId || null,
+    createdAt: item.createdAt || new Date().toISOString()
+  };
+}
+
+export function getSessions() {
+  try {
+    const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(sanitizeSession);
+  } catch {
+    return [];
+  }
+}
+
+export function saveSessions(sessions, syncPayload = { type: 'sessions_updated' }) {
+  const normalized = (Array.isArray(sessions) ? sessions : []).map(sanitizeSession);
+  try {
+    localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(normalized));
+  } catch {
+    // Ігноруємо помилку квоти сховища
+  }
+  publishSync(syncPayload);
+  return normalized;
+}
+
+export function getSessionById(sessionId) {
+  if (!sessionId) return null;
+  return getSessions().find((s) => s.id === sessionId) || null;
+}
+
+export function getActiveSession() {
+  return getSessions().find((s) => s.status === 'active') || null;
+}
+
+export function createSession(data) {
+  const list = getSessions();
+  const next = sanitizeSession({
+    ...data,
+    id: data.id || makeId('s'),
+    createdAt: new Date().toISOString()
+  });
+
+  if (next.status === 'active') {
+    list.forEach((s) => {
+      if (s.status === 'active') {
+        s.status = 'ended';
+        s.activeResourceId = null;
+      }
+    });
+  }
+
+  list.unshift(next);
+  saveSessions(list, { type: 'session_created', sessionId: next.id });
+  return next;
+}
+
+export function updateSession(sessionId, patch) {
+  const list = getSessions();
+  const idx = list.findIndex((s) => s.id === sessionId);
+  if (idx < 0) return null;
+
+  const updated = sanitizeSession({
+    ...list[idx],
+    ...patch,
+    id: list[idx].id,
+    createdAt: list[idx].createdAt
+  });
+
+  if (updated.status === 'active') {
+    list.forEach((s, i) => {
+      if (i !== idx && s.status === 'active') {
+        s.status = 'ended';
+        s.activeResourceId = null;
+      }
+    });
+  }
+
+  if (updated.status === 'ended') {
+    updated.activeResourceId = null;
+  }
+
+  list[idx] = updated;
+  saveSessions(list, { type: 'session_updated', sessionId: updated.id });
+  return updated;
+}
+
+export function setSessionStatus(sessionId, status) {
+  const patch = { status };
+  if (status === 'active') {
+    patch.mode = 'lesson';
+  } else if (status === 'ended') {
+    patch.activeResourceId = null;
+  }
+  return updateSession(sessionId, patch);
+}
+
+export function setSessionMode(sessionId, mode) {
+  return updateSession(sessionId, { mode: mode === 'break' ? 'break' : 'lesson' });
+}
+
+export function setSessionActiveResource(sessionId, resourceId) {
+  return updateSession(sessionId, { activeResourceId: resourceId || null });
+}
+
+export function duplicateSessionForGroup(sessionId, newGroup = '') {
+  const src = getSessionById(sessionId);
+  if (!src) return null;
+  const clonedResources = src.resources.map((r) => ({
+    ...r,
+    id: makeId('r')
+  }));
+  return createSession({
+    group: newGroup.trim() || src.group,
+    scheduledAt: getDefaultScheduledAt(),
+    topic: src.topic,
+    boardNotes: src.boardNotes,
+    classroomUrl: src.classroomUrl,
+    resources: clonedResources,
+    status: 'scheduled',
+    mode: 'lesson',
+    activeResourceId: null
+  });
+}
+
+export function deleteSession(sessionId) {
+  const list = getSessions().filter((s) => s.id !== sessionId);
+  saveSessions(list, { type: 'session_deleted', sessionId });
+  return list;
+}
+
+export function getUsedGroups() {
+  const set = new Set();
+  for (const s of getSessions()) {
+    if (s.group && s.group !== 'Група') set.add(s.group);
+  }
+  try {
+    const jRaw = localStorage.getItem('11room_journal_v2');
+    if (jRaw) {
+      const parsed = JSON.parse(jRaw);
+      if (parsed?.group) set.add(String(parsed.group).trim());
+    }
+  } catch {
+    // ігноруємо
+  }
+  return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, 'uk'));
+}
+
+export function getFavorites() {
+  try {
+    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => ({
+      ...sanitizeResource(item),
+      createdAt: item.createdAt || new Date().toISOString()
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavorites(favorites) {
+  const normalized = (Array.isArray(favorites) ? favorites : []).map((item) => ({
+    ...sanitizeResource(item),
+    createdAt: item.createdAt || new Date().toISOString()
+  }));
+  try {
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(normalized));
+  } catch {
+    // ігноруємо
+  }
+  publishSync({ type: 'favorites_updated' });
+  return normalized;
+}
+
+export function addFavorite(item) {
+  const list = getFavorites();
+  const next = {
+    ...sanitizeResource({ ...item, id: makeId('fav') }),
+    createdAt: new Date().toISOString()
+  };
+  list.unshift(next);
+  saveFavorites(list);
+  return next;
+}
+
+export function updateFavorite(favId, patch) {
+  const list = getFavorites();
+  const idx = list.findIndex((f) => f.id === favId);
+  if (idx < 0) return null;
+  list[idx] = {
+    ...sanitizeResource({ ...list[idx], ...patch, id: list[idx].id }),
+    createdAt: list[idx].createdAt
+  };
+  saveFavorites(list);
+  return list[idx];
+}
+
+export function deleteFavorite(favId) {
+  const list = getFavorites().filter((f) => f.id !== favId);
+  saveFavorites(list);
+  return list;
+}
+
+export function findFavoriteByUrl(url) {
+  const clean = (url || '').trim();
+  if (!clean) return null;
+  return getFavorites().find((f) => f.url.trim() === clean) || null;
+}
+
+export function getSessionJournals() {
+  try {
+    const raw = localStorage.getItem(SESSION_JOURNALS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSessionJournalSnapshot(sessionId, snapshot) {
+  if (!sessionId || !snapshot) return;
+  try {
+    const all = getSessionJournals();
+    all[sessionId] = {
+      sessionId,
+      group: snapshot.group || '',
+      date: snapshot.date || '',
+      topic: snapshot.topic || '',
+      attendees: Array.isArray(snapshot.attendees) ? snapshot.attendees : [],
+      updatedAt: new Date().toISOString()
+    };
+    localStorage.setItem(SESSION_JOURNALS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ігноруємо
+  }
+}
+
+export function getDefaultScheduledAt() {
+  const now = new Date();
+  now.setMinutes(0, 0, 0);
+  now.setHours(now.getHours() + 1);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+export function formatDateTimeUk(isoOrLocal) {
+  if (!isoOrLocal) return 'Не вказано';
+  const d = new Date(isoOrLocal);
+  if (Number.isNaN(d.getTime())) return isoOrLocal;
+  return d.toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+export function publishSync(payload = {}) {
+  const ch = getChannel();
+  if (!ch) return;
+  try {
+    ch.postMessage({ ...payload, ts: Date.now() });
+  } catch {
+    // ігноруємо
+  }
+}
+
+export function subscribeSync(handler) {
+  if (typeof handler !== 'function') return () => {};
+  const ch = getChannel();
+  const onChannelMsg = (event) => {
+    handler(event.data || { type: 'sync' });
+  };
+  const onStorage = (event) => {
+    if (
+      event.key === SESSIONS_STORAGE_KEY ||
+      event.key === FAVORITES_STORAGE_KEY ||
+      event.key === SESSION_JOURNALS_STORAGE_KEY
+    ) {
+      handler({ type: 'storage', key: event.key, ts: Date.now() });
+    }
+  };
+  if (ch) ch.addEventListener('message', onChannelMsg);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    if (ch) ch.removeEventListener('message', onChannelMsg);
+    window.removeEventListener('storage', onStorage);
+  };
+}
