@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=40">
+  <link rel="stylesheet" href="./css/style.css?v=41">
   <script type="importmap">
     {
       "imports": {
@@ -30,6 +30,7 @@
         <button id="btn-session-mode" class="hud-toggle" type="button" title="Перемкнути режим «Урок» / «Перерва»">📚 Урок</button>
         <a id="btn-classroom-link" class="hud-toggle hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Завдання в Classroom</a>
         <button id="btn-projector" class="hud-toggle" type="button" hidden>📽️ Проєктор</button>
+        <a id="btn-teacher-console" class="hud-toggle" href="./teacher.html?open=1" title="Повернутися до консолі вчителя" hidden>🛠️ Консоль</a>
         <button id="btn-avatar-editor" class="hud-toggle" type="button">Персонаж</button>
         <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false">Демо</button>
         <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
@@ -158,7 +159,7 @@
           <button id="journal-open-projector" class="hud-btn" type="button">📽️ Проєктор</button>
           <a id="journal-classroom-link" class="hud-btn hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Завдання в Classroom</a>
           <button id="journal-end-lesson" class="hud-btn" type="button" hidden>⏹️ Завершити урок</button>
-          <a id="journal-teacher-console-link" class="hud-btn" href="./teacher.html">Консоль вчителя →</a>
+          <a id="journal-teacher-console-link" class="hud-btn" href="./teacher.html?open=1">Консоль вчителя →</a>
         </div>
 
         <div class="journal-add-row journal-no-print">
@@ -393,11 +394,14 @@
         <div class="projector-top-actions">
           <button id="projector-add-fav-btn" class="hud-btn" type="button">+ З улюблених</button>
           <label class="hud-btn projector-file-btn">
-            🖼️ Локальні слайди з ПК
-            <input id="projector-slides-input" type="file" accept="image/*" multiple hidden />
+            📄 Слайди / PDF з ПК
+            <input id="projector-slides-input" type="file" accept="image/*,.pdf,.pptx,.ppt,.odp" multiple hidden />
           </label>
           <button id="projector-screenshare-btn" class="hud-btn" type="button">🖥️ Демонстрація екрана</button>
           <button id="projector-stop-btn" class="hud-btn" type="button">⏹️ Зупинити показ</button>
+        </div>
+        <div id="projector-local-hint" class="projector-local-hint">
+          Локально підтримуються зображення (PNG/JPG/WebP) та <strong>PDF</strong> (сторінки гортаються на 3D-екрані). Файли PowerPoint (<code>.pptx/.ppt/.odp</code>) збережіть як PDF або покажіть через «🖥️ Демонстрація екрана».
         </div>
         <div id="projector-fav-box" class="projector-fav-box" hidden></div>
         <div id="projector-resources-list" class="projector-resources-list"></div>
@@ -458,6 +462,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=40"></script>
+  <script type="module" src="./js/main.js?v=41"></script>
 </body>
 </html>

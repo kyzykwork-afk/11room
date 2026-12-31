@@ -22,7 +22,7 @@ import {
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=40';
+} from './sessions.js?v=41';
 
 const doorStage = document.getElementById('door-stage');
 const doorLeaf = document.getElementById('door-leaf');
@@ -1088,4 +1088,9 @@ subscribeSync(() => {
 });
 
 resetLessonForm();
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('open') === '1') {
+  if (doorStage) doorStage.hidden = true;
+  if (teacherConsole) teacherConsole.hidden = false;
+}
 renderAll();

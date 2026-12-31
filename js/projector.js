@@ -11,7 +11,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=40';
+} from './sessions.js?v=41';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -42,6 +42,104 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
+}
+
+const PDFJS_MODULE_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+const PDFJS_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+let pdfJsLoadPromise = null;
+
+function isPdfFile(file) {
+  return file?.type === 'application/pdf' || /\.pdf$/i.test(file?.name || '');
+}
+
+function isPresentationFile(file) {
+  const type = (file?.type || '').toLowerCase();
+  return (
+    type.includes('presentation') ||
+    type.includes('powerpoint') ||
+    /\.(pptx?|odp)$/i.test(file?.name || '')
+  );
+}
+
+function isImageFile(file) {
+  return (file?.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file?.name || '');
+}
+
+async function getPdfJs() {
+  if (!pdfJsLoadPromise) {
+    pdfJsLoadPromise = import(PDFJS_MODULE_URL)
+      .then((mod) => {
+        if (mod?.GlobalWorkerOptions) {
+          mod.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+        }
+        return mod;
+      })
+      .catch((err) => {
+        pdfJsLoadPromise = null;
+        throw err;
+      });
+  }
+  return pdfJsLoadPromise;
+}
+
+function canvasToSlideBlobUrl(canvas) {
+  return new Promise((resolve) => {
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            resolve(URL.createObjectURL(blob));
+          } else {
+            resolve(canvas.toDataURL('image/png'));
+          }
+        },
+        'image/webp',
+        0.92
+      );
+    } else {
+      resolve(canvas.toDataURL('image/png'));
+    }
+  });
+}
+
+async function renderPdfFileToSlides(file, { maxPages = 60, onProgress } = {}) {
+  const pdfjs = await getPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const loadingTask = pdfjs.getDocument({ data });
+  const pdf = await loadingTask.promise;
+  const totalPages = Math.min(pdf.numPages || 0, maxPages);
+  const slides = [];
+
+  try {
+    for (let pageNum = 1; pageNum <= totalPages; pageNum += 1) {
+      onProgress?.(pageNum, totalPages);
+      const page = await pdf.getPage(pageNum);
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, Math.max(0.75, 1360 / Math.max(1, baseVp.width)));
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(2, Math.round(viewport.width));
+      canvas.height = Math.max(2, Math.round(viewport.height));
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      page.cleanup?.();
+
+      const url = await canvasToSlideBlobUrl(canvas);
+      slides.push({
+        name: `${file.name} · стор. ${pageNum}/${pdf.numPages}`,
+        url,
+        img: canvas
+      });
+    }
+  } finally {
+    await pdf.destroy?.().catch?.(() => {});
+  }
+
+  return { slides, totalDocPages: pdf.numPages || totalPages };
 }
 
 export function initProjector({
@@ -179,6 +277,18 @@ export function initProjector({
   const projectorFavBox = document.getElementById('projector-fav-box');
   const projectorSlidesInput = document.getElementById('projector-slides-input');
   const projectorScreenShareBtn = document.getElementById('projector-screenshare-btn');
+  const projectorLocalHint = document.getElementById('projector-local-hint');
+  const defaultLocalHintHtml = projectorLocalHint ? projectorLocalHint.innerHTML : '';
+
+  function setLocalHint(text = '', isWarn = false) {
+    if (!projectorLocalHint) return;
+    projectorLocalHint.classList.toggle('is-warn', Boolean(isWarn));
+    if (!text) {
+      projectorLocalHint.innerHTML = defaultLocalHintHtml;
+    } else {
+      projectorLocalHint.textContent = text;
+    }
+  }
 
   const overlay = document.getElementById('resource-overlay');
   const overlayBadge = document.getElementById('resource-overlay-badge');
@@ -204,6 +314,7 @@ export function initProjector({
   // Локальні слайди (зберігаються лише в пам'яті)
   let localSlides = [];
   let localSlideIndex = 0;
+  let localPdfBlobUrl = null;
 
   // Демонстрація екрана (WebRTC getDisplayMedia в пам'яті)
   let screenStream = null;
@@ -405,7 +516,9 @@ export function initProjector({
     }
 
     const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
-    const embed = buildResourceEmbed(resource);
+    const embed = resource.isLocalPdfBlob
+      ? { kind: 'iframe', src: resource.url, fallbackUrl: resource.url, domain: 'локальний PDF' }
+      : buildResourceEmbed(resource);
     const isTeacher = getRole?.() === 'teacher';
 
     cssActiveResource = resource;
@@ -649,11 +762,21 @@ export function initProjector({
 
   function releaseLocalSlides() {
     for (const s of localSlides) {
+      if (s?.url?.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(s.url);
+        } catch {
+          // ігноруємо
+        }
+      }
+    }
+    if (localPdfBlobUrl) {
       try {
-        URL.revokeObjectURL(s.url);
+        URL.revokeObjectURL(localPdfBlobUrl);
       } catch {
         // ігноруємо
       }
+      localPdfBlobUrl = null;
     }
     localSlides = [];
     localSlideIndex = 0;
@@ -852,13 +975,14 @@ export function initProjector({
     const resources = session?.resources || [];
 
     if (projectorStopBtn) {
-      projectorStopBtn.disabled = !currentResource && !localSlides.length && !screenStream;
+      projectorStopBtn.disabled =
+        !currentResource && !localOpenResource && !localSlides.length && !screenStream;
     }
 
     projectorList.innerHTML = '';
     if (!session) {
       projectorList.innerHTML =
-        '<div class="projector-empty">Зараз не вибрано активний урок. Ви можете запустити локальні слайди або демонстрацію екрана нижче, або створити урок у <a href="./teacher.html" style="color:#8fd9af;">Консолі вчителя</a>.</div>';
+        '<div class="projector-empty">Зараз не вибрано активний урок. Ви можете запустити локальні слайди/PDF або демонстрацію екрана вище, або створити урок у <a href="./teacher.html?open=1" style="color:#8fd9af;">Консолі вчителя</a>.</div>';
       return;
     }
 
@@ -1003,11 +1127,35 @@ export function initProjector({
   });
 
   projectorSlidesInput?.addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
-    if (!files.length) return;
+    const allFiles = Array.from(e.target.files || []);
+    projectorSlidesInput.value = '';
+    if (!allFiles.length) return;
+
+    const presFiles = allFiles.filter(isPresentationFile);
+    const pdfFiles = allFiles.filter(isPdfFile);
+    const imageFiles = allFiles.filter((f) => isImageFile(f) && !isPdfFile(f) && !isPresentationFile(f));
+
+    if (!pdfFiles.length && !imageFiles.length) {
+      if (presFiles.length) {
+        const names = presFiles.map((f) => f.name).join(', ');
+        const msg = `⚠️ Файл презентації (${names}) браузер не може відкрити напряму. Збережіть його як PDF (Файл → Зберегти як → PDF), додайте посилання на Google Презентації або запустіть «🖥️ Демонстрація екрана».`;
+        setLocalHint(msg, true);
+        showToast?.('Збережіть .pptx як PDF або увімкніть «Демонстрація екрана»');
+      } else {
+        setLocalHint('⚠️ Підтримуються зображення (PNG/JPG/WebP) та файли PDF.', true);
+        showToast?.('Оберіть зображення або PDF-файл');
+      }
+      return;
+    }
+
+    setLocalHint('');
     stopAllForClass();
+
     const loaded = [];
-    for (const file of files) {
+    let pdfFallbackFile = null;
+    let truncatedPages = false;
+
+    for (const file of imageFiles) {
       const url = URL.createObjectURL(file);
       const img = await new Promise((resolve) => {
         const im = new Image();
@@ -1018,16 +1166,59 @@ export function initProjector({
       if (img) loaded.push({ name: file.name, url, img });
       else URL.revokeObjectURL(url);
     }
-    projectorSlidesInput.value = '';
-    if (!loaded.length) {
-      showToast?.('Не вдалося відкрити вибрані зображення');
+
+    for (const file of pdfFiles) {
+      try {
+        setLocalHint(`⏳ Завантаження PDF «${file.name}»...`);
+        const { slides, totalDocPages } = await renderPdfFileToSlides(file, {
+          maxPages: 60,
+          onProgress: (p, total) => {
+            setLocalHint(`⏳ Рендеринг PDF «${file.name}»: сторінка ${p} з ${total}...`);
+          }
+        });
+        if (totalDocPages > 60) truncatedPages = true;
+        loaded.push(...slides);
+      } catch {
+        if (!pdfFallbackFile) pdfFallbackFile = file;
+      }
+    }
+
+    if (loaded.length) {
+      localSlides = loaded;
+      localSlideIndex = 0;
+      if (projectorModal) projectorModal.hidden = true;
+      setLocalHint('');
+      renderLocalSlideOverlay(false);
+      renderProjectorModal();
+      const extraWarn = presFiles.length
+        ? ` (файл ${presFiles[0].name} пропущено — збережіть у PDF)`
+        : truncatedPages
+          ? ' (показано перші 60 сторінок)'
+          : '';
+      showToast?.(
+        `Слайди на 3D-екрані (${loaded.length} стор.)${extraWarn} — клікніть по екрану, щоб розгорнути`
+      );
       return;
     }
-    localSlides = loaded;
-    localSlideIndex = 0;
-    if (projectorModal) projectorModal.hidden = true;
-    renderLocalSlideOverlay(false);
-    showToast?.(`Слайд на 3D-екрані (${loaded.length} шт.) — клікніть по екрану, щоб розгорнути`);
+
+    if (pdfFallbackFile) {
+      localPdfBlobUrl = URL.createObjectURL(pdfFallbackFile);
+      if (projectorModal) projectorModal.hidden = true;
+      setLocalHint('');
+      openLocalResource({
+        id: makeId('localpdf'),
+        title: pdfFallbackFile.name,
+        type: 'slides',
+        url: localPdfBlobUrl,
+        isLocalPdfBlob: true,
+        note: 'Локальний PDF-документ'
+      });
+      renderProjectorModal();
+      return;
+    }
+
+    setLocalHint('⚠️ Не вдалося відкрити вибрані файли. Перевірте формат (PNG/JPG/WebP або PDF).', true);
+    showToast?.('Не вдалося відкрити вибрані файли');
   });
 
   projectorScreenShareBtn?.addEventListener('click', async () => {
@@ -1083,6 +1274,7 @@ export function initProjector({
   function openProjectorModal() {
     if (!projectorModal) return;
     if (projectorFavBox) projectorFavBox.hidden = true;
+    setLocalHint('');
     renderProjectorModal();
     projectorModal.hidden = false;
   }

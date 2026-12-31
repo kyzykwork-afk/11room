@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=40';
-import { initControls } from './controls.js?v=40';
-import { initBoard } from './board.js?v=40';
-import { initJournal } from './journal.js?v=40';
-import { initAvatars, initAvatarEditor } from './avatars.js?v=40';
-import { initNetwork } from './network.js?v=40';
-import { initProjector } from './projector.js?v=40';
+import { buildRoom } from './room.js?v=41';
+import { initControls } from './controls.js?v=41';
+import { initBoard } from './board.js?v=41';
+import { initJournal } from './journal.js?v=41';
+import { initAvatars, initAvatarEditor } from './avatars.js?v=41';
+import { initNetwork } from './network.js?v=41';
+import { initProjector } from './projector.js?v=41';
 import {
   formatDateTimeUk,
   getSessionById,
@@ -14,7 +14,7 @@ import {
   setSessionStatus,
   subscribeSync,
   updateSession
-} from './sessions.js?v=40';
+} from './sessions.js?v=41';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -239,6 +239,7 @@ const DEMO_STUDENT_PRESETS = [
 const btnSessionMode = document.getElementById('btn-session-mode');
 const btnClassroomLink = document.getElementById('btn-classroom-link');
 const btnProjector = document.getElementById('btn-projector');
+const btnTeacherConsole = document.getElementById('btn-teacher-console');
 const btnAvatarEditor = document.getElementById('btn-avatar-editor');
 const btnDemoStudents = document.getElementById('btn-demo-students');
 const btnHelp = document.getElementById('btn-help');
@@ -434,6 +435,10 @@ function updateHudControls() {
 
   if (btnProjector) {
     btnProjector.hidden = !isTeacher;
+  }
+
+  if (btnTeacherConsole) {
+    btnTeacherConsole.hidden = !isTeacher;
   }
 
   if (journalTeacherActions) {
