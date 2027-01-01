@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=54">
+  <link rel="stylesheet" href="./css/style.css?v=55">
   <script type="importmap">
     {
       "imports": {
@@ -88,6 +88,7 @@
           <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
           <button class="hud-btn" type="button" data-preset="board" title="Навести камеру на екран для взаємодії">Екран</button>
           <button id="btn-chalkboard-modal" class="hud-btn" type="button" aria-expanded="false" aria-controls="board-links-modal" title="Відкрити класну дошку (тема, нотатки, посилання)">Дошка</button>
+          <button id="btn-textbooks-modal" class="hud-btn" type="button" aria-expanded="false" aria-controls="textbooks-modal" title="Бібліотека підручників біології (доступна в усіх режимах)">Підручники</button>
           <button id="btn-desk-preset" class="hud-btn" type="button" data-preset="desk">Від парти</button>
           <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">Моє місце</button>
           <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Рука</button>
@@ -322,6 +323,55 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=54"></script>
+  <!-- Бібліотека підручників біології (завжди доступна учням і вчителю) -->
+  <div id="textbooks-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="textbooks-modal-title">
+    <div class="stand-modal-card textbooks-card">
+      <div class="stand-modal-header">
+        <h2 id="textbooks-modal-title" class="stand-modal-title">📚 Підручники з біології та екології</h2>
+        <button id="textbooks-modal-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="textbooks-body">
+        <div class="textbooks-toolbar">
+          <div class="textbooks-filters" role="group" aria-label="Фільтр за класом">
+            <button class="hud-btn is-active" type="button" data-book-grade="all">Усі (6)</button>
+            <button class="hud-btn" type="button" data-book-grade="10">10 клас (3)</button>
+            <button class="hud-btn" type="button" data-book-grade="11">11 клас (3)</button>
+          </div>
+          <span class="textbooks-hint">Доступно в усіх режимах · відкривається в окремому вікні читання</span>
+        </div>
+        <div id="textbooks-grid" class="textbooks-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Незалежний плеєр перегляду підручника (не заважає показу на проєкторі) -->
+  <div id="textbook-player-modal" class="stand-modal textbook-player-modal" hidden role="dialog" aria-modal="true" aria-labelledby="textbook-player-title">
+    <div class="stand-modal-card textbook-player-card">
+      <div class="stand-modal-header textbook-player-head">
+        <div class="textbook-player-meta">
+          <img id="textbook-player-cover" class="textbook-player-cover" alt="">
+          <div class="textbook-player-titles">
+            <div class="textbook-player-top-line">
+              <span id="textbook-player-badge" class="textbook-player-badge">📚 10 клас</span>
+              <h2 id="textbook-player-title" class="stand-modal-title">Підручник</h2>
+            </div>
+            <div id="textbook-player-sub" class="textbook-player-sub"></div>
+          </div>
+        </div>
+        <div class="textbook-player-actions">
+          <select id="textbook-player-select" class="textbook-player-select" aria-label="Обрати інший підручник"></select>
+          <button id="textbook-player-back" class="hud-btn" type="button">📚 Усі книги</button>
+          <a id="textbook-player-newtab" class="hud-btn" href="#" target="_blank" rel="noopener noreferrer">↗ Google Диск</a>
+          <button id="textbook-player-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+        </div>
+      </div>
+      <div class="textbook-player-body">
+        <div id="textbook-player-loading" class="textbook-player-loading">⏳ Завантаження підручника з Google Диску...</div>
+        <iframe id="textbook-player-iframe" class="textbook-player-iframe" title="Перегляд підручника" allow="autoplay; fullscreen" allowfullscreen></iframe>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=55"></script>
 </body>
 </html>

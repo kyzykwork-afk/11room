@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEXTBOOKS } from './books.js?v=55';
 
 function tagDecor(root, id, label, list) {
   root.traverse((obj) => {
@@ -1297,7 +1298,7 @@ export function createWallShelf(mats, options = {}, decorMeshes = []) {
   const {
     targetStand = null,
     wallObject = null,
-    gapBelowStand = 0.10,
+    gapBelowStand = 0.24,
     depth = 0.18,
     thickness = 0.028
   } = options;
@@ -1457,12 +1458,160 @@ export function createWallShelf(mats, options = {}, decorMeshes = []) {
   };
 }
 
+const bookCoverLoader = new THREE.TextureLoader();
+
 /**
- * Додає атрибути кабінету біології (скелет обличчям у клас, клітка з хом'яком, акваріум, настінна полиця).
+ * Створює 6 об'ємних підручників біології (10 та 11 клас) на настінній полиці
+ * із реальними обкладинками за референсами та металевими обмежувачами по краях.
+ */
+export function createShelfBooks(mats, wallShelf, books = TEXTBOOKS, bookMeshes = []) {
+  const group = new THREE.Group();
+  group.name = 'shelfTextbooks';
+  if (!wallShelf?.shelfBounds || !books.length) return { group, bookMeshes };
+
+  const bounds = wallShelf.shelfBounds;
+  const shelfTopY = wallShelf.shelfTopY ?? bounds.topY;
+  const centerX = bounds.centerX;
+  const wallZ = bounds.minZ;
+  const shelfW = bounds.width || 0.88;
+
+  const bookW = 0.134;
+  const bookH = 0.200;
+  const bookT = 0.024;
+  const tiltX = -0.07; // легкий нахил назад до стіни
+  const turnY = 0.34;  // плавний розворот обкладинкою в бік класу
+  const stepX = Math.min(0.133, (shelfW - 0.14) / Math.max(1, books.length - 1));
+  const startOffsetX = -((books.length - 1) * stepX) * 0.5;
+
+  const bottomDrop = (bookH * 0.5) * Math.cos(Math.abs(tiltX)) + (bookT * 0.5) * Math.sin(Math.abs(tiltX));
+  const bookCenterY = shelfTopY + bottomDrop;
+  const bookCenterZ = wallZ + 0.064;
+
+  const paperMat = new THREE.MeshStandardMaterial({
+    color: 0xf4efe2,
+    roughness: 0.88,
+    metalness: 0.0
+  });
+  const bookendMat = mats.chairMetal || mats.deskMetal || new THREE.MeshStandardMaterial({
+    color: 0x373c42,
+    metalness: 0.55,
+    roughness: 0.42
+  });
+
+  // Акуратні L-подібні тримачі зліва і справа на полиці
+  const endOffset = Math.min(shelfW * 0.5 - 0.022, Math.abs(startOffsetX) + 0.078);
+  for (const side of [-1, 1]) {
+    const endGroup = new THREE.Group();
+    endGroup.position.set(centerX + side * endOffset, shelfTopY, bookCenterZ);
+
+    const basePlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.004, 0.092), bookendMat);
+    basePlate.position.set(-side * 0.014, 0.002, 0);
+    basePlate.castShadow = true;
+    basePlate.receiveShadow = true;
+    endGroup.add(basePlate);
+
+    const uprightPlate = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.132, 0.088), bookendMat);
+    uprightPlate.position.set(0, 0.066, 0);
+    uprightPlate.castShadow = true;
+    uprightPlate.receiveShadow = true;
+    endGroup.add(uprightPlate);
+
+    group.add(endGroup);
+  }
+
+  const anisotropy = mats.anisotropy || 4;
+
+  books.forEach((book, idx) => {
+    const bookGroup = new THREE.Group();
+    bookGroup.name = `book_${book.id}`;
+    bookGroup.position.set(centerX + startOffsetX + idx * stepX, bookCenterY, bookCenterZ);
+    bookGroup.rotation.order = 'YXZ';
+    bookGroup.rotation.y = turnY;
+    bookGroup.rotation.x = tiltX;
+
+    const spineColor = new THREE.Color(book.spineColor || '#2e6b4e');
+    const spineMat = new THREE.MeshStandardMaterial({
+      color: spineColor,
+      roughness: 0.56,
+      metalness: 0.04,
+      envMapIntensity: 0.45
+    });
+
+    const coverTex = bookCoverLoader.load(book.coverUrl);
+    coverTex.colorSpace = THREE.SRGBColorSpace;
+    coverTex.generateMipmaps = true;
+    coverTex.minFilter = THREE.LinearMipmapLinearFilter;
+    coverTex.magFilter = THREE.LinearFilter;
+    coverTex.anisotropy = anisotropy;
+
+    const coverFaceMat = new THREE.MeshStandardMaterial({
+      map: coverTex,
+      roughness: 0.46,
+      metalness: 0.02,
+      envMapIntensity: 0.45
+    });
+
+    // Блок сторінок усередині
+    const pages = new THREE.Mesh(
+      new THREE.BoxGeometry(bookW - 0.007, bookH - 0.008, bookT - 0.006),
+      paperMat
+    );
+    pages.position.set(0.0025, 0, 0);
+    pages.castShadow = true;
+    pages.receiveShadow = true;
+    bookGroup.add(pages);
+
+    // Корінець ліворуч
+    const spine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.007, bookH, bookT),
+      spineMat
+    );
+    spine.position.set(-bookW * 0.5 + 0.0035, 0, 0);
+    spine.castShadow = true;
+    spine.receiveShadow = true;
+    bookGroup.add(spine);
+
+    // Задня обкладинка
+    const backCover = new THREE.Mesh(
+      new THREE.BoxGeometry(bookW, bookH, 0.003),
+      spineMat
+    );
+    backCover.position.set(0, 0, -bookT * 0.5 + 0.0015);
+    backCover.castShadow = true;
+    backCover.receiveShadow = true;
+    bookGroup.add(backCover);
+
+    // Передня обкладинка (текстура суворо на +Z грані)
+    const frontCover = new THREE.Mesh(
+      new THREE.BoxGeometry(bookW, bookH, 0.003),
+      [spineMat, spineMat, spineMat, spineMat, coverFaceMat, spineMat]
+    );
+    frontCover.position.set(0, 0, bookT * 0.5 - 0.0015);
+    frontCover.castShadow = true;
+    frontCover.receiveShadow = true;
+    bookGroup.add(frontCover);
+
+    bookGroup.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.userData.bookId = book.id;
+        obj.userData.bookTitle = book.shortTitle || book.title;
+        bookMeshes.push(obj);
+      }
+    });
+
+    group.add(bookGroup);
+  });
+
+  return { group, bookMeshes };
+}
+
+/**
+ * Додає атрибути кабінету біології (скелет обличчям у клас, клітка з хом'яком, акваріум, настінна полиця та підручники).
  */
 export function buildBiologyDecor(scene, mats, colliders = [], options = {}) {
   const updaters = [];
   const decorMeshes = [];
+  const bookMeshes = [];
 
   // 1. Скелет людини у кутку біля вхідних дверей — розвернутий обличчям до аудиторії
   const skeleton = createHumanSkeleton(decorMeshes);
@@ -1487,15 +1636,18 @@ export function buildBiologyDecor(scene, mats, colliders = [], options = {}) {
   updaters.push(hamsterCage.update);
   colliders.push({ minX: 2.34, maxX: 3.05, minZ: 3.54, maxZ: 4.15 });
 
-  // 4. Настінна полиця під стендом «Техніка безпеки в кабінеті біології» за спиною вчителя
+  // 4. Настінна полиця під стендом «Техніка безпеки в кабінеті біології» та 6 підручників на ній
   let wallShelf = null;
   if (options?.wallShelfTarget) {
     wallShelf = createWallShelf(mats, options.wallShelfTarget, decorMeshes);
     scene.add(wallShelf.group);
+    const shelfBooks = createShelfBooks(mats, wallShelf, TEXTBOOKS, bookMeshes);
+    scene.add(shelfBooks.group);
   }
 
   return {
     decorMeshes,
+    bookMeshes,
     wallShelf,
     update(dt) {
       for (const fn of updaters) {

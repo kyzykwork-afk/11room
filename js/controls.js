@@ -49,6 +49,7 @@ export function initControls(
     switchMeshes = [],
     journalMeshes = [],
     decorMeshes = [],
+    bookMeshes = [],
     floorMesh = null,
     walkMarkerMesh = null,
     colliders = [],
@@ -58,6 +59,7 @@ export function initControls(
     getAvatarHoverLabel = null,
     toggleLightZone = null,
     onOpenJournal = null,
+    onOpenBook = null,
     onSeatSelect = null,
     onStandUp = null,
     onWalkMove = null,
@@ -101,7 +103,7 @@ export function initControls(
 
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const boardTargets = [projectionScreenMesh, chalkboardMesh].filter(Boolean);
-  const staticHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...decorMeshes, ...boardTargets];
+  const staticHoverTargets = [...chairMeshes, ...standMeshes, ...switchMeshes, ...journalMeshes, ...bookMeshes, ...decorMeshes, ...boardTargets];
 
   let activeSeat = null;
   let activePreset = 'overview';
@@ -766,6 +768,9 @@ export function initControls(
       } else if (obj.userData.lightZone) {
         tipText = obj.userData.lightZone === 'front' ? '💡 Вимикач світла (передня зона)' : '💡 Вимикач світла (задня зона)';
         shouldHighlight = true;
+      } else if (obj.userData.bookId) {
+        tipText = `📖 Підручник: ${obj.userData.bookTitle || 'Читати'}`;
+        shouldHighlight = true;
       } else if (obj.userData.standId) {
         tipText = `🖼️ Стенд: ${obj.userData.standTitle || 'Переглянути'}`;
       } else if (obj.userData.decorLabel) {
@@ -860,6 +865,15 @@ export function initControls(
           const b = state.back ? 'вкл' : 'викл';
           updateBadge(`11room · Світло: перед ${f}, зад ${b}`);
         }
+        return;
+      }
+    }
+
+    // Клік по підручнику на настінній полиці (доступно в усіх режимах)
+    if (bookMeshes.length && onOpenBook) {
+      const bookHits = raycaster.intersectObjects(bookMeshes, false);
+      if (bookHits.length) {
+        onOpenBook(bookHits[0].object.userData.bookId);
         return;
       }
     }

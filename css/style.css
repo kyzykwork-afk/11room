@@ -2197,3 +2197,291 @@ body > canvas {
 .end-lesson-actions {
   justify-content: flex-end;
 }
+
+/* ==================== БІБЛІОТЕКА ПІДРУЧНИКІВ ТА ОКРЕМИЙ ПЛЕЄР ==================== */
+
+.textbooks-card {
+  width: min(95vw, 940px);
+  max-height: 90dvh;
+}
+
+.textbooks-body {
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.textbooks-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.textbooks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.textbooks-hint {
+  font-size: 12px;
+  color: rgba(215, 234, 224, 0.78);
+}
+
+.textbooks-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.textbook-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(162, 212, 184, 0.22);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.textbook-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(112, 232, 166, 0.55);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.textbook-card-cover-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 10px 10px 6px;
+  border: 0;
+  background: rgba(10, 17, 14, 0.45);
+  cursor: pointer;
+}
+
+.textbook-card-cover {
+  display: block;
+  width: 100%;
+  height: 210px;
+  object-fit: contain;
+  border-radius: 6px;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+}
+
+.textbook-grade-pill {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 26, 22, 0.9);
+  border: 1px solid rgba(112, 232, 166, 0.58);
+  color: #d7ffea;
+}
+
+.textbook-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+
+.textbook-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.textbook-card-author {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b7e8ca;
+  line-height: 1.35;
+}
+
+.textbook-card-pub {
+  font-size: 11.5px;
+  color: rgba(215, 234, 224, 0.72);
+  margin-bottom: 6px;
+}
+
+.textbook-card-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.textbook-read-btn {
+  flex: 1;
+  text-align: center;
+}
+
+.textbook-ext-btn {
+  text-decoration: none;
+  padding-inline: 10px;
+}
+
+/* Незалежний плеєр перегляду підручника */
+.textbook-player-modal {
+  z-index: 56;
+}
+
+.textbook-player-card {
+  width: min(96vw, 1120px);
+  height: min(92dvh, 840px);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.textbook-player-head {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.textbook-player-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.textbook-player-cover {
+  width: 34px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.textbook-player-titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.textbook-player-top-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.textbook-player-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(46, 139, 87, 0.32);
+  border: 1px solid rgba(112, 232, 166, 0.55);
+  color: #d9ffea;
+}
+
+.textbook-player-sub {
+  font-size: 11.5px;
+  color: rgba(215, 234, 224, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.textbook-player-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.textbook-player-select {
+  max-width: 230px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #22302a;
+  color: #eef5f1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.textbook-player-actions a.hud-btn {
+  text-decoration: none;
+}
+
+.textbook-player-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #101815;
+}
+
+.textbook-player-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #cfe5d9;
+  background: rgba(14, 22, 18, 0.92);
+  pointer-events: none;
+}
+
+.textbook-player-loading[hidden] {
+  display: none !important;
+}
+
+.textbook-player-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #1a1f1d;
+}
+
+@media (max-width: 820px) {
+  .textbooks-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .textbooks-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .textbook-card-cover {
+    height: 180px;
+  }
+
+  .textbook-player-card {
+    width: 100%;
+    height: 94dvh;
+    border-radius: 10px;
+  }
+
+  .textbook-player-select {
+    max-width: 100%;
+    flex: 1 1 160px;
+  }
+
+  .textbook-player-cover {
+    display: none;
+  }
+}
+

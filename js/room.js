@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=54';
-import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=54';
+import { createMaterials, createStandMaterial } from './materials.js?v=55';
+import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=55';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -1060,6 +1060,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     switchMeshes,
     journalMeshes: teacherArea.journalMeshes,
     decorMeshes: [...roomDecorMeshes, ...biologyDecor.decorMeshes],
+    bookMeshes: biologyDecor.bookMeshes || [],
     wallShelf: biologyDecor.wallShelf,
     updateDecor: biologyDecor.update,
     floorMesh: floor,

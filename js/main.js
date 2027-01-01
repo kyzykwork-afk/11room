@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=54';
-import { initControls } from './controls.js?v=54';
-import { initBoard } from './board.js?v=54';
-import { initJournal } from './journal.js?v=54';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=54';
-import { initNetwork } from './network.js?v=54';
-import { initProjector } from './projector.js?v=54';
+import { buildRoom } from './room.js?v=55';
+import { initControls } from './controls.js?v=55';
+import { initBoard } from './board.js?v=55';
+import { initJournal } from './journal.js?v=55';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=55';
+import { initNetwork } from './network.js?v=55';
+import { initProjector } from './projector.js?v=55';
+import { initTextbooks } from './books.js?v=55';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -23,7 +24,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=54';
+} from './sessions.js?v=55';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -286,6 +287,7 @@ const btnHelp = document.getElementById('btn-help');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
 const btnChalkboardModal = document.getElementById('btn-chalkboard-modal');
+const btnTextbooksModal = document.getElementById('btn-textbooks-modal');
 const btnDeskPreset = document.getElementById('btn-desk-preset');
 const btnMySeat = document.getElementById('btn-my-seat');
 const btnRaiseHand = document.getElementById('btn-raise-hand');
@@ -1104,6 +1106,27 @@ try {
     if (e.target === boardLinksModal) closeBoardLinksModal();
   });
 
+  const textbooksState = initTextbooks({
+    onOpenChange: ({ isAnyOpen }) => {
+      if (btnTextbooksModal) {
+        btnTextbooksModal.classList.toggle('is-active', Boolean(isAnyOpen));
+        btnTextbooksModal.setAttribute('aria-expanded', isAnyOpen ? 'true' : 'false');
+      }
+    }
+  });
+
+  btnTextbooksModal?.addEventListener('click', () => {
+    closeCameraPopover();
+    closeSessionModePopover();
+    closeMoreMenu();
+    closeBoardLinksModal();
+    if (textbooksState.isOpen()) {
+      textbooksState.closeAll();
+    } else {
+      textbooksState.openLibrary();
+    }
+  });
+
   projectorState = initProjector({
     projectionScreenMesh: roomData.projectionScreenMesh,
     maxAnisotropy,
@@ -1140,6 +1163,7 @@ try {
     switchMeshes: roomData.switchMeshes,
     journalMeshes: roomData.journalMeshes,
     decorMeshes: roomData.decorMeshes,
+    bookMeshes: roomData.bookMeshes,
     floorMesh: roomData.floorMesh,
     walkMarkerMesh: roomData.walkMarkerMesh,
     colliders: roomData.colliders,
@@ -1179,6 +1203,13 @@ try {
     onOpenJournal: () => {
       updateHudControls();
       journalState.openModal();
+    },
+    onOpenBook: (bookId) => {
+      closeCameraPopover();
+      closeSessionModePopover();
+      closeMoreMenu();
+      closeBoardLinksModal();
+      textbooksState?.openBook?.(bookId);
     },
     hasActiveProjection: () => projectorState?.hasActiveProjection?.() || false,
     hitTestChalkboard: (uv) => boardState?.hitTestChalkboard?.(uv) || null,

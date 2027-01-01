@@ -1,4 +1,4 @@
-import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=54';
+import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=55';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -6,7 +6,7 @@ import {
   getTeacherRoomPresence,
   normalizeSessionMode,
   subscribeSync
-} from './sessions.js?v=54';
+} from './sessions.js?v=55';
 
 const userNameEl = document.getElementById('sc-user-name');
 const userGroupEl = document.getElementById('sc-user-group');
