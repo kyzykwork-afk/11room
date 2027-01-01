@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=48';
+} from './sessions.js?v=49';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);

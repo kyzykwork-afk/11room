@@ -5,7 +5,7 @@
  * - формування та завантаження звіту у форматі Word (.doc) з таблицею;
  * - друк звіту та двостороння синхронізація з консоллю вчителя.
  */
-import { getSessionJournals, saveSessionJournalSnapshot } from './sessions.js?v=48';
+import { getSessionJournals, saveSessionJournalSnapshot } from './sessions.js?v=49';
 
 const STORAGE_KEY = '11room_journal_v2';
 

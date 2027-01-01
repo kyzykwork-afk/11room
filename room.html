@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=48">
+  <link rel="stylesheet" href="./css/style.css?v=49">
   <script type="importmap">
     {
       "imports": {
@@ -37,13 +37,16 @@
             <button class="hud-btn mode-opt-btn" type="button" data-session-mode="break">☕ Перерва</button>
           </div>
         </div>
-        <a id="btn-classroom-link" class="hud-toggle hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
         <button id="btn-projector" class="hud-toggle" type="button" hidden>📽️ Проєктор</button>
-        <a id="btn-teacher-console" class="hud-toggle hud-console-link" href="./teacher.html?open=1" title="Повернутися до консолі вчителя" hidden>🛠️ Консоль</a>
-        <a id="btn-student-console" class="hud-toggle hud-console-link" href="./index.html" title="Повернутися до консолі учня" hidden>📋 Консоль</a>
-        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false" hidden>Демо</button>
-        <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
-        <button id="btn-fullscreen" class="hud-toggle" type="button" title="Розгорнути на весь екран (сховати панелі браузера)" aria-pressed="false">⛶<span class="hud-fs-text"> Весь екран</span></button>
+        <div id="hud-secondary-actions" class="hud-secondary-actions">
+          <a id="btn-classroom-link" class="hud-toggle hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
+          <a id="btn-teacher-console" class="hud-toggle hud-console-link" href="./teacher.html?open=1" title="Повернутися до консолі вчителя" hidden>🛠️ Консоль</a>
+          <a id="btn-student-console" class="hud-toggle hud-console-link" href="./index.html" title="Повернутися до консолі учня" hidden>📋 Консоль</a>
+          <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false" hidden>Демо</button>
+          <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
+        </div>
+        <button id="btn-more-menu" class="hud-toggle hud-more-btn" type="button" title="Ще дії (Консоль, Демо, Довідка)" aria-expanded="false" aria-controls="hud-secondary-actions">⋯</button>
+        <button id="btn-fullscreen" class="hud-toggle" type="button" title="Розгорнути на весь екран (сховати панелі браузера)" aria-pressed="false"><svg class="hud-fs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span class="hud-fs-text"> Весь екран</span></button>
         <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
       </div>
     </div>
@@ -294,6 +297,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=48"></script>
+  <script type="module" src="./js/main.js?v=49"></script>
 </body>
 </html>

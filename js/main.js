@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=48';
-import { initControls } from './controls.js?v=48';
-import { initBoard } from './board.js?v=48';
-import { initJournal } from './journal.js?v=48';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=48';
-import { initNetwork } from './network.js?v=48';
-import { initProjector } from './projector.js?v=48';
+import { buildRoom } from './room.js?v=49';
+import { initControls } from './controls.js?v=49';
+import { initBoard } from './board.js?v=49';
+import { initJournal } from './journal.js?v=49';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=49';
+import { initNetwork } from './network.js?v=49';
+import { initProjector } from './projector.js?v=49';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -19,7 +19,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=48';
+} from './sessions.js?v=49';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -262,6 +262,8 @@ const hudTeacherPresence = document.getElementById('hud-teacher-presence');
 const stealthBadge = document.getElementById('stealth-badge');
 const hudRoot = document.getElementById('hud');
 const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnMoreMenu = document.getElementById('btn-more-menu');
+const hudSecondaryActions = document.getElementById('hud-secondary-actions');
 const btnHelp = document.getElementById('btn-help');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
@@ -400,6 +402,11 @@ function closeCameraPopover() {
 
 function closeSessionModePopover() {
   if (sessionModePopover) sessionModePopover.hidden = true;
+}
+
+function closeMoreMenu() {
+  if (hudSecondaryActions) hudSecondaryActions.classList.remove('is-open');
+  if (btnMoreMenu) btnMoreMenu.setAttribute('aria-expanded', 'false');
 }
 
 function isStealthTeacher() {
@@ -1052,6 +1059,7 @@ try {
   btnCameraMenu?.addEventListener('click', (e) => {
     e.stopPropagation();
     closeSessionModePopover();
+    closeMoreMenu();
     if (!cameraPopover) return;
     const nextHidden = !cameraPopover.hidden;
     cameraPopover.hidden = nextHidden;
@@ -1061,6 +1069,20 @@ try {
     e.stopPropagation();
     if (e.target.closest('button[data-preset], #btn-camera-view, #btn-teacher-walk, [data-react]')) {
       closeCameraPopover();
+    }
+  });
+  btnMoreMenu?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCameraPopover();
+    closeSessionModePopover();
+    if (!hudSecondaryActions) return;
+    const isOpen = hudSecondaryActions.classList.toggle('is-open');
+    btnMoreMenu.setAttribute('aria-expanded', String(isOpen));
+  });
+  hudSecondaryActions?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('button, a')) {
+      closeMoreMenu();
     }
   });
   document.addEventListener('pointerdown', (e) => {
@@ -1073,6 +1095,12 @@ try {
       !e.target.closest('#session-mode-popover, #btn-session-mode')
     ) {
       closeSessionModePopover();
+    }
+    if (
+      hudSecondaryActions?.classList.contains('is-open') &&
+      !e.target.closest('#hud-secondary-actions, #btn-more-menu')
+    ) {
+      closeMoreMenu();
     }
   });
   btnCameraView?.addEventListener('click', () => {
@@ -1276,6 +1304,7 @@ try {
     if (e.key === 'Escape') {
       closeCameraPopover();
       closeSessionModePopover();
+      closeMoreMenu();
       if (boardLinksModal && !boardLinksModal.hidden) {
         boardLinksModal.hidden = true;
         return;
@@ -1355,12 +1384,17 @@ function getFullscreenEl() {
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
 
+const FS_ENTER_SVG =
+  '<svg class="hud-fs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+const FS_EXIT_SVG =
+  '<svg class="hud-fs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+
 function updateFullscreenBtn() {
   if (!btnFullscreen) return;
   const active = Boolean(getFullscreenEl());
   btnFullscreen.classList.toggle('is-active', active);
   btnFullscreen.setAttribute('aria-pressed', String(active));
-  btnFullscreen.innerHTML = `${active ? '🗗' : '⛶'}<span class="hud-fs-text"> ${active ? 'Звичайний' : 'Весь екран'}</span>`;
+  btnFullscreen.innerHTML = `${active ? FS_EXIT_SVG : FS_ENTER_SVG}<span class="hud-fs-text"> ${active ? 'Звичайний' : 'Весь екран'}</span>`;
   btnFullscreen.title = active
     ? 'Вийти з повноекранного режиму'
     : 'Розгорнути на весь екран (сховати панелі браузера)';

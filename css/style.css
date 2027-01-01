@@ -75,6 +75,10 @@ body > canvas {
 }
 
 .hud-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -82,8 +86,15 @@ body > canvas {
   color: #eef4f0;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   backdrop-filter: blur(6px);
+}
+
+.hud-fs-icon {
+  display: block;
+  flex-shrink: 0;
 }
 
 .hud-bottom-wrap {
@@ -1745,7 +1756,21 @@ body > canvas {
   text-align: left;
 }
 
-/* ==================== БОКОВЕ РОЗМІЩЕННЯ КНОПОК ТА АВТОПРИХОВУВАННЯ В РЕЖИМІ «ЕКРАН» ==================== */
+/* ==================== КОМПАКТНЕ ВЕРХНЄ МЕНЮ, БОКОВІ ПАНЕЛІ ТА АВТОПРИХОВУВАННЯ ==================== */
+
+.hud-secondary-actions {
+  display: contents;
+}
+
+.hud-more-btn {
+  display: none;
+}
+
+#hud.is-collapsed .hud-secondary-actions,
+#hud.is-collapsed #btn-more-menu {
+  opacity: 0;
+  pointer-events: none;
+}
 
 #hud.is-board-mode .hud-badge,
 #hud.is-board-mode .hud-presence-pill,
@@ -1754,6 +1779,75 @@ body > canvas {
 #hud.is-board-mode #btn-help,
 #hud.is-board-mode #btn-classroom-link {
   display: none !important;
+}
+
+/* На екранах <= 860px (смартфони й вузькі планшети) прибираємо другорядні кнопки під ⋯, щоб верхній рядок не ламався на 2 поверхи */
+@media (max-width: 860px), (max-height: 540px) and (orientation: landscape) {
+  .hud-top-actions {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .hud-more-btn {
+    display: inline-flex;
+    padding-inline: 9px;
+  }
+
+  .hud-secondary-actions {
+    display: none;
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 36px);
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 42;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 175px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(16, 26, 22, 0.96);
+    border: 1px solid rgba(129, 201, 149, 0.34);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    pointer-events: auto;
+  }
+
+  .hud-secondary-actions.is-open {
+    display: flex;
+  }
+
+  .hud-secondary-actions .hud-toggle {
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 9px;
+    padding: 7px 10px;
+  }
+
+  .raised-hands-panel {
+    top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+    left: max(10px, env(safe-area-inset-left));
+    max-width: min(230px, 64vw);
+    max-height: 112px;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .hud-top-actions {
+    flex-wrap: nowrap !important;
+    overflow: visible;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .hud-badge {
+    max-width: 32vw;
+  }
+}
+
+@media (max-width: 520px) and (orientation: portrait) {
+  .hud-badge {
+    display: none;
+  }
 }
 
 @media (max-width: 960px), (max-height: 560px) {
@@ -1765,7 +1859,8 @@ body > canvas {
 
 @media (max-height: 540px) and (orientation: landscape) {
   #hud.is-board-mode #btn-session-mode,
-  #hud.is-board-mode #session-mode-popover {
+  #hud.is-board-mode #session-mode-popover,
+  #hud.is-board-mode #btn-more-menu {
     display: none !important;
   }
 }
@@ -1843,10 +1938,15 @@ body > canvas {
     font-size: 11px;
   }
 
-  #btn-classroom-link,
-  #btn-demo-students,
-  #btn-help {
-    display: none !important;
+  .hud-secondary-actions {
+    top: calc(max(6px, env(safe-area-inset-top)) + 32px);
+    right: max(8px, env(safe-area-inset-right));
+  }
+
+  .raised-hands-panel {
+    top: calc(max(6px, env(safe-area-inset-top)) + 36px);
+    left: max(8px, env(safe-area-inset-left));
+    max-height: 76px;
   }
 
   .hud-bottom {
