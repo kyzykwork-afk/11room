@@ -2141,3 +2141,59 @@ body > canvas {
   color: rgba(224, 239, 230, 0.78);
   white-space: nowrap;
 }
+
+/* ==================== ТАЙМЕР УРОКУ ТА ПРИМУСОВЕ ЗАВЕРШЕННЯ ==================== */
+
+.hud-timer-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(8px);
+  background: rgba(18, 38, 29, 0.88);
+  border: 1px solid rgba(94, 242, 165, 0.45);
+  color: #d7ffe9;
+  white-space: nowrap;
+}
+
+.hud-timer-pill[hidden],
+#hud.is-board-mode .hud-timer-pill,
+#hud.is-collapsed .hud-timer-pill {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
+  .hud-timer-pill {
+    display: none !important;
+  }
+}
+
+.session-mode-divider {
+  height: 1px;
+  margin: 3px 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.mode-end-btn {
+  background: rgba(154, 42, 42, 0.76);
+  border: 1px solid rgba(255, 140, 140, 0.48);
+  color: #ffecec;
+  font-weight: 700;
+}
+
+.mode-end-btn:hover {
+  background: rgba(188, 52, 52, 0.92);
+}
+
+.end-lesson-card {
+  width: min(92vw, 430px);
+}
+
+.end-lesson-actions {
+  justify-content: flex-end;
+}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=51">
+  <link rel="stylesheet" href="./css/style.css?v=52">
   <script type="importmap">
     {
       "imports": {
@@ -21,6 +21,7 @@
     <div class="hud-top">
       <div class="hud-top-left">
         <div class="hud-badge">11room · Кабінет №11</div>
+        <div id="hud-lesson-timer" class="hud-timer-pill" hidden title="Тривалість активного уроку">🟢 00:00</div>
         <div id="hud-teacher-presence" class="hud-presence-pill" hidden>⚪ Вчителя зараз немає</div>
         <div id="stealth-badge" class="hud-stealth-pill" hidden>👁️ Спостереження (учні не бачать вашого аватара)</div>
         <div id="speaking-badge" class="speaking-badge" hidden>
@@ -35,6 +36,8 @@
             <button class="hud-btn mode-opt-btn" type="button" data-session-mode="lesson">📚 Урок</button>
             <button class="hud-btn mode-opt-btn" type="button" data-session-mode="independent">📝 Самостійна робота</button>
             <button class="hud-btn mode-opt-btn" type="button" data-session-mode="break">☕ Перерва</button>
+            <div id="session-mode-divider" class="session-mode-divider" hidden></div>
+            <button id="btn-end-lesson-hud" class="hud-btn mode-opt-btn mode-end-btn" type="button" hidden>⏹️ Завершити урок</button>
           </div>
         </div>
         <button id="btn-projector" class="hud-toggle" type="button" hidden>📽️ Проєктор</button>
@@ -267,7 +270,7 @@
     </div>
   </div>
 
-  <!-- Картка очікування / завершеного уроку для учня -->
+  <!-- Картка очікування / завершеного / незапущеного уроку -->
   <div id="session-gate-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="session-gate-title">
     <div class="stand-modal-card session-gate-card">
       <div class="stand-modal-header">
@@ -281,7 +284,28 @@
         <div class="session-gate-actions">
           <a id="session-gate-classroom" class="hud-btn hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
           <a id="session-gate-console" class="hud-btn" href="./index.html">📋 До консолі учня</a>
+          <a id="session-gate-teacher-console" class="hud-btn is-active" href="./teacher.html?open=1" hidden>🛠️ До консолі вчителя</a>
+          <a id="session-gate-break-link" class="hud-btn" href="./room.html?mode=break&role=teacher" hidden>☕ Перерва у класі</a>
           <button id="session-gate-preview-btn" class="hud-btn is-active" type="button" hidden>Оглянути кабінет</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Підтвердження примусового завершення уроку -->
+  <div id="end-lesson-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="end-lesson-title">
+    <div class="stand-modal-card end-lesson-card">
+      <div class="stand-modal-header">
+        <h2 id="end-lesson-title" class="stand-modal-title">⏹️ Завершити урок примусово?</h2>
+        <button id="end-lesson-close" class="stand-modal-close" type="button" aria-label="Закрити">✕</button>
+      </div>
+      <div class="session-gate-body">
+        <p id="end-lesson-desc" class="session-gate-desc">
+          Активну сесію буде примусово закрито для вчителя та всіх учнів. Журнал відвідувань збережеться у консолі.
+        </p>
+        <div class="session-gate-actions end-lesson-actions">
+          <button id="end-lesson-cancel" class="hud-btn" type="button">Скасувати</button>
+          <button id="end-lesson-confirm" class="hud-btn mode-end-btn" type="button">⏹️ Завершити урок</button>
         </div>
       </div>
     </div>
@@ -298,6 +322,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=51"></script>
+  <script type="module" src="./js/main.js?v=52"></script>
 </body>
 </html>

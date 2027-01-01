@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=51';
+} from './sessions.js?v=52';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1854,6 +1854,20 @@ export function initProjector({
     prepareRender,
     render3D,
     resize,
+    getPersistenceSnapshot: () => ({
+      expanded: Boolean(cssActiveResource && cssDisplayMode === 'expanded'),
+      localOpenResource:
+        localOpenResource && !localOpenResource.isLocalPdfBlob ? { ...localOpenResource } : null
+    }),
+    restorePersistenceSnapshot: (snap) => {
+      if (!snap || typeof snap !== 'object') return;
+      if (snap.localOpenResource && !currentResource && getSession?.()?.mode !== 'break') {
+        openLocalResource(snap.localOpenResource);
+      }
+      if (snap.expanded && cssActiveResource) {
+        setCss3dMode('expanded');
+      }
+    },
     hasActiveProjection: () =>
       Boolean(currentResource || localOpenResource || cssActiveResource || localSlides.length || screenStream)
   };

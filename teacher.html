@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>11room — Консоль вчителя · Кабінет №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/teacher.css?v=51" />
-  <link rel="stylesheet" href="./css/avatar-modal.css?v=51" />
+  <link rel="stylesheet" href="./css/teacher.css?v=52" />
+  <link rel="stylesheet" href="./css/avatar-modal.css?v=52" />
   <script type="importmap">
     {
       "imports": {
@@ -123,7 +123,7 @@
 
         <div class="console-utility-group">
           <button id="btn-teacher-avatar" class="btn-secondary" type="button">🧑‍🏫 Мій аватар</button>
-          <a class="btn-secondary" href="./room.html?role=teacher">Відкрити 3D-кабінет</a>
+          <a id="btn-header-enter-room" class="btn-secondary" href="./room.html?role=teacher">Відкрити 3D-кабінет</a>
           <a class="btn-ghost" href="./index.html" title="Перевірити режим консолі учня">🎓 Консоль учня</a>
           <button id="btn-close-door" class="btn-ghost" type="button">Зачинити двері</button>
         </div>
@@ -131,6 +131,20 @@
     </header>
 
     <div class="console-main">
+      <div id="active-lesson-banner" class="active-lesson-banner" hidden>
+        <div class="active-lesson-banner-info">
+          <span class="active-lesson-dot" aria-hidden="true"></span>
+          <div>
+            <div id="active-lesson-title" class="active-lesson-banner-title">Триває активний урок</div>
+            <div id="active-lesson-meta" class="active-lesson-banner-meta"></div>
+          </div>
+        </div>
+        <div class="active-lesson-banner-actions">
+          <a id="active-lesson-resume-btn" class="btn-primary" href="./room.html?role=teacher">🚪 Повернутися в кабінет</a>
+          <button id="active-lesson-end-btn" class="btn-danger-sm" type="button">⏹️ Завершити примусово</button>
+        </div>
+      </div>
+
       <!-- Панель: Урок (форма планування + список уроків) -->
       <section id="panel-lessons" class="console-grid">
         <article class="console-card form-card">
@@ -600,6 +614,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/teacher.js?v=51"></script>
+  <script type="module" src="./js/teacher.js?v=52"></script>
 </body>
 </html>

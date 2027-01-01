@@ -973,6 +973,73 @@ export function initControls(
     showToast,
     setTargetFov,
     focusProjectionScreen,
+    getViewSnapshot() {
+      return {
+        activePreset,
+        viewMode,
+        targetFov,
+        seatScreenFocused,
+        walk: walkState.active ? { x: walkState.x, z: walkState.z, yaw: walkState.yaw } : null,
+        cameraPos: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+        cameraTarget: { x: controls.target.x, y: controls.target.y, z: controls.target.z }
+      };
+    },
+    restoreViewSnapshot(snap) {
+      if (!snap || typeof snap !== 'object') return;
+      if (snap.viewMode === 'first' || snap.viewMode === 'third') {
+        viewMode = snap.viewMode;
+      }
+      if (snap.activePreset && PRESETS[snap.activePreset]) {
+        setPreset(snap.activePreset);
+        if (transition) {
+          camera.position.copy(transition.toPos);
+          yawPitchToDir(transition.targetYaw, transition.targetPitch, tmpDir);
+          controls.target.copy(camera.position).addScaledVector(tmpDir, transition.orbitDist);
+          camera.lookAt(controls.target);
+          transition = null;
+          syncOrbitControlsHard();
+        }
+      } else if (snap.walk && typeof snap.walk.x === 'number' && typeof snap.walk.z === 'number') {
+        startWalking({ x: snap.walk.x, z: snap.walk.z });
+        if (typeof snap.walk.yaw === 'number') walkState.yaw = snap.walk.yaw;
+        applyWalkCamera();
+        if (transition) {
+          camera.position.copy(transition.toPos);
+          yawPitchToDir(transition.targetYaw, transition.targetPitch, tmpDir);
+          controls.target.copy(camera.position).addScaledVector(tmpDir, transition.orbitDist);
+          camera.lookAt(controls.target);
+          transition = null;
+          syncOrbitControlsHard();
+        }
+      } else if (snap.cameraPos && snap.cameraTarget) {
+        transition = null;
+        seatScreenFocused = Boolean(snap.seatScreenFocused);
+        if (!activeSeat) {
+          activePreset = null;
+          document.querySelectorAll('[data-preset]').forEach((btn) => btn.classList.remove('is-active'));
+        }
+        camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
+        clampRoomPos(camera.position);
+        controls.target.set(snap.cameraTarget.x, snap.cameraTarget.y, snap.cameraTarget.z);
+        const seated = Boolean(activeSeat);
+        const firstPerson = seated && viewMode === 'first' && !seatScreenFocused;
+        controls.minDistance = seated ? (firstPerson ? 0.01 : 0.25) : 0.5;
+        controls.maxDistance = seated ? (firstPerson ? 0.02 : 3.6) : 12.0;
+        controls.maxPolarAngle = seated ? (firstPerson ? Math.PI * 0.85 : Math.PI * 0.62) : Math.PI * 0.54;
+        controls.enableRotate = true;
+        controls.enablePan = !seated;
+        controls.enableZoom = !seated;
+        syncOrbitControlsHard();
+        onBoardFocusChange?.(seatScreenFocused);
+      }
+      if (typeof snap.targetFov === 'number' && Number.isFinite(snap.targetFov)) {
+        setTargetFov(snap.targetFov);
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
+      }
+      onViewModeChange?.(viewMode, activeSeat);
+      onPresetChange?.(activePreset);
+    },
     handleResize() {
       if (activePreset === 'board') {
         const { center } = getObjectFrameData(projectionScreenMesh, false);

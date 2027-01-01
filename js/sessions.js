@@ -1,6 +1,7 @@
 export const SESSIONS_STORAGE_KEY = '11room_sessions';
 export const FAVORITES_STORAGE_KEY = '11room_favorite_resources';
 export const SESSION_JOURNALS_STORAGE_KEY = '11room_session_journals';
+export const SESSION_RUNTIME_STORAGE_KEY = '11room_session_runtime_v1';
 export const TEACHER_PRESENCE_STORAGE_KEY = '11room_teacher_presence';
 export const SYNC_CHANNEL_NAME = '11room_sync';
 
@@ -301,8 +302,58 @@ function sanitizeSession(item = {}) {
     status,
     mode,
     activeResourceId: item.activeResourceId || null,
+    startedAt: item.startedAt || (status === 'active' ? new Date().toISOString() : null),
+    endedAt: item.endedAt || null,
     createdAt: item.createdAt || new Date().toISOString()
   };
+}
+
+function readAllRuntimes() {
+  try {
+    const raw = localStorage.getItem(SESSION_RUNTIME_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getSessionRuntime(sessionId) {
+  if (!sessionId) return null;
+  const all = readAllRuntimes();
+  return all[sessionId] || null;
+}
+
+export function saveSessionRuntime(sessionId, patch = {}) {
+  if (!sessionId) return null;
+  try {
+    const all = readAllRuntimes();
+    const prev = all[sessionId] && typeof all[sessionId] === 'object' ? all[sessionId] : {};
+    const next = {
+      ...prev,
+      ...patch,
+      updatedAt: Date.now()
+    };
+    all[sessionId] = next;
+    localStorage.setItem(SESSION_RUNTIME_STORAGE_KEY, JSON.stringify(all));
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSessionRuntime(sessionId) {
+  if (!sessionId) return;
+  try {
+    const all = readAllRuntimes();
+    if (Object.prototype.hasOwnProperty.call(all, sessionId)) {
+      delete all[sessionId];
+      localStorage.setItem(SESSION_RUNTIME_STORAGE_KEY, JSON.stringify(all));
+    }
+  } catch {
+    // ігноруємо
+  }
 }
 
 export function getSessions() {
@@ -342,6 +393,7 @@ export function createSession(data) {
   const next = sanitizeSession({
     ...data,
     id: data.id || makeId('s'),
+    startedAt: data.status === 'active' ? data.startedAt || new Date().toISOString() : null,
     createdAt: new Date().toISOString()
   });
 
@@ -349,7 +401,9 @@ export function createSession(data) {
     list.forEach((s) => {
       if (s.status === 'active') {
         s.status = 'ended';
+        s.endedAt = new Date().toISOString();
         s.activeResourceId = null;
+        clearSessionRuntime(s.id);
       }
     });
   }
@@ -364,24 +418,35 @@ export function updateSession(sessionId, patch) {
   const idx = list.findIndex((s) => s.id === sessionId);
   if (idx < 0) return null;
 
+  const prev = list[idx];
+  const nextPatch = { ...patch };
+  if (nextPatch.status === 'active' && prev.status !== 'active') {
+    nextPatch.startedAt = nextPatch.startedAt || (prev.status === 'ended' ? new Date().toISOString() : prev.startedAt) || new Date().toISOString();
+    nextPatch.endedAt = null;
+  }
+
   const updated = sanitizeSession({
-    ...list[idx],
-    ...patch,
-    id: list[idx].id,
-    createdAt: list[idx].createdAt
+    ...prev,
+    ...nextPatch,
+    id: prev.id,
+    createdAt: prev.createdAt
   });
 
   if (updated.status === 'active') {
     list.forEach((s, i) => {
       if (i !== idx && s.status === 'active') {
         s.status = 'ended';
+        s.endedAt = new Date().toISOString();
         s.activeResourceId = null;
+        clearSessionRuntime(s.id);
       }
     });
   }
 
   if (updated.status === 'ended') {
+    updated.endedAt = updated.endedAt || new Date().toISOString();
     updated.activeResourceId = null;
+    clearSessionRuntime(updated.id);
   }
 
   list[idx] = updated;
@@ -398,6 +463,14 @@ export function setSessionStatus(sessionId, status) {
     patch.activeResourceId = null;
   }
   return updateSession(sessionId, patch);
+}
+
+export function forceEndSession(sessionId) {
+  if (!sessionId) return null;
+  const updated = setSessionStatus(sessionId, 'ended');
+  clearSessionRuntime(sessionId);
+  setTeacherRoomPresence(false, { sessionId, mode: updated?.mode || null });
+  return updated;
 }
 
 export function setSessionMode(sessionId, mode) {
@@ -434,6 +507,7 @@ export function duplicateSessionForGroup(sessionId, newGroup = '') {
 }
 
 export function deleteSession(sessionId) {
+  clearSessionRuntime(sessionId);
   const list = getSessions().filter((s) => s.id !== sessionId);
   saveSessions(list, { type: 'session_deleted', sessionId });
   return list;

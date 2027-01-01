@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=51';
-import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=51';
+import { createMaterials, createStandMaterial } from './materials.js?v=52';
+import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=52';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -1020,6 +1020,14 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     return { ...lightState };
   }
 
+  function setLightZones(nextState) {
+    if (!nextState || typeof nextState !== 'object') return { ...lightState };
+    if (typeof nextState.front === 'boolean') lightState.front = nextState.front;
+    if (typeof nextState.back === 'boolean') lightState.back = nextState.back;
+    applyLighting();
+    return { ...lightState };
+  }
+
   // Маркер цілі ходьби викладача на підлозі
   const walkMarkerMat = new THREE.MeshBasicMaterial({
     color: 0x34f5c5,
@@ -1054,6 +1062,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
       lookAt: { x: 0.4, y: 1.4, z: 0.6 }
     },
     toggleLightZone,
+    setLightZones,
     lightState,
     stands,
     chalkboardMesh,
