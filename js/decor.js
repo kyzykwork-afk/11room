@@ -1288,9 +1288,179 @@ function createAquarium(mats, decorMeshes) {
 }
 
 /**
- * Додає атрибути кабінету біології (скелет обличчям у клас, клітка з хом'яком, акваріум).
+ * Створює настінну полицю на металевих L-подібних кронштейнах точно під стендом
+ * на передньому лівому виступі стіни за спиною вчителя.
+ * Повертає групу та точні координати верхньої площини (shelfTopY, shelfBounds)
+ * для подальшого розміщення декору.
  */
-export function buildBiologyDecor(scene, mats, colliders = []) {
+export function createWallShelf(mats, options = {}, decorMeshes = []) {
+  const {
+    targetStand = null,
+    wallObject = null,
+    gapBelowStand = 0.10,
+    depth = 0.18,
+    thickness = 0.028
+  } = options;
+
+  let standBox;
+  if (targetStand) {
+    targetStand.updateWorldMatrix(true, true);
+    standBox = new THREE.Box3().setFromObject(targetStand);
+  } else {
+    standBox = new THREE.Box3(
+      new THREE.Vector3(-2.45, 1.56, -3.85),
+      new THREE.Vector3(-1.55, 2.24, -3.82)
+    );
+  }
+
+  let wallBox = null;
+  if (wallObject) {
+    wallObject.updateWorldMatrix(true, true);
+    wallBox = new THREE.Box3().setFromObject(wallObject);
+  }
+
+  const standCenterX = (standBox.min.x + standBox.max.x) * 0.5;
+  const standWidth = standBox.max.x - standBox.min.x;
+
+  // Гарантуємо, що полиця не виходить за межі виступу стіни
+  const wallEdgePad = 0.03;
+  const maxHalfW = wallBox
+    ? Math.max(
+        0.22,
+        Math.min(
+          standCenterX - (wallBox.min.x + wallEdgePad),
+          (wallBox.max.x - wallEdgePad) - standCenterX
+        )
+      )
+    : 0.44;
+  const shelfWidth = Math.min(Math.max(0.50, standWidth - 0.02), maxHalfW * 2);
+  const shelfDepth = THREE.MathUtils.clamp(depth, 0.16, 0.20);
+  const plankThickness = THREE.MathUtils.clamp(thickness, 0.024, 0.032);
+
+  // Верхня площина полиці нижче нижнього краю стенда на gapBelowStand (~0.10 м)
+  const shelfTopY = standBox.min.y - gapBelowStand;
+  // Лицьова площина виступу стіни (+0.0005 м від Z-fighting)
+  const wallFrontZ = (wallBox ? wallBox.max.z : standBox.min.z) + 0.0005;
+
+  const group = new THREE.Group();
+  group.name = 'teacherWallShelf';
+  group.position.set(standCenterX, shelfTopY, wallFrontZ);
+
+  const plankMat = mats.deskTop || new THREE.MeshStandardMaterial({ color: 0x858c92, roughness: 0.65 });
+  const edgeMat = mats.deskEdge || new THREE.MeshStandardMaterial({ color: 0x5b6168, roughness: 0.5 });
+  const bracketMat = mats.chairMetal || mats.deskMetal || new THREE.MeshStandardMaterial({
+    color: 0x373c42,
+    metalness: 0.55,
+    roughness: 0.42
+  });
+
+  const trimT = 0.004;
+  const coreW = shelfWidth - trimT * 2;
+  const coreD = shelfDepth - trimT;
+
+  // Основна полиця (локально Y = 0 — верхня площина, Z = 0 — прилягання до стіни)
+  const plankCore = new THREE.Mesh(
+    new THREE.BoxGeometry(coreW, plankThickness, coreD),
+    plankMat
+  );
+  plankCore.position.set(0, -plankThickness * 0.5, coreD * 0.5);
+  plankCore.castShadow = true;
+  plankCore.receiveShadow = true;
+  group.add(plankCore);
+
+  // Охайна передня та бокові кромки (без перекриття граней)
+  const frontTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(shelfWidth, plankThickness, trimT),
+    edgeMat
+  );
+  frontTrim.position.set(0, -plankThickness * 0.5, shelfDepth - trimT * 0.5);
+  frontTrim.castShadow = true;
+  frontTrim.receiveShadow = true;
+  group.add(frontTrim);
+
+  for (const side of [-1, 1]) {
+    const sideTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(trimT, plankThickness, coreD),
+      edgeMat
+    );
+    sideTrim.position.set(side * (shelfWidth * 0.5 - trimT * 0.5), -plankThickness * 0.5, coreD * 0.5);
+    sideTrim.castShadow = true;
+    sideTrim.receiveShadow = true;
+    group.add(sideTrim);
+  }
+
+  // 2 матові темно-сірі металеві L-подібні кронштейни знизу (~17% відступ від країв)
+  const bracketOffset = shelfWidth * 0.33;
+  const bracketW = 0.022;
+  const vWallH = 0.115;
+  const vWallD = 0.012;
+  const hArmH = 0.012;
+  const hArmD = Math.max(0.08, shelfDepth - 0.026);
+
+  const strutStart = new THREE.Vector3(0, -plankThickness - 0.095, vWallD);
+  const strutEnd = new THREE.Vector3(0, -plankThickness - hArmH, vWallD + hArmD - 0.024);
+  const strutVec = strutEnd.clone().sub(strutStart);
+  const strutLen = strutVec.length();
+  const strutMid = strutStart.clone().addScaledVector(strutVec, 0.5);
+  const strutAngle = Math.atan2(strutVec.y, strutVec.z);
+
+  for (const bx of [-bracketOffset, bracketOffset]) {
+    const vArm = new THREE.Mesh(
+      new THREE.BoxGeometry(bracketW, vWallH, vWallD),
+      bracketMat
+    );
+    vArm.position.set(bx, -plankThickness - vWallH * 0.5, vWallD * 0.5);
+    vArm.castShadow = true;
+    vArm.receiveShadow = true;
+    group.add(vArm);
+
+    const hArm = new THREE.Mesh(
+      new THREE.BoxGeometry(bracketW, hArmH, hArmD),
+      bracketMat
+    );
+    hArm.position.set(bx, -plankThickness - hArmH * 0.5, vWallD + hArmD * 0.5);
+    hArm.castShadow = true;
+    hArm.receiveShadow = true;
+    group.add(hArm);
+
+    const strut = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.010, strutLen),
+      bracketMat
+    );
+    strut.position.set(bx, strutMid.y, strutMid.z);
+    strut.rotation.x = -strutAngle;
+    strut.castShadow = true;
+    strut.receiveShadow = true;
+    group.add(strut);
+  }
+
+  tagDecor(group, 'teacher-wall-shelf', '🪵 Настінна полиця', decorMeshes);
+  group.updateWorldMatrix(true, true);
+  const shelfBox = new THREE.Box3().setFromObject(group);
+
+  return {
+    group,
+    shelfTopY,
+    shelfBounds: {
+      minX: shelfBox.min.x,
+      maxX: shelfBox.max.x,
+      minY: shelfBox.min.y,
+      maxY: shelfBox.max.y,
+      minZ: shelfBox.min.z,
+      maxZ: shelfBox.max.z,
+      width: shelfWidth,
+      depth: shelfDepth,
+      topY: shelfTopY,
+      centerX: standCenterX,
+      centerZ: wallFrontZ + shelfDepth * 0.5
+    }
+  };
+}
+
+/**
+ * Додає атрибути кабінету біології (скелет обличчям у клас, клітка з хом'яком, акваріум, настінна полиця).
+ */
+export function buildBiologyDecor(scene, mats, colliders = [], options = {}) {
   const updaters = [];
   const decorMeshes = [];
 
@@ -1317,8 +1487,16 @@ export function buildBiologyDecor(scene, mats, colliders = []) {
   updaters.push(hamsterCage.update);
   colliders.push({ minX: 2.34, maxX: 3.05, minZ: 3.54, maxZ: 4.15 });
 
+  // 4. Настінна полиця під стендом «Техніка безпеки в кабінеті біології» за спиною вчителя
+  let wallShelf = null;
+  if (options?.wallShelfTarget) {
+    wallShelf = createWallShelf(mats, options.wallShelfTarget, decorMeshes);
+    scene.add(wallShelf.group);
+  }
+
   return {
     decorMeshes,
+    wallShelf,
     update(dt) {
       for (const fn of updaters) {
         fn(dt);

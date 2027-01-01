@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=53';
-import { initControls } from './controls.js?v=53';
-import { initBoard } from './board.js?v=53';
-import { initJournal } from './journal.js?v=53';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=53';
-import { initNetwork } from './network.js?v=53';
-import { initProjector } from './projector.js?v=53';
+import { buildRoom } from './room.js?v=54';
+import { initControls } from './controls.js?v=54';
+import { initBoard } from './board.js?v=54';
+import { initJournal } from './journal.js?v=54';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=54';
+import { initNetwork } from './network.js?v=54';
+import { initProjector } from './projector.js?v=54';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -23,7 +23,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=53';
+} from './sessions.js?v=54';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);

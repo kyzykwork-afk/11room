@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=53';
-import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=53';
+import { createMaterials, createStandMaterial } from './materials.js?v=54';
+import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=54';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.
@@ -908,13 +908,17 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   ];
 
   const standMeshes = [];
+  let safetyStandGroup = null;
   const stands = standDefs.map((def) => {
     const { group, poster, backing } = createStand(mats, def);
     group.position.set(def.x, def.y, def.z);
     group.rotation.y = def.ry;
     scene.add(group);
     standMeshes.push(poster, backing);
-    return { id: def.id, title: def.title, mesh: poster };
+    if (def.id === 'bio-safety') {
+      safetyStandGroup = group;
+    }
+    return { id: def.id, title: def.title, mesh: poster, group };
   });
 
   // --- 9. Освітлення сцени ---
@@ -1042,7 +1046,12 @@ export function buildRoom(scene, maxAnisotropy = 4) {
   walkMarkerMesh.visible = false;
   scene.add(walkMarkerMesh);
 
-  const biologyDecor = buildBiologyDecor(scene, mats, colliders);
+  const biologyDecor = buildBiologyDecor(scene, mats, colliders, {
+    wallShelfTarget: {
+      targetStand: safetyStandGroup,
+      wallObject: protrusion
+    }
+  });
 
   return {
     seats,
@@ -1051,6 +1060,7 @@ export function buildRoom(scene, maxAnisotropy = 4) {
     switchMeshes,
     journalMeshes: teacherArea.journalMeshes,
     decorMeshes: [...roomDecorMeshes, ...biologyDecor.decorMeshes],
+    wallShelf: biologyDecor.wallShelf,
     updateDecor: biologyDecor.update,
     floorMesh: floor,
     walkMarkerMesh,
