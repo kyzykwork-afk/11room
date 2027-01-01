@@ -9,7 +9,7 @@ import {
   FIREBASE_CONFIG,
   hasValidFirebaseConfig,
   isTeacherEmail
-} from './firebase-config.js?v=56';
+} from './firebase-config.js?v=57';
 
 const FIREBASE_SDK_VERSION = '11.6.0';
 const APP_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`;
@@ -460,7 +460,10 @@ export function initNetwork() {
     onSeatsMap,
     onHandsMap,
     onSessionData,
-    onJournalData
+    onJournalData,
+    onVoiceStateMap,
+    onScreenShareMeta,
+    onWebRtcSignal
   } = {}) {
     await disconnectRoom();
     const ctx = await initCloudServices();
@@ -473,7 +476,7 @@ export function initNetwork() {
     activeProfile = profile;
     currentSeatId = initialSeatId;
 
-    const { ref, onValue, set, update, remove, onDisconnect, runTransaction, get } = dbModCache;
+    const { ref, onValue, onChildAdded, set, update, remove, onDisconnect, runTransaction } = dbModCache;
 
     if (profile.role === 'teacher' && roomKey === 'standalone_break') {
       await ensureStandaloneBreakSessionDoc();
@@ -535,17 +538,67 @@ export function initNetwork() {
       );
     }
 
-    // 2. Реєструємо власну присутність (якщо не стелс-режим вчителя)
+    // 1b. Підписки на WebRTC: голос, демонстрація екрана та вхідні сигнали
+    const voiceStateRootRef = ref(dbInstance, `webrtc/${roomKey}/voiceState`);
+    unsubscribers.push(
+      onValue(
+        voiceStateRootRef,
+        (snap) => onVoiceStateMap?.(snap.val() || {}),
+        (err) => console.warn('voiceState listener error:', err?.message || err)
+      )
+    );
+
+    const screenShareMetaRef = ref(dbInstance, `webrtc/${roomKey}/screenShare`);
+    unsubscribers.push(
+      onValue(
+        screenShareMetaRef,
+        (snap) => onScreenShareMeta?.(snap.exists() ? snap.val() : null),
+        (err) => console.warn('screenShare listener error:', err?.message || err)
+      )
+    );
+
+    const mySignalsRef = ref(dbInstance, `webrtc/${roomKey}/signals/${activeUid}`);
+    await remove(mySignalsRef).catch(() => {});
+    if (typeof onChildAdded === 'function') {
+      unsubscribers.push(
+        onChildAdded(
+          mySignalsRef,
+          (snap) => {
+            const msg = snap.val();
+            remove(snap.ref).catch(() => {});
+            if (!msg || !msg.fromUid || msg.fromUid === activeUid) return;
+            if (msg.ts && Date.now() - msg.ts > 30000) return;
+            onWebRtcSignal?.(msg);
+          },
+          (err) => console.warn('signals listener error:', err?.message || err)
+        )
+      );
+    }
+
+    // 2. Реєструємо власну присутність та авто-очищення при відключенні
     const myPresenceRef = ref(dbInstance, `presence/${roomKey}/${activeUid}`);
     const presenceDisc = onDisconnect(myPresenceRef);
     await presenceDisc.remove().catch(() => {});
     onDisconnectHandles.push(presenceDisc);
+
+    const myVoiceRef = ref(dbInstance, `webrtc/${roomKey}/voiceState/${activeUid}`);
+    const voiceDisc = onDisconnect(myVoiceRef);
+    await voiceDisc.remove().catch(() => {});
+    onDisconnectHandles.push(voiceDisc);
+
+    const signalsDisc = onDisconnect(mySignalsRef);
+    await signalsDisc.remove().catch(() => {});
+    onDisconnectHandles.push(signalsDisc);
 
     if (profile.role === 'teacher' && currentAuthUser.isTeacher) {
       const tpRef = ref(dbInstance, `sessions/${roomKey}/teacherPresence`);
       const tpDisc = onDisconnect(tpRef);
       await tpDisc.set({ inRoom: false, stealth: false, updatedAt: Date.now() }).catch(() => {});
       onDisconnectHandles.push(tpDisc);
+
+      const ssDisc = onDisconnect(screenShareMetaRef);
+      await ssDisc.set({ active: false, senderUid: activeUid, title: '', updatedAt: Date.now() }).catch(() => {});
+      onDisconnectHandles.push(ssDisc);
     }
 
     const myHandRef = ref(dbInstance, `raisedHands/${roomKey}/${activeUid}`);
@@ -562,6 +615,13 @@ export function initNetwork() {
         avatar: profile
       });
     }
+
+    await set(myVoiceRef, {
+      uid: activeUid,
+      micOn: false,
+      grantedByTeacher: false,
+      updatedAt: Date.now()
+    }).catch(() => {});
 
     if (profile.role === 'student') {
       await set(myHandRef, {
@@ -796,14 +856,72 @@ export function initNetwork() {
     }
   }
 
+  async function publishVoiceState({ micOn = false, grantedByTeacher = false } = {}) {
+    if (!dbInstance || !dbModCache || !activeRoomKey || !activeUid) return false;
+    try {
+      await dbModCache.set(dbModCache.ref(dbInstance, `webrtc/${activeRoomKey}/voiceState/${activeUid}`), {
+        uid: activeUid,
+        micOn: Boolean(micOn),
+        grantedByTeacher: Boolean(grantedByTeacher),
+        updatedAt: Date.now()
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function publishScreenShareMeta({ active = false, title = 'Екран викладача' } = {}) {
+    if (!dbInstance || !dbModCache || !activeRoomKey || !activeUid || !currentAuthUser?.isTeacher) {
+      return false;
+    }
+    try {
+      await dbModCache.set(dbModCache.ref(dbInstance, `webrtc/${activeRoomKey}/screenShare`), {
+        active: Boolean(active),
+        senderUid: activeUid,
+        title: String(title || 'Екран викладача').slice(0, 100),
+        startedAt: active ? Date.now() : null,
+        updatedAt: Date.now()
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function sendWebRtcSignal(toUid, payload = {}) {
+    if (!dbInstance || !dbModCache || !activeRoomKey || !activeUid || !toUid || toUid === activeUid) {
+      return false;
+    }
+    const { ref, push, set } = dbModCache;
+    try {
+      const targetRef = ref(dbInstance, `webrtc/${activeRoomKey}/signals/${toUid}`);
+      const msgRef = push(targetRef);
+      await set(
+        msgRef,
+        stripUndefined({
+          ...payload,
+          fromUid: activeUid,
+          ts: Date.now()
+        })
+      );
+      return true;
+    } catch (err) {
+      console.warn('sendWebRtcSignal failed:', err?.message || err);
+      return false;
+    }
+  }
+
   async function disconnectRoom() {
     clearTimeout(pendingWalkTimer);
     clearAllListeners();
 
     if (dbInstance && dbModCache && activeRoomKey && activeUid) {
-      const { ref, remove, update } = dbModCache;
+      const { ref, remove, update, set } = dbModCache;
       await remove(ref(dbInstance, `presence/${activeRoomKey}/${activeUid}`)).catch(() => {});
       await remove(ref(dbInstance, `raisedHands/${activeRoomKey}/${activeUid}`)).catch(() => {});
+      await remove(ref(dbInstance, `webrtc/${activeRoomKey}/voiceState/${activeUid}`)).catch(() => {});
+      await remove(ref(dbInstance, `webrtc/${activeRoomKey}/signals/${activeUid}`)).catch(() => {});
       if (currentSeatId) {
         await remove(ref(dbInstance, `seats/${activeRoomKey}/${currentSeatId}`)).catch(() => {});
       }
@@ -811,6 +929,12 @@ export function initNetwork() {
         await update(ref(dbInstance, `sessions/${activeRoomKey}/teacherPresence`), {
           inRoom: false,
           stealth: false,
+          updatedAt: Date.now()
+        }).catch(() => {});
+        await set(ref(dbInstance, `webrtc/${activeRoomKey}/screenShare`), {
+          active: false,
+          senderUid: activeUid,
+          title: '',
           updatedAt: Date.now()
         }).catch(() => {});
       }
@@ -878,6 +1002,10 @@ export function initNetwork() {
     publishJournalMeta,
     publishJournalEntry,
     removeCloudJournalEntry,
+    publishVoiceState,
+    publishScreenShareMeta,
+    sendWebRtcSignal,
+    getAuthUid: () => activeUid,
     setRemoteWalkTarget,
     clearRemoteWalkTarget,
     isConnected: () => Boolean(activeRoomKey && activeUid),

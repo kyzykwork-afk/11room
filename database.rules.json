@@ -113,6 +113,31 @@
           }
         }
       }
+    },
+
+    "webrtc": {
+      "$sessionId": {
+        "voiceState": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && ($uid === auth.uid || (auth.token.email_verified === true && auth.token.email === 'kyzykdmitriy@gmail.com'))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'micOn']) && newData.child('uid').val() === $uid && newData.child('micOn').isBoolean())"
+          }
+        },
+        "screenShare": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.token.email_verified === true && auth.token.email === 'kyzykdmitriy@gmail.com'",
+          ".validate": "!newData.exists() || (newData.hasChildren(['active']) && newData.child('active').isBoolean())"
+        },
+        "signals": {
+          "$toUid": {
+            ".read": "auth != null && $toUid === auth.uid",
+            "$signalId": {
+              ".write": "auth != null && (($toUid === auth.uid && !newData.exists()) || (newData.exists() && (!data.exists() || data.child('fromUid').val() === auth.uid) && newData.child('fromUid').val() === auth.uid && (newData.child('kind').val() === 'voice' || newData.child('kind').val() === 'screen') && newData.child('type').isString()))"
+            }
+          }
+        }
+      }
     }
   }
 }

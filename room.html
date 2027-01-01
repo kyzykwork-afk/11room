@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=56">
+  <link rel="stylesheet" href="./css/style.css?v=57">
   <script type="importmap">
     {
       "imports": {
@@ -28,6 +28,7 @@
           <span>🎤 <strong id="speaking-name"></strong></span>
           <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути</button>
         </div>
+        <button id="btn-unlock-audio" class="hud-audio-unlock" type="button" hidden>🔊 Увімкнути звук класу</button>
       </div>
       <div class="hud-top-actions">
         <div class="session-mode-wrap">
@@ -92,6 +93,7 @@
           <button id="btn-desk-preset" class="hud-btn" type="button" data-preset="desk">Від парти</button>
           <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">Моє місце</button>
           <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Рука</button>
+          <button id="btn-mic-toggle" class="hud-btn" type="button" hidden aria-pressed="false" title="Голосовий зв'язок у кабінеті">🎤 Мікрофон</button>
           <button id="btn-camera-menu" class="hud-btn" type="button" aria-expanded="false" aria-controls="camera-popover">Камера ▾</button>
         </div>
 
@@ -372,6 +374,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=56"></script>
+  <script type="module" src="./js/main.js?v=57"></script>
 </body>
 </html>

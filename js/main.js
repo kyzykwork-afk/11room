@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=56';
-import { initControls } from './controls.js?v=56';
-import { initBoard } from './board.js?v=56';
-import { initJournal } from './journal.js?v=56';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=56';
+import { buildRoom } from './room.js?v=57';
+import { initControls } from './controls.js?v=57';
+import { initBoard } from './board.js?v=57';
+import { initJournal } from './journal.js?v=57';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=57';
 import {
   deleteCloudSession,
   initNetwork,
@@ -14,10 +14,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=56';
-import { initProjector } from './projector.js?v=56';
-import { initTextbooks } from './books.js?v=56';
-import { isTeacherEmail } from './firebase-config.js?v=56';
+} from './network.js?v=57';
+import { initProjector } from './projector.js?v=57';
+import { initTextbooks } from './books.js?v=57';
+import { initWebRtc } from './webrtc.js?v=57';
+import { isTeacherEmail } from './firebase-config.js?v=57';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -36,7 +37,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=56';
+} from './sessions.js?v=57';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -115,6 +116,7 @@ let boardState = null;
 let controlsState = null;
 let avatarsState = null;
 let networkState = null;
+let webrtcState = null;
 let journalState = null;
 let projectorState = null;
 let refreshBoardLinksModal = null;
@@ -318,6 +320,8 @@ const btnTextbooksModal = document.getElementById('btn-textbooks-modal');
 const btnDeskPreset = document.getElementById('btn-desk-preset');
 const btnMySeat = document.getElementById('btn-my-seat');
 const btnRaiseHand = document.getElementById('btn-raise-hand');
+const btnMicToggle = document.getElementById('btn-mic-toggle');
+const btnUnlockAudio = document.getElementById('btn-unlock-audio');
 const btnCameraMenu = document.getElementById('btn-camera-menu');
 const cameraPopover = document.getElementById('camera-popover');
 const hudReactions = document.getElementById('hud-reactions');
@@ -457,6 +461,17 @@ function updateLessonTimerBadge() {
   }
 }
 
+function syncVoiceAvatarRings() {
+  const activeVoiceUids = webrtcState?.getSnapshot?.()?.activeVoiceUids;
+  const allAvatars = avatarsState?.getAllAvatars?.() || [];
+  for (const av of allAvatars) {
+    const uid = av?.profile?.uid;
+    if (!uid) continue;
+    const isSpeaking = uid === speakingUid || Boolean(activeVoiceUids?.has?.(uid));
+    av.setSpeaking?.(isSpeaking);
+  }
+}
+
 function toggleSpeakForStudent(uid) {
   if (userProfile?.role !== 'teacher') return;
   if (!uid || uid === userProfile.uid) return;
@@ -476,6 +491,8 @@ function toggleSpeakForStudent(uid) {
   if (networkState?.isConnected?.()) {
     networkState.publishSessionRuntimePatch?.({ speakingUid: speakingUid || null });
   }
+  webrtcState?.enforcePolicy?.();
+  syncVoiceAvatarRings();
   persistRuntimeState();
   syncBoardAndMonitor();
 }
@@ -811,6 +828,28 @@ function updateHudControls() {
     btnRaiseHand.textContent = userHandRaised ? '👇 Опустити' : '✋ Рука';
   }
 
+  const rtcSnap = webrtcState?.getSnapshot?.() || null;
+  if (btnMicToggle) {
+    const showMic = Boolean(hasAvatar && !stealth);
+    btnMicToggle.hidden = !showMic;
+    if (showMic) {
+      const micOn = Boolean(rtcSnap?.micOn);
+      const canSpeak = Boolean(rtcSnap?.canSpeak ?? (isTeacher || isFree));
+      btnMicToggle.classList.toggle('is-mic-on', micOn);
+      btnMicToggle.classList.toggle('is-locked', !micOn && !canSpeak);
+      btnMicToggle.setAttribute('aria-pressed', String(micOn));
+      btnMicToggle.textContent = micOn ? '🎙️ Ефір' : canSpeak ? '🎤 Мікрофон' : '🔇 Мікрофон';
+      btnMicToggle.title = micOn
+        ? 'Вимкнути мікрофон'
+        : canSpeak
+          ? 'Увімкнути мікрофон'
+          : 'У режимі «Урок» мікрофон вмикається після надання слова вчителем';
+    }
+  }
+  if (btnUnlockAudio) {
+    btnUnlockAudio.hidden = !Boolean(rtcSnap?.audioBlocked);
+  }
+
   if (hudReactions) {
     hudReactions.hidden = !hasAvatar || stealth;
   }
@@ -878,6 +917,8 @@ function clearSpeaking() {
   if (userProfile?.role === 'teacher' && networkState?.isConnected?.()) {
     networkState.publishSessionRuntimePatch?.({ speakingUid: null });
   }
+  webrtcState?.enforcePolicy?.();
+  syncVoiceAvatarRings();
   persistRuntimeState();
   syncBoardAndMonitor();
 }
@@ -1225,6 +1266,10 @@ try {
         }
       }
     },
+    cloudRtc: {
+      onStartShare: (stream, title) => webrtcState?.startScreenShare?.(stream, title),
+      onStopShare: () => webrtcState?.stopScreenShare?.()
+    },
     showToast: (msg) => controlsState?.showToast?.(msg)
   });
 
@@ -1468,6 +1513,32 @@ try {
 
   networkState = initNetwork();
 
+  webrtcState = initWebRtc({
+    getMyUid: () => networkState?.getAuthUid?.() || userProfile?.uid || null,
+    getRole: () => userProfile?.role || requestedRole,
+    getMode: () => sessionMode,
+    isStealth: () => isStealthTeacher(),
+    getSpeakingUid: () => speakingUid,
+    isConnected: () => Boolean(networkState?.isConnected?.()),
+    sendSignal: (toUid, payload) => networkState?.sendWebRtcSignal?.(toUid, payload),
+    publishVoiceState: (st) => networkState?.publishVoiceState?.(st),
+    publishScreenShareMeta: (meta) => networkState?.publishScreenShareMeta?.(meta),
+    onRemoteScreenStream: (stream, opts) => {
+      projectorState?.setRemoteScreenStream?.(stream, opts);
+      controlsState?.showToast?.('Викладач демонструє екран (натисніть ⤢, щоб розгорнути)');
+    },
+    onRemoteScreenClear: () => {
+      projectorState?.clearRemoteScreenStream?.();
+      controlsState?.showToast?.('Викладач завершив демонстрацію екрана');
+    },
+    onStateChange: () => {
+      updateHudControls();
+      syncVoiceAvatarRings();
+      syncBoardAndMonitor();
+    },
+    showToast: (msg) => controlsState?.showToast?.(msg)
+  });
+
   function enterTeacherWalking(spotOverride = null, { notify = true } = {}) {
     const prevSeatId = userSeat?.id || null;
     applyUserSeat(null);
@@ -1553,6 +1624,7 @@ try {
         }
       });
     }
+    webrtcState?.enforcePolicy?.();
     updateHudControls();
   }
 
@@ -1789,6 +1861,7 @@ try {
     }
 
     updateSessionGate();
+    webrtcState?.enforcePolicy?.();
     updateHudControls();
     syncBoardAndMonitor();
     projectorState?.updateCss3dInteractivity?.();
@@ -1990,6 +2063,13 @@ try {
     if (e.target === helpModal) helpModal.hidden = true;
   });
   speakingMuteBtn?.addEventListener('click', () => clearSpeaking());
+  btnMicToggle?.addEventListener('click', () => {
+    if (!userProfile || isStealthTeacher()) return;
+    webrtcState?.toggleMic?.();
+  });
+  btnUnlockAudio?.addEventListener('click', () => {
+    webrtcState?.unlockAudio?.();
+  });
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -2083,7 +2163,13 @@ try {
         if (isNewSpawn) {
           av.setPosition(entry.walkPos.x, 0, entry.walkPos.z, entry.walkPos.yaw || 0);
         } else {
-          networkState?.setRemoteWalkTarget?.(uid, av, entry.walkPos);
+          networkState?.setRemoteWalkTarget?.(
+            uid,
+            entry.walkPos.x,
+            entry.walkPos.z,
+            entry.walkPos.yaw || 0,
+            av
+          );
         }
       } else {
         networkState?.clearRemoteWalkTarget?.(uid);
@@ -2092,13 +2178,13 @@ try {
 
       av.setVisible(true);
       av.setHandRaised(Boolean(remoteHandsMap?.[uid]?.raised));
-      av.setSpeaking(Boolean(speakingUid && speakingUid === uid));
 
-      if (entry.reaction?.type && entry.reaction?.ts) {
+      const reactEmoji = entry.reaction?.emoji || entry.reaction?.type;
+      if (reactEmoji && entry.reaction?.ts) {
         const prevTs = lastReactionTsByUid.get(uid) || 0;
         if (entry.reaction.ts > prevTs && Date.now() - entry.reaction.ts < 8000) {
           lastReactionTsByUid.set(uid, entry.reaction.ts);
-          av.triggerReaction?.(entry.reaction.type);
+          av.triggerReaction?.(reactEmoji);
         }
       }
     }
@@ -2110,6 +2196,7 @@ try {
         remoteAvatarUids.delete(uid);
       }
     }
+    syncVoiceAvatarRings();
   }
 
   function syncRemoteRuntimeFromSession(sessionObj) {
@@ -2127,13 +2214,9 @@ try {
 
     const nextSpeaking = sessionObj.speakingUid || null;
     if (nextSpeaking !== speakingUid) {
-      if (speakingUid) {
-        avatarsState?.getAvatar(speakingUid)?.setSpeaking(false);
-      }
       speakingUid = nextSpeaking;
-      if (speakingUid) {
-        avatarsState?.getAvatar(speakingUid)?.setSpeaking(true);
-      }
+      webrtcState?.enforcePolicy?.();
+      syncVoiceAvatarRings();
     }
 
     if ('teacherPresence' in sessionObj) {
@@ -2165,6 +2248,7 @@ try {
       initialHandRaised: Boolean(userHandRaised),
       onPresenceMap: (presenceObj) => {
         syncRemoteAvatarsFromPresence(presenceObj);
+        webrtcState?.syncOnlinePeers?.(presenceObj);
         syncBoardAndMonitor();
       },
       onSeatsMap: (seatsObj) => {
@@ -2205,7 +2289,10 @@ try {
       onJournalData: (cloudData, isTeacherViewer) => {
         journalState?.applyRemoteJournal?.(cloudData, isTeacherViewer);
         syncBoardAndMonitor();
-      }
+      },
+      onVoiceStateMap: (voiceMap) => webrtcState?.handleVoiceStateMap?.(voiceMap),
+      onScreenShareMeta: (meta) => webrtcState?.handleScreenShareMeta?.(meta),
+      onWebRtcSignal: (msg) => webrtcState?.handleIncomingSignal?.(msg)
     });
 
     if (userSeat?.id) {
@@ -2397,6 +2484,7 @@ try {
   const handlePageLeaveSave = () => {
     persistRuntimeState();
     persistTabViewState();
+    webrtcState?.dispose?.();
     networkState?.disconnectRoom?.();
     unsubCloudSessions?.();
   };

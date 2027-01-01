@@ -558,6 +558,30 @@ body > canvas {
   cursor: pointer;
 }
 
+.hud-audio-unlock {
+  pointer-events: auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 213, 79, 0.72);
+  background: rgba(46, 36, 12, 0.9);
+  color: #ffe082;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+#btn-mic-toggle.is-mic-on {
+  background: #2e8b57;
+  border-color: #34f5c5;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(52, 245, 197, 0.28);
+}
+
+#btn-mic-toggle.is-locked {
+  opacity: 0.65;
+}
+
 .hud-toast {
   align-self: center;
   padding: 8px 16px;

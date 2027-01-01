@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=56';
+} from './sessions.js?v=57';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -155,6 +155,7 @@ export function initProjector({
   canInteractWithScreen = () => true,
   onSessionChange,
   onStudentFocusScreen,
+  cloudRtc = null,
   showToast
 } = {}) {
   const defaultScreenMap = projectionScreenMesh?.material?.map || null;
@@ -1054,6 +1055,7 @@ export function initProjector({
     const wasLocalSender = Boolean(screenStream) && !isRemoteScreenShare;
     if (wasLocalSender) {
       closeSenderPeers(notifyStop);
+      cloudRtc?.onStopShare?.();
     } else {
       closeReceiverPeer();
     }
@@ -1095,10 +1097,13 @@ export function initProjector({
     const video = document.createElement('video');
     video.className = 'css3d-video';
     video.autoplay = true;
-    video.muted = true;
+    video.muted = !isRemote;
     video.playsInline = true;
     video.srcObject = stream;
-    video.play().catch(() => {});
+    video.play().catch(() => {
+      video.muted = true;
+      video.play().catch(() => {});
+    });
     screenVideoEl = video;
 
     screenVideoTex = new THREE.VideoTexture(video);
@@ -1736,7 +1741,15 @@ export function initProjector({
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 15, max: 24 } },
+          audio: true
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      }
       stopAllForClass();
       mountScreenShareStream(stream, { isRemote: false, title: 'Екран викладача' });
 
@@ -1749,6 +1762,7 @@ export function initProjector({
           sessionId: getSession?.()?.id || null
         });
       }
+      cloudRtc?.onStartShare?.(stream, 'Екран викладача');
 
       const [track] = stream.getVideoTracks();
       if (track) {

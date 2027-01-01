@@ -1,4 +1,4 @@
-import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=56';
+import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=57';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -31,7 +31,7 @@ import {
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=56';
+} from './sessions.js?v=57';
 import {
   deleteCloudSession,
   getCurrentAuthUser,
@@ -45,7 +45,7 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=56';
+} from './network.js?v=57';
 
 const DOOR_OPEN_SESSION_KEY = '11room_teacher_door_open';
 
