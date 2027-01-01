@@ -316,10 +316,63 @@ function sanitizeSession(item = {}) {
     status,
     mode,
     activeResourceId: item.activeResourceId || null,
+    lights: item.lights && typeof item.lights === 'object' ? item.lights : null,
+    speakingUid: item.speakingUid || null,
+    playback: item.playback && typeof item.playback === 'object' ? item.playback : null,
+    teacherPresence: item.teacherPresence && typeof item.teacherPresence === 'object' ? item.teacherPresence : null,
     startedAt: item.startedAt || (status === 'active' ? new Date().toISOString() : null),
     endedAt: item.endedAt || null,
     createdAt: item.createdAt || new Date().toISOString()
   };
+}
+
+let cloudSyncHandlers = null;
+
+export function setCloudSyncHandlers(handlers = null) {
+  cloudSyncHandlers = handlers;
+}
+
+export function applyRemoteSessions(remoteList = [], rawMap = null) {
+  const normalized = (Array.isArray(remoteList) ? remoteList : []).map(sanitizeSession);
+  try {
+    localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(normalized));
+  } catch {
+    // ігноруємо
+  }
+
+  // Синхронізуємо індикатор присутності вчителя зі спільної бази
+  const active = normalized.find((s) => s.status === 'active' || s.mode === 'independent') || null;
+  const tp = active?.teacherPresence || rawMap?.standalone_break?.teacherPresence || null;
+  if (tp && typeof tp === 'object') {
+    const payload = {
+      inRoom: Boolean(tp.inRoom),
+      sessionId: active?.id || (rawMap?.standalone_break ? 'standalone_break' : null),
+      mode: active ? normalizeSessionMode(active.mode) : 'break',
+      updatedAt: Number(tp.updatedAt || Date.now())
+    };
+    try {
+      localStorage.setItem(TEACHER_PRESENCE_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ігноруємо
+    }
+  }
+
+  publishSync({ type: 'cloud_sessions' });
+  return normalized;
+}
+
+export function applyRemoteFavorites(remoteFavorites = []) {
+  const normalized = (Array.isArray(remoteFavorites) ? remoteFavorites : []).map((item) => ({
+    ...sanitizeResource(item),
+    createdAt: item.createdAt || new Date().toISOString()
+  }));
+  try {
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(normalized));
+  } catch {
+    // ігноруємо
+  }
+  publishSync({ type: 'favorites_updated' });
+  return normalized;
 }
 
 function readAllRuntimes() {
@@ -411,6 +464,7 @@ export function createSession(data) {
     createdAt: new Date().toISOString()
   });
 
+  const autoEnded = [];
   if (next.status === 'active') {
     list.forEach((s) => {
       if (s.status === 'active') {
@@ -418,12 +472,15 @@ export function createSession(data) {
         s.endedAt = new Date().toISOString();
         s.activeResourceId = null;
         clearSessionRuntime(s.id);
+        autoEnded.push(s);
       }
     });
   }
 
   list.unshift(next);
   saveSessions(list, { type: 'session_created', sessionId: next.id });
+  autoEnded.forEach((s) => cloudSyncHandlers?.onSessionUpsert?.(s));
+  cloudSyncHandlers?.onSessionUpsert?.(next);
   return next;
 }
 
@@ -446,6 +503,7 @@ export function updateSession(sessionId, patch) {
     createdAt: prev.createdAt
   });
 
+  const autoEnded = [];
   if (updated.status === 'active') {
     list.forEach((s, i) => {
       if (i !== idx && s.status === 'active') {
@@ -453,6 +511,7 @@ export function updateSession(sessionId, patch) {
         s.endedAt = new Date().toISOString();
         s.activeResourceId = null;
         clearSessionRuntime(s.id);
+        autoEnded.push(s);
       }
     });
   }
@@ -465,6 +524,8 @@ export function updateSession(sessionId, patch) {
 
   list[idx] = updated;
   saveSessions(list, { type: 'session_updated', sessionId: updated.id });
+  autoEnded.forEach((s) => cloudSyncHandlers?.onSessionUpsert?.(s));
+  cloudSyncHandlers?.onSessionUpsert?.(updated);
   return updated;
 }
 
@@ -524,6 +585,7 @@ export function deleteSession(sessionId) {
   clearSessionRuntime(sessionId);
   const list = getSessions().filter((s) => s.id !== sessionId);
   saveSessions(list, { type: 'session_deleted', sessionId });
+  cloudSyncHandlers?.onSessionDelete?.(sessionId);
   return list;
 }
 
@@ -570,6 +632,7 @@ export function saveFavorites(favorites) {
     // ігноруємо
   }
   publishSync({ type: 'favorites_updated' });
+  cloudSyncHandlers?.onFavoritesSave?.(normalized);
   return normalized;
 }
 

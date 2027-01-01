@@ -5,7 +5,7 @@
  * - формування та завантаження звіту у форматі Word (.doc) з таблицею;
  * - друк звіту та двостороння синхронізація з консоллю вчителя.
  */
-import { getSessionJournals, saveSessionJournalSnapshot } from './sessions.js?v=55';
+import { getSessionJournals, saveSessionJournalSnapshot } from './sessions.js?v=56';
 
 const STORAGE_KEY = '11room_journal_v2';
 
@@ -57,6 +57,7 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
   const printBtn = document.getElementById('journal-print');
 
   let skipRecording = false;
+  let cloudHandlers = null;
   let state = {
     sessionId: null,
     group: '11-А',
@@ -153,36 +154,42 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
   /**
    * Реєструє або оновлює присутність користувача за його унікальним uid без дублювання рядків.
    */
-  function upsertAttendee({ uid, fullName, seatLabel = '—', seatId = null, recordEvent = false }) {
+  function upsertAttendee({ uid, fullName, role = 'student', seatLabel = '—', seatId = null, recordEvent = false, fromRemote = false }) {
     if (skipRecording) return;
     const cleanName = String(fullName || '').trim();
     if (!cleanName || !uid) return;
 
     const now = getNowTime();
-    const existing = state.attendees.find((a) => a.uid === uid);
+    let targetItem = state.attendees.find((a) => a.uid === uid);
 
-    if (existing) {
-      existing.fullName = cleanName;
-      if (seatLabel && seatLabel !== '—') existing.seatLabel = seatLabel;
-      if (seatId) existing.seatId = seatId;
-      if (!Array.isArray(existing.events)) existing.events = [];
+    if (targetItem) {
+      targetItem.fullName = cleanName;
+      if (role) targetItem.role = role;
+      if (seatLabel && seatLabel !== '—') targetItem.seatLabel = seatLabel;
+      if (seatId) targetItem.seatId = seatId;
+      if (!Array.isArray(targetItem.events)) targetItem.events = [];
       if (recordEvent) {
-        existing.events.push({ type: 'in', time: now });
+        targetItem.events.push({ type: 'in', time: now });
       }
     } else {
-      state.attendees.push({
+      targetItem = {
         uid,
         fullName: cleanName,
+        role: role || 'student',
         seatLabel,
         seatId,
         joinedAt: now,
         events: [{ type: 'in', time: now }]
-      });
+      };
+      state.attendees.push(targetItem);
     }
 
     persist();
     renderTable();
     syncScene();
+    if (!fromRemote) {
+      cloudHandlers?.onUpsertEntry?.(targetItem);
+    }
   }
 
   function removeAttendee(uid) {
@@ -190,6 +197,7 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     persist();
     renderTable();
     syncScene();
+    cloudHandlers?.onDeleteEntry?.(uid);
   }
 
   function recordSeatVisit(seat, profile = null) {
@@ -286,6 +294,7 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     groupInput.addEventListener('input', () => {
       state.group = groupInput.value.trim() || '—';
       persist();
+      cloudHandlers?.onMetaSave?.(state);
       onSessionFieldsChange?.({
         sessionId: state.sessionId,
         group: state.group,
@@ -298,6 +307,7 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     dateInput.addEventListener('input', () => {
       state.date = dateInput.value.trim() || getTodayDisplay();
       persist();
+      cloudHandlers?.onMetaSave?.(state);
       syncScene();
     });
   }
@@ -305,6 +315,7 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     topicInput.addEventListener('input', () => {
       state.topic = topicInput.value.trim() || '11room • Онлайн-кабінет біології та екології';
       persist();
+      cloudHandlers?.onMetaSave?.(state);
       syncScene();
       onSessionFieldsChange?.({
         sessionId: state.sessionId,
@@ -318,6 +329,7 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     notesInput.addEventListener('input', () => {
       state.notes = notesInput.value.trim();
       persist();
+      cloudHandlers?.onMetaSave?.(state);
       syncScene();
       onSessionFieldsChange?.({
         sessionId: state.sessionId,
@@ -344,6 +356,52 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     persist();
     syncForm();
     syncScene();
+  }
+
+  function applyRemoteJournal(cloudData, isTeacherViewer = false) {
+    if (!cloudData || typeof cloudData !== 'object') return;
+    if (isTeacherViewer) {
+      if (cloudData.meta && typeof cloudData.meta === 'object') {
+        if (cloudData.meta.group) state.group = cloudData.meta.group;
+        if (cloudData.meta.date) state.date = cloudData.meta.date;
+        if (cloudData.meta.topic) state.topic = cloudData.meta.topic;
+        if (typeof cloudData.meta.notes === 'string') state.notes = cloudData.meta.notes;
+      }
+      if (cloudData.entries && typeof cloudData.entries === 'object') {
+        const remoteList = Object.values(cloudData.entries).filter((e) => e && e.uid && e.fullName);
+        if (remoteList.length) {
+          const map = new Map();
+          for (const localItem of state.attendees) {
+            if (localItem?.uid && String(localItem.uid).startsWith('manual-')) {
+              map.set(localItem.uid, localItem);
+            }
+          }
+          for (const rItem of remoteList) {
+            map.set(rItem.uid, {
+              uid: rItem.uid,
+              fullName: rItem.fullName,
+              role: rItem.role || 'student',
+              seatLabel: rItem.seatLabel || '—',
+              seatId: rItem.seatId || null,
+              joinedAt: rItem.joinedAt || '',
+              events: Array.isArray(rItem.events) ? rItem.events : []
+            });
+          }
+          state.attendees = Array.from(map.values());
+        } else {
+          state.attendees = state.attendees.filter((a) => String(a.uid).startsWith('manual-'));
+        }
+      }
+      persist();
+      syncForm();
+      syncScene();
+    } else if (cloudData.uid && cloudData.fullName) {
+      upsertAttendee({ ...cloudData, fromRemote: true });
+    }
+  }
+
+  function setCloudHandlers(handlers) {
+    cloudHandlers = handlers || null;
   }
 
   function setBreakOnlyMode(enabled) {
@@ -405,6 +463,8 @@ export function initJournal({ boardState, onBoardSync, onSessionFieldsChange } =
     recordSeatVisit,
     downloadWordReport,
     applySessionConfig,
+    applyRemoteJournal,
+    setCloudHandlers,
     setBreakOnlyMode,
     getVisitsCount: () => state.attendees.length,
     getState: () => ({ ...state })

@@ -1165,3 +1165,56 @@ body {
 .btn-danger-sm:hover {
   background: rgba(175, 48, 48, 0.9);
 }
+
+.door-auth-status {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: rgba(17, 24, 21, 0.86);
+  color: #eef5f1;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  text-align: center;
+}
+
+.door-auth-status.is-ok {
+  background: rgba(23, 62, 43, 0.92);
+  border-color: rgba(112, 232, 166, 0.55);
+  color: #d9ffea;
+}
+
+.door-auth-status.is-denied {
+  background: rgba(98, 28, 28, 0.92);
+  border-color: rgba(255, 138, 138, 0.6);
+  color: #ffecec;
+}
+
+.door-fallback-btn {
+  border: 0;
+  background: none;
+  color: rgba(45, 36, 26, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.door-fallback-btn:hover {
+  color: #1c140c;
+}
+
+.teacher-cloud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(46, 139, 87, 0.2);
+  border: 1px solid rgba(112, 232, 166, 0.45);
+  color: #d7ffea;
+}
+

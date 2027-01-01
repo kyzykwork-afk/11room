@@ -1,8 +1,10 @@
-import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=55';
+import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=56';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
   addFavorite,
+  applyRemoteFavorites,
+  applyRemoteSessions,
   createSession,
   deleteFavorite,
   deleteSession,
@@ -23,12 +25,27 @@ import {
   isValidHttpsOrEmpty,
   makeId,
   normalizeSessionMode,
+  setCloudSyncHandlers,
   setSessionMode,
   setSessionStatus,
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=55';
+} from './sessions.js?v=56';
+import {
+  deleteCloudSession,
+  getCurrentAuthUser,
+  isFirebaseEnabled,
+  loadCloudUserProfile,
+  onAuthChange,
+  saveCloudTeacherFavorites,
+  saveCloudUserProfile,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeCloudSessions,
+  upsertCloudSession,
+  waitForAuthReady
+} from './network.js?v=56';
 
 const DOOR_OPEN_SESSION_KEY = '11room_teacher_door_open';
 
@@ -38,6 +55,12 @@ const btnOpenDoor = document.getElementById('btn-open-door');
 const btnDoorHandle = document.getElementById('btn-door-handle');
 const btnDoorLock = document.getElementById('btn-door-lock');
 const btnCloseDoor = document.getElementById('btn-close-door');
+const teacherAuthStatus = document.getElementById('teacher-auth-status');
+const btnTeacherSwitchAccount = document.getElementById('btn-teacher-switch-account');
+const btnLocalTeacherFallback = document.getElementById('btn-local-teacher-fallback');
+const doorModeNote = document.getElementById('door-mode-note');
+const teacherCloudPill = document.getElementById('teacher-cloud-pill');
+const btnTeacherSignOut = document.getElementById('btn-teacher-signout');
 const teacherConsole = document.getElementById('teacher-console');
 const btnHeaderEnterRoom = document.getElementById('btn-header-enter-room');
 const activeLessonBanner = document.getElementById('active-lesson-banner');
@@ -145,6 +168,7 @@ function escapeHtml(str) {
 /* ==================== ДВЕРІ КАБІНЕТУ №11 ==================== */
 
 let isOpeningDoor = false;
+let localFallbackActive = !isFirebaseEnabled() || window.location.hostname === '127.0.0.1';
 
 function openCabinetDoor() {
   if (isOpeningDoor) return;
@@ -164,6 +188,32 @@ function openCabinetDoor() {
   }, 580);
 }
 
+async function handleOpenDoorAttempt() {
+  if (isOpeningDoor) return;
+  if (!isFirebaseEnabled() || localFallbackActive) {
+    openCabinetDoor();
+    return;
+  }
+
+  let user = getCurrentAuthUser();
+  if (!user) {
+    try {
+      user = await signInWithGoogle();
+    } catch (err) {
+      console.warn('Teacher Google sign-in error:', err);
+      showToast('Не вдалося увійти через Google. Спробуйте ще раз або дозвольте спливаючі вікна.');
+      return;
+    }
+  }
+
+  if (!user) return;
+  if (!user.isTeacher) {
+    showToast(`Акаунт ${user.email} не входить до списку викладачів`);
+    return;
+  }
+  openCabinetDoor();
+}
+
 function closeCabinetDoor() {
   try {
     sessionStorage.removeItem(DOOR_OPEN_SESSION_KEY);
@@ -177,10 +227,23 @@ function closeCabinetDoor() {
   });
 }
 
-btnOpenDoor?.addEventListener('click', openCabinetDoor);
-btnDoorHandle?.addEventListener('click', openCabinetDoor);
-btnDoorLock?.addEventListener('click', openCabinetDoor);
+btnOpenDoor?.addEventListener('click', handleOpenDoorAttempt);
+btnDoorHandle?.addEventListener('click', handleOpenDoorAttempt);
+btnDoorLock?.addEventListener('click', handleOpenDoorAttempt);
 btnCloseDoor?.addEventListener('click', closeCabinetDoor);
+btnTeacherSwitchAccount?.addEventListener('click', async () => {
+  await signOutGoogle();
+  await handleOpenDoorAttempt();
+});
+btnLocalTeacherFallback?.addEventListener('click', () => {
+  localFallbackActive = true;
+  openCabinetDoor();
+});
+btnTeacherSignOut?.addEventListener('click', async () => {
+  await signOutGoogle();
+  closeCabinetDoor();
+  showToast('Ви вийшли з акаунта вчителя');
+});
 
 /* ==================== НАВІГАЦІЯ КОНСОЛІ ==================== */
 
@@ -1213,7 +1276,17 @@ const teacherEditor = initAvatarEditor({
   fixedRole: 'teacher',
   saveLabel: 'Зберегти аватара вчителя',
   hideInspect: true,
-  onEnter: () => {
+  onEnter: async (saved) => {
+    const authUser = getCurrentAuthUser();
+    if (authUser?.isTeacher && saved) {
+      const bound = saveProfile({
+        ...saved,
+        uid: authUser.uid,
+        accountName: authUser.displayName || saved.accountName,
+        role: 'teacher'
+      });
+      await saveCloudUserProfile(bound);
+    }
     updateTeacherAvatarButton();
     showToast('Профіль і аватар вчителя збережено');
   }
@@ -1328,7 +1401,8 @@ try {
 } catch {
   wasDoorOpenInTab = false;
 }
-if (urlParams.get('open') === '1' || wasDoorOpenInTab) {
+
+function revealConsoleImmediately() {
   try {
     sessionStorage.setItem(DOOR_OPEN_SESSION_KEY, '1');
   } catch {
@@ -1339,5 +1413,146 @@ if (urlParams.get('open') === '1' || wasDoorOpenInTab) {
   if (urlParams.get('setupAvatar') === '1' || !loadSavedProfile('teacher')) {
     ensureTeacherAvatarPrompt();
   }
+  renderAll();
+}
+
+let unsubCloudSessions = null;
+let initialCloudSyncDone = false;
+
+onAuthChange(async (authUser) => {
+  const fbReady = isFirebaseEnabled();
+  if (unsubCloudSessions) {
+    unsubCloudSessions();
+    unsubCloudSessions = null;
+  }
+
+  if (btnLocalTeacherFallback) {
+    btnLocalTeacherFallback.hidden = !fbReady || Boolean(authUser?.isTeacher) || window.location.hostname !== '127.0.0.1';
+  }
+
+  if (!fbReady || localFallbackActive) {
+    setCloudSyncHandlers(null);
+    if (teacherAuthStatus) {
+      teacherAuthStatus.hidden = false;
+      teacherAuthStatus.className = 'door-auth-status';
+      teacherAuthStatus.textContent = 'Локальний офлайн-режим';
+    }
+    if (urlParams.get('open') === '1' || wasDoorOpenInTab) {
+      revealConsoleImmediately();
+    }
+    return;
+  }
+
+  if (authUser && authUser.isTeacher) {
+    if (teacherAuthStatus) {
+      teacherAuthStatus.hidden = false;
+      teacherAuthStatus.className = 'door-auth-status is-ok';
+      teacherAuthStatus.textContent = `🟢 Авторизовано: ${authUser.email}`;
+    }
+    if (btnOpenDoor) btnOpenDoor.textContent = '🚪 Відчинити кабінет';
+    if (btnTeacherSwitchAccount) btnTeacherSwitchAccount.hidden = false;
+    if (teacherCloudPill) {
+      teacherCloudPill.hidden = false;
+      teacherCloudPill.textContent = `🟢 ${authUser.email}`;
+    }
+    if (btnTeacherSignOut) btnTeacherSignOut.hidden = false;
+
+    setCloudSyncHandlers({
+      onSessionUpsert: (session) => upsertCloudSession(session),
+      onSessionDelete: (sessionId) => deleteCloudSession(sessionId),
+      onFavoritesSave: (favs) => saveCloudTeacherFavorites(favs, loadSavedProfile('teacher'))
+    });
+
+    const cloudProf = await loadCloudUserProfile(authUser.uid);
+    const localProf = loadSavedProfile('teacher');
+    if (cloudProf?.displayName) {
+      const { favorites: _fav, ...profOnly } = cloudProf;
+      saveProfile({
+        ...profOnly,
+        uid: authUser.uid,
+        accountName: authUser.displayName || profOnly.accountName,
+        role: 'teacher'
+      });
+    } else if (localProf) {
+      const bound = saveProfile({
+        ...localProf,
+        uid: authUser.uid,
+        accountName: authUser.displayName || localProf.accountName,
+        role: 'teacher'
+      });
+      await saveCloudUserProfile(bound);
+    }
+
+    if (cloudProf?.favorites) {
+      const cloudFavs = Array.isArray(cloudProf.favorites)
+        ? cloudProf.favorites
+        : Object.values(cloudProf.favorites);
+      if (cloudFavs.length) {
+        applyRemoteFavorites(cloudFavs);
+      }
+    } else {
+      const localFavs = getFavorites();
+      if (localFavs.length) {
+        await saveCloudTeacherFavorites(localFavs, loadSavedProfile('teacher'));
+      }
+    }
+
+    initialCloudSyncDone = false;
+    unsubCloudSessions = subscribeCloudSessions((list, rawMap) => {
+      if (!initialCloudSyncDone) {
+        initialCloudSyncDone = true;
+        if (!list.length) {
+          const localSessions = getSessions();
+          if (localSessions.length) {
+            localSessions.forEach((s) => upsertCloudSession(s));
+            renderAll();
+            return;
+          }
+        }
+      }
+      applyRemoteSessions(list, rawMap);
+      renderAll();
+    });
+
+    if (urlParams.get('open') === '1' || wasDoorOpenInTab) {
+      revealConsoleImmediately();
+    } else {
+      renderAll();
+    }
+  } else if (authUser && !authUser.isTeacher) {
+    setCloudSyncHandlers(null);
+    if (teacherConsole) teacherConsole.hidden = true;
+    if (doorStage) doorStage.hidden = false;
+    if (teacherAuthStatus) {
+      teacherAuthStatus.hidden = false;
+      teacherAuthStatus.className = 'door-auth-status is-denied';
+      teacherAuthStatus.textContent = `⛔ Акаунт ${authUser.email} не є акаунтом викладача`;
+    }
+    if (btnOpenDoor) btnOpenDoor.textContent = '🔐 Увійти як викладач';
+    if (btnTeacherSwitchAccount) btnTeacherSwitchAccount.hidden = false;
+    if (teacherCloudPill) teacherCloudPill.hidden = true;
+    if (btnTeacherSignOut) btnTeacherSignOut.hidden = true;
+  } else {
+    setCloudSyncHandlers(null);
+    if (teacherConsole) teacherConsole.hidden = true;
+    if (doorStage) doorStage.hidden = false;
+    if (teacherAuthStatus) {
+      teacherAuthStatus.hidden = false;
+      teacherAuthStatus.className = 'door-auth-status';
+      teacherAuthStatus.textContent = '🔐 Потрібен вхід через Google-акаунт викладача';
+    }
+    if (btnOpenDoor) btnOpenDoor.textContent = '🔐 Увійти через Google і відчинити';
+    if (btnTeacherSwitchAccount) btnTeacherSwitchAccount.hidden = true;
+    if (teacherCloudPill) teacherCloudPill.hidden = true;
+    if (btnTeacherSignOut) btnTeacherSignOut.hidden = true;
+  }
+});
+
+if (!isFirebaseEnabled() || localFallbackActive) {
+  if (urlParams.get('open') === '1' || wasDoorOpenInTab) {
+    revealConsoleImmediately();
+  }
+} else {
+  waitForAuthReady();
 }
 renderAll();

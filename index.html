@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>11room — Консоль учня · Кабінет №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/student.css?v=55" />
-  <link rel="stylesheet" href="./css/avatar-modal.css?v=55" />
+  <link rel="stylesheet" href="./css/student.css?v=56" />
+  <link rel="stylesheet" href="./css/avatar-modal.css?v=56" />
   <script type="importmap">
     {
       "imports": {
@@ -29,14 +29,25 @@
 
       <div class="sc-profile-bar">
         <span id="sc-presence-pill" class="sc-presence-pill">⚪ Вчителя зараз немає</span>
+        <span id="sc-auth-pill" class="sc-auth-pill" hidden></span>
         <div class="sc-user-pill">
           <span>🎓</span>
           <span id="sc-user-name">Налаштуйте профіль</span><span id="sc-user-group"></span>
         </div>
         <button id="sc-edit-avatar" class="sc-btn" type="button">✏️ Змінити аватара</button>
         <a id="sc-break-room" class="sc-btn" href="./room.html?mode=break&role=student">☕ Перерва у класі</a>
+        <button id="sc-google-signin-top" class="sc-btn sc-btn-google" type="button" hidden>Увійти через Google</button>
+        <button id="sc-google-signout" class="sc-btn" type="button" hidden>Вийти</button>
       </div>
     </header>
+
+    <div id="sc-auth-banner" class="sc-auth-banner" hidden>
+      <div class="sc-auth-banner-text">
+        <strong>🔐 Авторизація для спільного кабінету:</strong>
+        <span>увійдіть через Google-акаунт, щоб бачити уроки вчителя з інших пристроїв і фіксувати відвідуваність.</span>
+      </div>
+      <button id="sc-google-signin" class="sc-btn sc-btn-primary" type="button">🔐 Увійти через Google</button>
+    </div>
 
     <div class="sc-toolbar">
       <div id="sc-filter-wrap" class="sc-filter-group" hidden>
@@ -255,6 +266,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/student.js?v=55"></script>
+  <script type="module" src="./js/student.js?v=56"></script>
 </body>
 </html>

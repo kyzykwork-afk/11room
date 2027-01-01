@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>11room — Консоль вчителя · Кабінет №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/teacher.css?v=55" />
-  <link rel="stylesheet" href="./css/avatar-modal.css?v=55" />
+  <link rel="stylesheet" href="./css/teacher.css?v=56" />
+  <link rel="stylesheet" href="./css/avatar-modal.css?v=56" />
   <script type="importmap">
     {
       "imports": {
@@ -68,14 +68,21 @@
     </div>
 
     <div class="door-actions">
+      <div id="teacher-auth-status" class="door-auth-status" hidden></div>
       <button id="btn-open-door" class="btn-primary-door" type="button">
-        Відчинити кабінет (тестовий вхід)
+        Відчинити кабінет
+      </button>
+      <button id="btn-teacher-switch-account" class="btn-ghost" type="button" hidden>
+        🔄 Увійти іншим Google-акаунтом
       </button>
       <div class="door-sub-links">
         <a class="student-entry-link" href="./index.html">Консоль учня →</a>
+        <button id="btn-local-teacher-fallback" class="door-fallback-btn" type="button" hidden>
+          Локальний офлайн-тест
+        </button>
       </div>
-      <p class="door-mode-note">
-        Локальний тестовий режим (без пароля у коді). На етапі Firebase сюди додасться авторизація через Google-акаунт викладача.
+      <p id="door-mode-note" class="door-mode-note">
+        Вхід до консолі вчителя захищено через Google-акаунт викладача (Firebase Auth + Realtime Database).
       </p>
     </div>
   </main>
@@ -122,10 +129,12 @@
         </div>
 
         <div class="console-utility-group">
+          <span id="teacher-cloud-pill" class="teacher-cloud-pill" hidden></span>
           <button id="btn-teacher-avatar" class="btn-secondary" type="button">🧑‍🏫 Мій аватар</button>
           <a id="btn-header-enter-room" class="btn-secondary" href="./room.html?role=teacher">Відкрити 3D-кабінет</a>
           <a class="btn-ghost" href="./index.html" title="Перевірити режим консолі учня">🎓 Консоль учня</a>
           <button id="btn-close-door" class="btn-ghost" type="button">Зачинити двері</button>
+          <button id="btn-teacher-signout" class="btn-ghost" type="button" hidden>Вийти</button>
         </div>
       </div>
     </header>
@@ -614,6 +623,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/teacher.js?v=55"></script>
+  <script type="module" src="./js/teacher.js?v=56"></script>
 </body>
 </html>

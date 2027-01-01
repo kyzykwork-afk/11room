@@ -1,16 +1,32 @@
-import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=55';
+import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=56';
 import {
   SESSION_MODE_META,
+  applyRemoteSessions,
   formatDateTimeUk,
   getSessions,
   getTeacherRoomPresence,
   normalizeSessionMode,
   subscribeSync
-} from './sessions.js?v=55';
+} from './sessions.js?v=56';
+import {
+  getCurrentAuthUser,
+  isFirebaseEnabled,
+  loadCloudUserProfile,
+  onAuthChange,
+  saveCloudUserProfile,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeCloudSessions
+} from './network.js?v=56';
 
 const userNameEl = document.getElementById('sc-user-name');
 const userGroupEl = document.getElementById('sc-user-group');
 const presencePill = document.getElementById('sc-presence-pill');
+const authPill = document.getElementById('sc-auth-pill');
+const authBanner = document.getElementById('sc-auth-banner');
+const btnGoogleSignIn = document.getElementById('sc-google-signin');
+const btnGoogleSignInTop = document.getElementById('sc-google-signin-top');
+const btnGoogleSignOut = document.getElementById('sc-google-signout');
 const btnEditAvatar = document.getElementById('sc-edit-avatar');
 const btnBreakRoom = document.getElementById('sc-break-room');
 
@@ -292,7 +308,17 @@ const studentEditor = initAvatarEditor({
   fixedRole: 'student',
   saveLabel: 'Зберегти та перейти до занять',
   hideInspect: true,
-  onEnter: () => {
+  onEnter: async (saved) => {
+    const authUser = getCurrentAuthUser();
+    if (authUser && saved) {
+      const bound = saveProfile({
+        ...saved,
+        uid: authUser.uid,
+        accountName: authUser.displayName || saved.accountName,
+        role: 'student'
+      });
+      await saveCloudUserProfile(bound);
+    }
     renderProfileHeader();
     renderSessions();
     showToast('Профіль і аватара збережено');
@@ -324,6 +350,80 @@ filterAllBtn?.addEventListener('click', () => {
   filterAllBtn.classList.add('is-active');
   filterMineBtn?.classList.remove('is-active');
   renderSessions();
+});
+
+let unsubCloudSessions = null;
+
+async function handleGoogleSignInClick() {
+  try {
+    const user = await signInWithGoogle();
+    if (user) {
+      showToast(`Вхід виконано: ${user.email}`);
+    }
+  } catch (err) {
+    console.warn('Google sign-in failed:', err);
+    showToast('Не вдалося увійти через Google. Перевірте налаштування спливаючих вікон.');
+  }
+}
+
+btnGoogleSignIn?.addEventListener('click', handleGoogleSignInClick);
+btnGoogleSignInTop?.addEventListener('click', handleGoogleSignInClick);
+btnGoogleSignOut?.addEventListener('click', async () => {
+  await signOutGoogle();
+  showToast('Ви вийшли з Google-акаунта');
+});
+
+onAuthChange(async (authUser) => {
+  const fbReady = isFirebaseEnabled();
+  if (authBanner) {
+    authBanner.hidden = !fbReady || Boolean(authUser);
+  }
+  if (btnGoogleSignInTop) {
+    btnGoogleSignInTop.hidden = !fbReady || Boolean(authUser);
+  }
+  if (btnGoogleSignOut) {
+    btnGoogleSignOut.hidden = !fbReady || !authUser;
+  }
+  if (authPill) {
+    authPill.hidden = !fbReady || !authUser;
+    if (authUser) {
+      authPill.textContent = `🟢 ${authUser.email || authUser.displayName}`;
+    }
+  }
+
+  if (unsubCloudSessions) {
+    unsubCloudSessions();
+    unsubCloudSessions = null;
+  }
+
+  if (authUser) {
+    const cloudProf = await loadCloudUserProfile(authUser.uid);
+    const localProf = loadSavedProfile('student');
+
+    if (cloudProf && hasValidStudentProfile(cloudProf)) {
+      saveProfile({
+        ...cloudProf,
+        uid: authUser.uid,
+        accountName: authUser.displayName || cloudProf.accountName,
+        role: 'student'
+      });
+    } else if (localProf && hasValidStudentProfile(localProf)) {
+      const bound = saveProfile({
+        ...localProf,
+        uid: authUser.uid,
+        accountName: authUser.displayName || localProf.accountName,
+        role: 'student'
+      });
+      await saveCloudUserProfile(bound);
+    }
+
+    renderProfileHeader();
+    unsubCloudSessions = subscribeCloudSessions((list, rawMap) => {
+      applyRemoteSessions(list, rawMap);
+      updatePresence();
+      renderSessions();
+    });
+  }
 });
 
 subscribeSync((msg) => {
