@@ -72,6 +72,7 @@ export function initControls(
     hasActiveProjection = () => false,
     hitTestChalkboard = null,
     onChalkboardLinkClick = null,
+    onOpenBoardModal = null,
     onBlockedMove = null
   } = {}
 ) {
@@ -793,6 +794,8 @@ export function initControls(
           }
         } else if (activeSeat) {
           tipText = '🔍 Наблизити / віддалити дошку';
+        } else if (onOpenBoardModal) {
+          tipText = '📋 Відкрити вікно дошки';
         }
       } else if (activeSeat && boardTargets.includes(obj)) {
         tipText = obj === projectionScreenMesh ? '🔍 Наблизити / віддалити екран' : '🔍 Наблизити / віддалити дошку';
@@ -877,6 +880,10 @@ export function initControls(
         const hitRegion = hitTestChalkboard(cbHits[0].uv);
         if (hitRegion) {
           onChalkboardLinkClick(hitRegion);
+          return;
+        }
+        if (!activeSeat && onOpenBoardModal) {
+          onOpenBoardModal();
           return;
         }
       }

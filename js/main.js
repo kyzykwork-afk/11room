@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=50';
-import { initControls } from './controls.js?v=50';
-import { initBoard } from './board.js?v=50';
-import { initJournal } from './journal.js?v=50';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=50';
-import { initNetwork } from './network.js?v=50';
-import { initProjector } from './projector.js?v=50';
+import { buildRoom } from './room.js?v=51';
+import { initControls } from './controls.js?v=51';
+import { initBoard } from './board.js?v=51';
+import { initJournal } from './journal.js?v=51';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=51';
+import { initNetwork } from './network.js?v=51';
+import { initProjector } from './projector.js?v=51';
 import {
+  RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
   formatDateTimeUk,
   getActiveSession,
@@ -19,7 +20,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=50';
+} from './sessions.js?v=51';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -88,6 +89,7 @@ let avatarsState = null;
 let networkState = null;
 let journalState = null;
 let projectorState = null;
+let refreshBoardLinksModal = null;
 
 const SESSION_MODES = SESSION_MODE_META;
 
@@ -267,6 +269,7 @@ const hudSecondaryActions = document.getElementById('hud-secondary-actions');
 const btnHelp = document.getElementById('btn-help');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
+const btnChalkboardModal = document.getElementById('btn-chalkboard-modal');
 const btnDeskPreset = document.getElementById('btn-desk-preset');
 const btnMySeat = document.getElementById('btn-my-seat');
 const btnRaiseHand = document.getElementById('btn-raise-hand');
@@ -393,6 +396,8 @@ function syncBoardAndMonitor() {
       }
     }
   }
+
+  refreshBoardLinksModal?.();
 }
 
 function closeCameraPopover() {
@@ -680,20 +685,116 @@ try {
     }
   }
 
-  function openBoardLinksModal() {
-    if (!boardLinksModal || !boardLinksList) return;
+  function closeBoardLinksModal() {
+    if (boardLinksModal) boardLinksModal.hidden = true;
+    if (btnChalkboardModal) {
+      btnChalkboardModal.classList.remove('is-active');
+      btnChalkboardModal.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function renderBoardLinksModal() {
+    if (!boardLinksList) return;
+    const jState = journalState?.getState?.() || {};
+    const viewerRole = userProfile?.role || requestedRole;
+    const isTeacher = viewerRole === 'teacher';
+    const isBreak = sessionMode === 'break';
+    const isIndependent = sessionMode === 'independent';
+    const modeMeta = SESSION_MODES[sessionMode] || SESSION_MODES.lesson;
+    const dateLabel =
+      jState.date ||
+      new Date().toLocaleDateString('uk-UA', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+    const topicText =
+      jState.topic || activeSession?.topic || '11room • Онлайн-кабінет біології та екології';
+    const notesText = jState.notes ?? activeSession?.boardNotes ?? '';
     const links = (activeSession?.resources || []).filter((r) => r.onBoard);
+
     boardLinksList.innerHTML = '';
 
+    // 1. Стилізована панель зеленої дошки (дата, режим, тема, нотатки)
+    const sheet = document.createElement('div');
+    sheet.className = 'chalkboard-sheet';
+
+    const metaRow = document.createElement('div');
+    metaRow.className = 'chalkboard-sheet-meta';
+
+    const dateEl = document.createElement('span');
+    dateEl.className = 'chalkboard-sheet-date';
+    dateEl.textContent = `📅 ${dateLabel}`;
+
+    const badgesWrap = document.createElement('div');
+    badgesWrap.className = 'chalkboard-sheet-badges';
+
+    if (activeSession?.group) {
+      const groupPill = document.createElement('span');
+      groupPill.className = 'chalkboard-pill';
+      groupPill.textContent = activeSession.group;
+      badgesWrap.appendChild(groupPill);
+    }
+
+    const modePill = document.createElement('span');
+    modePill.className = `chalkboard-pill${isIndependent ? ' is-accent' : ''}`;
+    modePill.textContent = modeMeta.label;
+    badgesWrap.appendChild(modePill);
+
+    metaRow.append(dateEl, badgesWrap);
+    sheet.appendChild(metaRow);
+
+    if (isBreak) {
+      const breakTitle = document.createElement('div');
+      breakTitle.className = 'chalkboard-sheet-topic is-break';
+      breakTitle.textContent = '☕ Перерва у класі';
+
+      const breakDesc = document.createElement('div');
+      breakDesc.className = 'chalkboard-sheet-notes';
+      breakDesc.textContent =
+        'Відпочинок і спілкування у кабінеті. Навчальні матеріали та проєкційний екран тимчасово вимкнено.';
+
+      sheet.append(breakTitle, breakDesc);
+      boardLinksList.appendChild(sheet);
+      return;
+    }
+
+    const topicLabel = document.createElement('div');
+    topicLabel.className = 'chalkboard-sheet-kicker';
+    topicLabel.textContent = isIndependent ? 'САМОСТІЙНА РОБОТА' : 'ТЕМА УРОКУ';
+
+    const topicEl = document.createElement('div');
+    topicEl.className = 'chalkboard-sheet-topic';
+    topicEl.textContent = topicText;
+
+    const notesEl = document.createElement('div');
+    notesEl.className = `chalkboard-sheet-notes${notesText ? '' : ' is-muted'}`;
+    notesEl.textContent = notesText
+      ? `Нотатки: ${notesText}`
+      : 'Нотаток до уроку поки не додано.';
+
+    sheet.append(topicLabel, topicEl, notesEl);
+    boardLinksList.appendChild(sheet);
+
+    // 2. Посилання на матеріали, тести та Google Classroom
+    const sectionTitle = document.createElement('div');
+    sectionTitle.className = 'chalkboard-section-title';
+    sectionTitle.textContent =
+      isTeacher || isIndependent
+        ? 'Матеріали та завдання'
+        : 'Матеріали на дошці (основний показ вмикає вчитель)';
+    boardLinksList.appendChild(sectionTitle);
+
+    const classroomRow = document.createElement('div');
+    classroomRow.className = 'projector-res-row';
+    const crInfo = document.createElement('div');
+    crInfo.className = 'projector-res-info';
+    const crTitle = document.createElement('div');
+    crTitle.className = 'projector-res-title';
+    crTitle.textContent = '📘 Домашнє завдання в Classroom';
+    crInfo.appendChild(crTitle);
+
     if (activeSession?.classroomUrl) {
-      const crRow = document.createElement('div');
-      crRow.className = 'projector-res-row';
-      const crInfo = document.createElement('div');
-      crInfo.className = 'projector-res-info';
-      const crTitle = document.createElement('div');
-      crTitle.className = 'projector-res-title';
-      crTitle.textContent = '📘 Домашнє завдання в Classroom';
-      crInfo.appendChild(crTitle);
       const crBtn = document.createElement('a');
       crBtn.className = 'hud-btn is-active';
       crBtn.href = activeSession.classroomUrl;
@@ -701,9 +802,14 @@ try {
       crBtn.rel = 'noopener noreferrer';
       crBtn.style.textDecoration = 'none';
       crBtn.textContent = 'Відкрити ↗';
-      crRow.append(crInfo, crBtn);
-      boardLinksList.appendChild(crRow);
+      classroomRow.append(crInfo, crBtn);
+    } else {
+      const crMuted = document.createElement('span');
+      crMuted.className = 'chalkboard-lock-pill';
+      crMuted.textContent = 'Не додано';
+      classroomRow.append(crInfo, crMuted);
     }
+    boardLinksList.appendChild(classroomRow);
 
     if (!links.length) {
       const empty = document.createElement('div');
@@ -712,34 +818,78 @@ try {
       boardLinksList.appendChild(empty);
     } else {
       for (const res of links) {
+        const typeMeta = RESOURCE_TYPE_MAP[res.type] || RESOURCE_TYPE_MAP.link;
+        const isTest = res.type === 'test';
+        const canOpen = isTeacher || isIndependent || isTest;
+
         const row = document.createElement('div');
         row.className = 'projector-res-row';
+
         const info = document.createElement('div');
         info.className = 'projector-res-info';
         const titleEl = document.createElement('div');
         titleEl.className = 'projector-res-title';
-        titleEl.textContent = `${res.type === 'test' ? '📝' : '📎'} ${res.title}`;
+        titleEl.textContent = `${typeMeta.icon} ${res.title}`;
         info.appendChild(titleEl);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'hud-btn is-active';
-        btn.textContent = res.type === 'test' ? 'Відкрити тест' : 'Відкрити';
-        btn.addEventListener('click', () => {
-          boardLinksModal.hidden = true;
-          openResourceFromBoardOrModal(res);
-        });
-        row.append(info, btn);
+
+        if (res.note || typeMeta.label) {
+          const subEl = document.createElement('div');
+          subEl.className = 'chalkboard-res-sub';
+          subEl.textContent = res.note ? `${typeMeta.label} · ${res.note}` : typeMeta.label;
+          info.appendChild(subEl);
+        }
+
+        if (canOpen) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hud-btn is-active';
+          btn.textContent = isTest ? 'Відкрити тест' : isTeacher ? 'На екран' : 'Відкрити';
+          btn.addEventListener('click', () => {
+            closeBoardLinksModal();
+            openResourceFromBoardOrModal(res);
+          });
+          row.append(info, btn);
+        } else {
+          const lock = document.createElement('span');
+          lock.className = 'chalkboard-lock-pill';
+          lock.textContent = '🔒 Вмикає вчитель';
+          row.append(info, lock);
+        }
+
         boardLinksList.appendChild(row);
       }
     }
-    boardLinksModal.hidden = false;
   }
 
-  boardLinksClose?.addEventListener('click', () => {
-    if (boardLinksModal) boardLinksModal.hidden = true;
+  refreshBoardLinksModal = () => {
+    if (boardLinksModal && !boardLinksModal.hidden) {
+      renderBoardLinksModal();
+    }
+  };
+
+  function openBoardLinksModal() {
+    if (!boardLinksModal || !boardLinksList) return;
+    closeCameraPopover();
+    closeSessionModePopover();
+    closeMoreMenu();
+    renderBoardLinksModal();
+    boardLinksModal.hidden = false;
+    if (btnChalkboardModal) {
+      btnChalkboardModal.classList.add('is-active');
+      btnChalkboardModal.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  btnChalkboardModal?.addEventListener('click', () => {
+    if (boardLinksModal && !boardLinksModal.hidden) {
+      closeBoardLinksModal();
+    } else {
+      openBoardLinksModal();
+    }
   });
+  boardLinksClose?.addEventListener('click', closeBoardLinksModal);
   boardLinksModal?.addEventListener('click', (e) => {
-    if (e.target === boardLinksModal) boardLinksModal.hidden = true;
+    if (e.target === boardLinksModal) closeBoardLinksModal();
   });
 
   projectorState = initProjector({
@@ -847,6 +997,7 @@ try {
         openResourceFromBoardOrModal(region.resource);
       }
     },
+    onOpenBoardModal: openBoardLinksModal,
     onSeatSelect: (seat) => {
       if (seat.role === 'teacher' && userProfile?.role !== 'teacher') {
         return { ok: false, reason: 'Місце викладача недоступне' };
@@ -1307,7 +1458,7 @@ try {
       closeSessionModePopover();
       closeMoreMenu();
       if (boardLinksModal && !boardLinksModal.hidden) {
-        boardLinksModal.hidden = true;
+        closeBoardLinksModal();
         return;
       }
       if (helpModal && !helpModal.hidden) {

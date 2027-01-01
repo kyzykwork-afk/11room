@@ -1,4 +1,4 @@
-import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=50';
+import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=51';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -26,7 +26,7 @@ import {
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=50';
+} from './sessions.js?v=51';
 
 const doorStage = document.getElementById('door-stage');
 const doorLeaf = document.getElementById('door-leaf');
