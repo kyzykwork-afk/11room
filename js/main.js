@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=49';
-import { initControls } from './controls.js?v=49';
-import { initBoard } from './board.js?v=49';
-import { initJournal } from './journal.js?v=49';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=49';
-import { initNetwork } from './network.js?v=49';
-import { initProjector } from './projector.js?v=49';
+import { buildRoom } from './room.js?v=50';
+import { initControls } from './controls.js?v=50';
+import { initBoard } from './board.js?v=50';
+import { initJournal } from './journal.js?v=50';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=50';
+import { initNetwork } from './network.js?v=50';
+import { initProjector } from './projector.js?v=50';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -19,7 +19,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=49';
+} from './sessions.js?v=50';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -1213,6 +1213,7 @@ try {
       return;
     }
     closeCameraPopover();
+    closeMoreMenu();
     if (sessionModePopover) {
       sessionModePopover.hidden = !sessionModePopover.hidden;
     }
