@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=52';
-import { initControls } from './controls.js?v=52';
-import { initBoard } from './board.js?v=52';
-import { initJournal } from './journal.js?v=52';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=52';
-import { initNetwork } from './network.js?v=52';
-import { initProjector } from './projector.js?v=52';
+import { buildRoom } from './room.js?v=53';
+import { initControls } from './controls.js?v=53';
+import { initBoard } from './board.js?v=53';
+import { initJournal } from './journal.js?v=53';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=53';
+import { initNetwork } from './network.js?v=53';
+import { initProjector } from './projector.js?v=53';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -23,7 +23,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=52';
+} from './sessions.js?v=53';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -551,15 +551,26 @@ function isStealthTeacher() {
 function updateTeacherPresenceIndicator() {
   if (!hudTeacherPresence) return;
   const role = userProfile?.role || requestedRole;
-  const showForStudent = role === 'student' && (sessionMode === 'independent' || sessionMode === 'break');
+  const presence = getTeacherRoomPresence();
+  const isLessonAway =
+    role === 'student' &&
+    sessionMode === 'lesson' &&
+    activeSession?.status === 'active' &&
+    !presence.inRoom;
+  const showForStudent =
+    (role === 'student' && (sessionMode === 'independent' || sessionMode === 'break')) ||
+    isLessonAway;
   hudTeacherPresence.hidden = !showForStudent;
   if (!showForStudent) return;
 
-  const presence = getTeacherRoomPresence();
   hudTeacherPresence.classList.toggle('is-online', presence.inRoom);
-  hudTeacherPresence.textContent = presence.inRoom
-    ? '🟢 Вчитель у кімнаті'
-    : '⚪ Вчителя зараз немає';
+  if (isLessonAway) {
+    hudTeacherPresence.textContent = '🟡 Вчитель поза кабінетом · показ триває';
+  } else {
+    hudTeacherPresence.textContent = presence.inRoom
+      ? '🟢 Вчитель у кімнаті'
+      : '⚪ Вчителя зараз немає';
+  }
 }
 
 function syncClassroomLinks() {

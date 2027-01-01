@@ -10,10 +10,12 @@ import {
   findFavoriteByUrl,
   getFavorites,
   getResourceDomain,
+  getSessionRuntime,
   makeId,
+  saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=52';
+} from './sessions.js?v=53';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -384,6 +386,7 @@ export function initProjector({
     'journal-modal',
     'stand-modal',
     'session-gate-modal',
+    'end-lesson-modal',
     'board-links-modal',
     'help-modal'
   ];
@@ -396,6 +399,69 @@ export function initProjector({
     }
     return false;
   }
+
+  let cssVideoEl = null;
+  let lastSavedPlaybackAt = 0;
+
+  function getSavedPlayback(resourceId) {
+    const sessionId = getSession?.()?.id;
+    if (!sessionId || !resourceId) return null;
+    const rt = getSessionRuntime(sessionId);
+    const entry = rt?.playback?.[resourceId];
+    return entry && typeof entry === 'object' ? entry : null;
+  }
+
+  function persistPlayback(resourceId, { currentTime = 0, playing = false } = {}, force = false) {
+    const sessionId = getSession?.()?.id;
+    if (!sessionId || !resourceId) return;
+    const now = Date.now();
+    if (!force && now - lastSavedPlaybackAt < 1800) return;
+    lastSavedPlaybackAt = now;
+    const prevRt = getSessionRuntime(sessionId) || {};
+    const prevMap = prevRt.playback && typeof prevRt.playback === 'object' ? prevRt.playback : {};
+    saveSessionRuntime(sessionId, {
+      playback: {
+        ...prevMap,
+        [resourceId]: {
+          currentTime: Math.max(0, Number(currentTime) || 0),
+          playing: Boolean(playing),
+          updatedAt: now
+        }
+      }
+    });
+  }
+
+  function clearSavedPlayback(resourceId = null) {
+    const sessionId = getSession?.()?.id;
+    if (!sessionId) return;
+    const prevRt = getSessionRuntime(sessionId) || {};
+    const prevMap = prevRt.playback && typeof prevRt.playback === 'object' ? { ...prevRt.playback } : {};
+    if (resourceId) {
+      delete prevMap[resourceId];
+    }
+    saveSessionRuntime(sessionId, { playback: resourceId ? prevMap : {} });
+  }
+
+  window.addEventListener('message', (event) => {
+    if (!cssIframeEl || event.source !== cssIframeEl.contentWindow || !cssActiveResource) return;
+    if (typeof event.data !== 'string' || !event.data.startsWith('{')) return;
+    try {
+      const msg = JSON.parse(event.data);
+      if (msg?.event === 'infoDelivery' && msg.info) {
+        const prev = getSavedPlayback(cssActiveResource.id) || {};
+        const nextTime =
+          typeof msg.info.currentTime === 'number' ? msg.info.currentTime : prev.currentTime || 0;
+        const nextState =
+          typeof msg.info.playerState === 'number'
+            ? msg.info.playerState === 1 || msg.info.playerState === 3
+            : Boolean(prev.playing);
+        const stateChanged = typeof msg.info.playerState === 'number' && nextState !== Boolean(prev.playing);
+        persistPlayback(cssActiveResource.id, { currentTime: nextTime, playing: nextState }, stateChanged);
+      }
+    } catch {
+      // ігноруємо сторонні postMessage
+    }
+  });
 
   function applyScreenTexture(tex) {
     if (!projectionScreenMesh?.material) return;
@@ -592,6 +658,7 @@ export function initProjector({
     cssAlternatives = [];
     cssAltIndex = 0;
     cssIframeEl = null;
+    cssVideoEl = null;
     cssAltBtn.hidden = true;
     floatAltBtn.hidden = true;
     floatBar.hidden = true;
@@ -617,6 +684,16 @@ export function initProjector({
     }
 
     const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
+    const savedPlay = getSavedPlayback(resource.id);
+    const elapsedPlaySec =
+      savedPlay?.playing && savedPlay?.updatedAt
+        ? Math.max(0, (Date.now() - savedPlay.updatedAt) / 1000)
+        : 0;
+    const resumeSec = savedPlay
+      ? Math.max(0, Math.floor((savedPlay.currentTime || 0) + elapsedPlaySec))
+      : 0;
+    const shouldAutoplay = Boolean(savedPlay?.playing);
+
     const embed = resource.isLocalPdfBlob
       ? {
           kind: 'iframe',
@@ -625,7 +702,7 @@ export function initProjector({
           domain: 'локальний PDF',
           alternatives: []
         }
-      : buildResourceEmbed(resource);
+      : buildResourceEmbed(resource, { startSec: resumeSec, autoplay: shouldAutoplay });
     const isTeacher = getRole?.() === 'teacher';
 
     cssActiveResource = resource;
@@ -633,6 +710,7 @@ export function initProjector({
     cssAlternatives = Array.isArray(embed.alternatives) ? embed.alternatives : [];
     cssAltIndex = 0;
     cssIframeEl = null;
+    cssVideoEl = null;
     updateAltButtons();
 
     cssBadgeEl.textContent = `${typeMeta.icon} ${typeMeta.label}`;
@@ -685,6 +763,26 @@ export function initProjector({
         'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation allow-downloads'
       );
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      if (resource.type === 'youtube') {
+        iframe.addEventListener('load', () => {
+          try {
+            iframe.contentWindow?.postMessage(
+              JSON.stringify({ event: 'listening', id: resource.id }),
+              '*'
+            );
+            iframe.contentWindow?.postMessage(
+              JSON.stringify({
+                event: 'command',
+                func: 'addEventListener',
+                args: ['onStateChange']
+              }),
+              '*'
+            );
+          } catch {
+            // ігноруємо
+          }
+        });
+      }
       cssIframeEl = iframe;
       cssBody.appendChild(iframe);
     } else if (embed.kind === 'video' && embed.src) {
@@ -693,6 +791,24 @@ export function initProjector({
       video.src = embed.src;
       video.controls = true;
       video.playsInline = true;
+      video.addEventListener('loadedmetadata', () => {
+        if (resumeSec > 1 && Number.isFinite(video.duration)) {
+          video.currentTime = Math.min(resumeSec, Math.max(0, video.duration - 1));
+        }
+        if (shouldAutoplay) {
+          video.play().catch(() => {});
+        }
+      });
+      video.addEventListener('play', () => {
+        persistPlayback(resource.id, { currentTime: video.currentTime, playing: true }, true);
+      });
+      video.addEventListener('pause', () => {
+        persistPlayback(resource.id, { currentTime: video.currentTime, playing: false }, true);
+      });
+      video.addEventListener('timeupdate', () => {
+        persistPlayback(resource.id, { currentTime: video.currentTime, playing: !video.paused }, false);
+      });
+      cssVideoEl = video;
       cssBody.appendChild(video);
     } else {
       const fallback = document.createElement('div');
@@ -1207,6 +1323,7 @@ export function initProjector({
 
   function stopAllForClass() {
     const session = getSession?.();
+    clearSavedPlayback(session?.activeResourceId || currentResource?.id || null);
     if (session && session.activeResourceId) {
       const updated = setSessionActiveResource(session.id, null);
       if (updated) onSessionChange?.(updated);
@@ -1762,6 +1879,9 @@ export function initProjector({
       cssRenderer.domElement.classList.remove('is-screen-2d');
       floatBar.hidden = true;
       return;
+    }
+    if (!cssCardEl.parentNode) {
+      cssRenderer.render(cssScene, camera);
     }
     updateCss3dInteractivity();
     if (cssDisplayMode === 'expanded') {

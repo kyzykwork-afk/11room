@@ -1,4 +1,4 @@
-import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=52';
+import { initAvatarEditor, loadSavedProfile } from './avatars.js?v=53';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -28,7 +28,7 @@ import {
   subscribeSync,
   updateFavorite,
   updateSession
-} from './sessions.js?v=52';
+} from './sessions.js?v=53';
 
 const DOOR_OPEN_SESSION_KEY = '11room_teacher_door_open';
 

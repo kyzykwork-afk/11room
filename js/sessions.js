@@ -232,7 +232,7 @@ export function buildGoogleDriveEmbedAlternatives(rawUrl) {
     : [slidesOpt, driveOpt];
 }
 
-export function buildResourceEmbed(resource) {
+export function buildResourceEmbed(resource, { startSec = 0, autoplay = false } = {}) {
   if (!resource) return { kind: 'link', src: '', fallbackUrl: '', domain: '', alternatives: [] };
   const rawUrl = (resource.url || '').trim();
   const domain = getResourceDomain(rawUrl);
@@ -240,9 +240,23 @@ export function buildResourceEmbed(resource) {
   if (resource.type === 'youtube') {
     const ytId = extractYouTubeId(rawUrl);
     if (ytId) {
+      const params = new URLSearchParams({
+        rel: '0',
+        playsinline: '1',
+        enablejsapi: '1'
+      });
+      if (startSec > 1) {
+        params.set('start', String(Math.floor(startSec)));
+      }
+      if (autoplay) {
+        params.set('autoplay', '1');
+      }
+      if (typeof window !== 'undefined' && /^https?:/i.test(window.location?.origin || '')) {
+        params.set('origin', window.location.origin);
+      }
       return {
         kind: 'iframe',
-        src: `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?rel=0`,
+        src: `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?${params.toString()}`,
         fallbackUrl: rawUrl,
         domain,
         alternatives: []
