@@ -229,6 +229,19 @@ export function initControls(
     return THREE.MathUtils.clamp(fitDeg, minFov, maxFov);
   }
 
+  function getBoardCameraDistance() {
+    const { size } = getObjectFrameData(projectionScreenMesh, false);
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(DEFAULT_FOV * 0.5));
+    const aspect = Math.max(0.36, camera.aspect || 1);
+    const isPortrait = aspect < 1.0;
+    const isCompactLandscape = window.innerHeight <= 540 && aspect >= 1.2;
+    const hMargin = isPortrait ? 0.72 : (isCompactLandscape ? 0.72 : 0.75);
+    const wMargin = isPortrait ? 0.90 : 0.86;
+    const distForH = (size.y * 0.5) / (tanHalf * hMargin);
+    const distForW = (size.x * 0.5) / (tanHalf * aspect * wMargin);
+    return THREE.MathUtils.clamp(Math.max(distForH, distForW), 1.32, 3.6);
+  }
+
   const walkState = {
     active: false,
     x: -1.12,
@@ -350,7 +363,8 @@ export function initControls(
       activeSeat = null;
       updateBadge(DEFAULT_BADGE);
       const { center } = getObjectFrameData(projectionScreenMesh, false);
-      const boardPos = clampRoomPos(new THREE.Vector3(center.x, center.y, center.z + 1.82));
+      const dist = getBoardCameraDistance();
+      const boardPos = clampRoomPos(new THREE.Vector3(center.x, center.y, center.z + dist));
       startTransition(boardPos, center, false, false, true);
     } else {
       activeSeat = null;
@@ -952,6 +966,14 @@ export function initControls(
     showToast,
     setTargetFov,
     focusProjectionScreen,
+    handleResize() {
+      if (activePreset === 'board') {
+        const { center } = getObjectFrameData(projectionScreenMesh, false);
+        const dist = getBoardCameraDistance();
+        const boardPos = clampRoomPos(new THREE.Vector3(center.x, center.y, center.z + dist));
+        startTransition(boardPos, center, false, false, true);
+      }
+    },
     update(delta) {
       // Плавне оптичне масштабування (FOV)
       if (Math.abs(camera.fov - targetFov) > 0.05) {

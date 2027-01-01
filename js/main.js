@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=47';
-import { initControls } from './controls.js?v=47';
-import { initBoard } from './board.js?v=47';
-import { initJournal } from './journal.js?v=47';
-import { initAvatars, loadSavedProfile } from './avatars.js?v=47';
-import { initNetwork } from './network.js?v=47';
-import { initProjector } from './projector.js?v=47';
+import { buildRoom } from './room.js?v=48';
+import { initControls } from './controls.js?v=48';
+import { initBoard } from './board.js?v=48';
+import { initJournal } from './journal.js?v=48';
+import { initAvatars, loadSavedProfile } from './avatars.js?v=48';
+import { initNetwork } from './network.js?v=48';
+import { initProjector } from './projector.js?v=48';
 import {
   SESSION_MODE_META,
   formatDateTimeUk,
@@ -19,7 +19,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=47';
+} from './sessions.js?v=48';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -260,6 +260,8 @@ const btnStudentConsole = document.getElementById('btn-student-console');
 const btnDemoStudents = document.getElementById('btn-demo-students');
 const hudTeacherPresence = document.getElementById('hud-teacher-presence');
 const stealthBadge = document.getElementById('stealth-badge');
+const hudRoot = document.getElementById('hud');
+const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnHelp = document.getElementById('btn-help');
 const helpModal = document.getElementById('help-modal');
 const helpModalClose = document.getElementById('help-modal-close');
@@ -552,6 +554,9 @@ function updateHudControls() {
       ? (isTeacher ? '🪑 Сісти за стіл' : '🪑 Сісти за парту')
       : '🚶 Ходити по кабінету';
   }
+
+  const isBoardMode = controlsState?.getActivePreset?.() === 'board';
+  hudRoot?.classList.toggle('is-board-mode', isBoardMode);
 }
 
 function applyUserSeat(seat) {
@@ -895,6 +900,7 @@ try {
       return false;
     },
     onPresetChange: () => {
+      updateHudControls();
       projectorState?.updateCss3dInteractivity?.();
     },
     onViewModeChange: (viewMode) => {
@@ -1345,12 +1351,62 @@ try {
   if (badge) badge.textContent = `Помилка: ${err?.message || err}`;
 }
 
+function getFullscreenEl() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function updateFullscreenBtn() {
+  if (!btnFullscreen) return;
+  const active = Boolean(getFullscreenEl());
+  btnFullscreen.classList.toggle('is-active', active);
+  btnFullscreen.setAttribute('aria-pressed', String(active));
+  btnFullscreen.innerHTML = `${active ? '🗗' : '⛶'}<span class="hud-fs-text"> ${active ? 'Звичайний' : 'Весь екран'}</span>`;
+  btnFullscreen.title = active
+    ? 'Вийти з повноекранного режиму'
+    : 'Розгорнути на весь екран (сховати панелі браузера)';
+}
+
+async function toggleFullscreen() {
+  const docEl = document.documentElement;
+  const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+  if (!reqFs) {
+    controlsState?.showToast?.('Щоб приховати панель на iPhone, додайте сайт «На Початковий екран»');
+    return;
+  }
+  try {
+    if (getFullscreenEl()) {
+      const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+      await exitFs?.call(document);
+    } else if (docEl.requestFullscreen) {
+      await docEl.requestFullscreen({ navigationUI: 'hide' });
+    } else {
+      await docEl.webkitRequestFullscreen();
+    }
+  } catch {
+    controlsState?.showToast?.('Браузер не дозволив повноекранний режим');
+  } finally {
+    updateFullscreenBtn();
+  }
+}
+
+btnFullscreen?.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', () => {
+  updateFullscreenBtn();
+  onWindowResize();
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  updateFullscreenBtn();
+  onWindowResize();
+});
+updateFullscreenBtn();
+
 function onWindowResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   projectorState?.resize?.(window.innerWidth, window.innerHeight);
+  controlsState?.handleResize?.();
 }
 
 window.addEventListener('resize', onWindowResize);

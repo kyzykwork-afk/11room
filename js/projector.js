@@ -13,7 +13,7 @@ import {
   makeId,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=47';
+} from './sessions.js?v=48';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1787,6 +1787,9 @@ export function initProjector({
     const isScreen2D = Boolean(isScreenPresetActive?.());
     cssRenderer.domElement.classList.toggle('is-screen-2d', isScreen2D);
 
+    let barTargetX = null;
+    let barTargetY = null;
+
     if (isScreen2D) {
       projTL.copy(screenCornerTL).project(camera);
       projBR.copy(screenCornerBR).project(camera);
@@ -1800,6 +1803,8 @@ export function initProjector({
       cssCardEl.style.top = `${Math.round(y1)}px`;
       cssCardEl.style.width = `${boxW}px`;
       cssCardEl.style.height = `${boxH}px`;
+      barTargetX = (x1 + x2) * 0.5;
+      barTargetY = y1;
       updateCss3dInteractivity();
     } else {
       cssCardEl.style.left = '';
@@ -1811,16 +1816,25 @@ export function initProjector({
     }
 
     // Проєктуємо 2D-панель керування над верхнім краєм 3D-екрана
-    screenProjVec.copy(screenTopWorldPos).project(camera);
-    if (screenProjVec.z >= -1 && screenProjVec.z <= 1) {
-      const rawX = (screenProjVec.x * 0.5 + 0.5) * window.innerWidth;
-      const rawY = (-screenProjVec.y * 0.5 + 0.5) * window.innerHeight;
-      const px = Math.min(Math.max(rawX, 130), window.innerWidth - 130);
-      const py = Math.min(Math.max(rawY - 6, 56), window.innerHeight - 60);
+    const isPortraitPhone = window.innerWidth <= 640 && window.innerHeight > window.innerWidth;
+    const minBarY = isPortraitPhone ? 84 : 42;
+    if (barTargetX !== null && barTargetY !== null) {
+      const px = Math.min(Math.max(barTargetX, 130), window.innerWidth - 130);
+      const py = Math.min(Math.max(barTargetY - 6, minBarY), window.innerHeight - 60);
       floatBar.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
       floatBar.hidden = false;
     } else {
-      floatBar.hidden = true;
+      screenProjVec.copy(screenTopWorldPos).project(camera);
+      if (screenProjVec.z >= -1 && screenProjVec.z <= 1) {
+        const rawX = (screenProjVec.x * 0.5 + 0.5) * window.innerWidth;
+        const rawY = (-screenProjVec.y * 0.5 + 0.5) * window.innerHeight;
+        const px = Math.min(Math.max(rawX, 130), window.innerWidth - 130);
+        const py = Math.min(Math.max(rawY - 6, minBarY), window.innerHeight - 60);
+        floatBar.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        floatBar.hidden = false;
+      } else {
+        floatBar.hidden = true;
+      }
     }
   }
 

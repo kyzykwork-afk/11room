@@ -173,21 +173,59 @@ body > canvas {
 }
 
 #hud.is-collapsed .hud-badge,
-#hud.is-collapsed .hud-bottom-wrap {
+#hud.is-collapsed .hud-bottom-wrap,
+#hud.is-collapsed .hud-bottom,
+#hud.is-collapsed .hud-zoom,
+#hud.is-collapsed .camera-popover {
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 860px) {
+  .hud-fs-text {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .hud-top {
+    align-items: center;
+    gap: 6px;
+  }
+
+  .hud-top-left {
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 44vw;
+  }
+
   .hud-badge {
     font-size: 11px;
     padding: 5px 9px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hud-top-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+    gap: 4px;
+  }
+
+  .hud-top-actions::-webkit-scrollbar {
+    display: none;
   }
 
   .hud-toggle {
-    padding: 5px 9px;
+    padding: 5px 8px;
     font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .hud-bottom-row {
@@ -1705,4 +1743,161 @@ body > canvas {
 .mode-opt-btn {
   width: 100%;
   text-align: left;
+}
+
+/* ==================== БОКОВЕ РОЗМІЩЕННЯ КНОПОК ТА АВТОПРИХОВУВАННЯ В РЕЖИМІ «ЕКРАН» ==================== */
+
+#hud.is-board-mode .hud-badge,
+#hud.is-board-mode .hud-presence-pill,
+#hud.is-board-mode .hud-stealth-pill,
+#hud.is-board-mode #btn-demo-students,
+#hud.is-board-mode #btn-help,
+#hud.is-board-mode #btn-classroom-link {
+  display: none !important;
+}
+
+@media (max-width: 960px), (max-height: 560px) {
+  #hud.is-board-mode #btn-teacher-console,
+  #hud.is-board-mode #btn-student-console {
+    display: none !important;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  #hud.is-board-mode #btn-session-mode,
+  #hud.is-board-mode #session-mode-popover {
+    display: none !important;
+  }
+}
+
+/* Для ПК та горизонтального режиму смартфонів — переносимо навігацію і зум на лівий і правий краї */
+@media (min-width: 641px), (orientation: landscape) {
+  .hud-top-actions {
+    flex-wrap: nowrap;
+    gap: 5px;
+    margin-left: auto;
+  }
+
+  .hud-bottom {
+    position: fixed;
+    left: max(10px, env(safe-area-inset-left));
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 5px;
+    z-index: 26;
+  }
+
+  .hud-bottom .hud-btn {
+    text-align: left;
+    padding: 7px 11px;
+  }
+
+  .hud-zoom {
+    position: fixed;
+    right: max(10px, env(safe-area-inset-right));
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column-reverse;
+    gap: 4px;
+    padding: 5px;
+    z-index: 26;
+  }
+
+  .hud-zoom-btn {
+    width: 100%;
+    min-width: 36px;
+    text-align: center;
+  }
+
+  .camera-popover {
+    position: fixed;
+    left: calc(max(10px, env(safe-area-inset-left)) + 122px);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 30;
+  }
+
+  #hud.is-collapsed .hud-bottom,
+  #hud.is-collapsed .hud-zoom,
+  #hud.is-collapsed .camera-popover {
+    transform: translateY(-50%) scale(0.96);
+  }
+}
+
+/* Компактний горизонтальний режим смартфона (низький екран) */
+@media (max-height: 540px) and (orientation: landscape) {
+  #hud {
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  .hud-badge {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .hud-toggle {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  #btn-classroom-link,
+  #btn-demo-students,
+  #btn-help {
+    display: none !important;
+  }
+
+  .hud-bottom {
+    left: max(8px, env(safe-area-inset-left));
+    padding: 4px;
+    gap: 3px;
+  }
+
+  .hud-bottom .hud-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+
+  .hud-zoom {
+    right: max(8px, env(safe-area-inset-right));
+    padding: 4px;
+    gap: 3px;
+  }
+
+  .hud-zoom-btn {
+    padding: 5px 6px;
+    font-size: 11.5px;
+    min-width: 30px;
+  }
+
+  .camera-popover {
+    left: calc(max(8px, env(safe-area-inset-left)) + 98px);
+    max-height: 82dvh;
+    overflow-y: auto;
+  }
+
+  .walk-joystick {
+    left: calc(max(8px, env(safe-area-inset-left)) + 98px);
+    bottom: 10px;
+    width: 80px;
+    height: 80px;
+  }
+
+  .css3d-float-bar {
+    padding: 3px 6px 3px 9px;
+    gap: 4px;
+    max-width: min(72vw, 380px);
+  }
+
+  .css3d-float-title {
+    max-width: 110px;
+    font-size: 11px;
+  }
+
+  .css3d-float-bar .hud-btn {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
 }
