@@ -22,6 +22,12 @@ export const TEACHER_EMAIL_ALLOWLIST = [
   'kyzykdmitriy@gmail.com'
 ];
 
+/**
+ * Публічна адреса Cloudflare Worker (проксі до Cloudflare Realtime SFU/TURN).
+ * НЕ містить жодних секретів — ключі зберігаються лише у Secrets самого Worker.
+ */
+export const SFU_WORKER_URL = 'https://11room-sfu.kyzykdmitriy.workers.dev';
+
 export function isTeacherEmail(email) {
   const clean = String(email || '').trim().toLowerCase();
   return Boolean(clean) && TEACHER_EMAIL_ALLOWLIST.some((e) => e.toLowerCase() === clean);

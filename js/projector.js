@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=60';
+} from './sessions.js?v=61';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -437,7 +437,9 @@ export function initProjector({
     }
   }
 
-  let lastRemoteSeekAt = 0;
+  let lastAppliedPlayState = null;
+  let lastAppliedTime = null;
+  let lastAppliedResId = null;
   function applyRemotePlayback(resourceId, entry) {
     if (!entry || typeof entry !== 'object' || getRole?.() === 'teacher') return;
     const sessionId = getSession?.()?.id;
@@ -452,18 +454,27 @@ export function initProjector({
     });
     if (!cssIframeEl || !cssActiveResource || cssActiveResource.id !== resourceId) return;
     if (!/youtube\.com\/embed\//i.test(cssIframeEl.src || '')) return;
+
     const elapsed = entry.playing && entry.updatedAt ? Math.max(0, (Date.now() - entry.updatedAt) / 1000) : 0;
     const expectedSec = Math.max(0, (Number(entry.currentTime) || 0) + elapsed);
-    const now = Date.now();
+    const resChanged = lastAppliedResId !== resourceId;
+    const stateChanged = lastAppliedPlayState !== Boolean(entry.playing);
+    const bigJump = lastAppliedTime !== null && Math.abs(expectedSec - lastAppliedTime) > 6;
+
+    lastAppliedResId = resourceId;
+    lastAppliedPlayState = Boolean(entry.playing);
+    lastAppliedTime = expectedSec;
+
+    if (!resChanged && !stateChanged && !bigJump) return;
+
     try {
+      if (resChanged || bigJump) {
+        cssIframeEl.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [expectedSec, true] }),
+          '*'
+        );
+      }
       if (entry.playing) {
-        if (now - lastRemoteSeekAt > 3500) {
-          lastRemoteSeekAt = now;
-          cssIframeEl.contentWindow?.postMessage(
-            JSON.stringify({ event: 'command', func: 'seekTo', args: [expectedSec, true] }),
-            '*'
-          );
-        }
         cssIframeEl.contentWindow?.postMessage(
           JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
           '*'

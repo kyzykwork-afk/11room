@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=60';
-import { initControls } from './controls.js?v=60';
-import { initBoard } from './board.js?v=60';
-import { initJournal } from './journal.js?v=60';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=60';
+import { buildRoom } from './room.js?v=61';
+import { initControls } from './controls.js?v=61';
+import { initBoard } from './board.js?v=61';
+import { initJournal } from './journal.js?v=61';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=61';
 import {
   deleteCloudSession,
+  getAuthIdToken,
   initNetwork,
   isFirebaseEnabled,
   loadCloudUserProfile,
@@ -14,11 +15,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=60';
-import { initProjector } from './projector.js?v=60';
-import { initTextbooks } from './books.js?v=60';
-import { initWebRtc } from './webrtc.js?v=60';
-import { isTeacherEmail } from './firebase-config.js?v=60';
+} from './network.js?v=61';
+import { initProjector } from './projector.js?v=61';
+import { initTextbooks } from './books.js?v=61';
+import { initWebRtc } from './webrtc.js?v=61';
+import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=61';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -37,7 +38,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=60';
+} from './sessions.js?v=61';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -1600,6 +1601,8 @@ try {
     isStealth: () => isStealthTeacher(),
     getSpeakingUid: () => speakingUid,
     isConnected: () => Boolean(networkState?.isConnected?.()),
+    sfuWorkerUrl: isCloudMode ? SFU_WORKER_URL : '',
+    getIdToken: () => getAuthIdToken(),
     sendSignal: (toUid, payload) => networkState?.sendWebRtcSignal?.(toUid, payload),
     publishVoiceState: (st) => networkState?.publishVoiceState?.(st),
     publishScreenShareMeta: (meta) => networkState?.publishScreenShareMeta?.(meta),

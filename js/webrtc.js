@@ -25,6 +25,8 @@ export function initWebRtc({
   isStealth = () => false,
   getSpeakingUid = () => null,
   isConnected = () => false,
+  sfuWorkerUrl = '',
+  getIdToken = async () => null,
   sendSignal = async () => false,
   publishVoiceState = async () => false,
   publishScreenShareMeta = async () => false,
@@ -33,6 +35,77 @@ export function initWebRtc({
   onStateChange = () => {},
   showToast = () => {}
 } = {}) {
+  const cleanWorkerUrl = String(sfuWorkerUrl || '').trim().replace(/\/+$/, '');
+  let cachedIceConfig = null;
+  let cachedIceExp = 0;
+  let sfuHealth = null;
+  let sfuHealthCheckedAt = 0;
+
+  let sfuPushPc = null;
+  let sfuPushSessionId = null;
+  let sfuPushTrackNames = [];
+  let sfuPullPc = null;
+  let sfuPullSessionId = null;
+
+  async function sfuFetch(path, { method = 'GET', body = undefined, requireAuth = true } = {}) {
+    if (!cleanWorkerUrl) throw new Error('SFU worker URL not configured');
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (requireAuth) {
+      const token = await getIdToken?.();
+      if (!token) throw new Error('Missing Firebase Auth ID token');
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const init = { method, headers };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    return fetch(`${cleanWorkerUrl}${path}`, init);
+  }
+
+  async function checkSfuHealth() {
+    if (!cleanWorkerUrl) return { ok: false, sfuConfigured: false, turnConfigured: false };
+    const now = Date.now();
+    if (sfuHealth && now - sfuHealthCheckedAt < 60000) return sfuHealth;
+    try {
+      const res = await sfuFetch('/health', { method: 'GET', requireAuth: false });
+      const text = await res.text();
+      if (!res.ok || !text.startsWith('{')) {
+        sfuHealth = { ok: false, sfuConfigured: false, turnConfigured: false };
+      } else {
+        sfuHealth = JSON.parse(text);
+      }
+    } catch {
+      sfuHealth = { ok: false, sfuConfigured: false, turnConfigured: false };
+    }
+    sfuHealthCheckedAt = now;
+    return sfuHealth;
+  }
+
+  async function getRtcConfig() {
+    const now = Date.now();
+    if (cachedIceConfig && now < cachedIceExp) return cachedIceConfig;
+    if (cleanWorkerUrl) {
+      try {
+        const health = await checkSfuHealth();
+        if (health?.ok && health?.turnConfigured) {
+          const res = await sfuFetch('/ice', { method: 'GET', requireAuth: true });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data?.iceServers) && data.iceServers.length) {
+              cachedIceConfig = { iceServers: data.iceServers };
+              cachedIceExp = now + 30 * 60 * 1000;
+              return cachedIceConfig;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('CF TURN fetch failed, falling back to STUN/OpenRelay:', err?.message || err);
+      }
+    }
+    cachedIceConfig = RTC_CONFIG;
+    cachedIceExp = now + 2 * 60 * 1000;
+    return cachedIceConfig;
+  }
+
   let micOn = false;
   let micStream = null;
   let micBusy = false;
@@ -151,7 +224,7 @@ export function initWebRtc({
     const prev = voiceSenders.get(toUid);
     if (prev) closePeerRecord(prev);
 
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection(await getRtcConfig());
     const rec = { pc, pendingIce: [], remoteDescSet: false };
     voiceSenders.set(toUid, rec);
 
@@ -206,7 +279,7 @@ export function initWebRtc({
     const prev = screenSenders.get(toUid);
     if (prev) closePeerRecord(prev);
 
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection(await getRtcConfig());
     const rec = { pc, pendingIce: [], remoteDescSet: false };
     screenSenders.set(toUid, rec);
 
@@ -277,7 +350,7 @@ export function initWebRtc({
         const prev = voiceReceivers.get(fromUid);
         if (prev) closePeerRecord(prev);
 
-        const pc = new RTCPeerConnection(RTC_CONFIG);
+        const pc = new RTCPeerConnection(await getRtcConfig());
         const rec = { pc, pendingIce: [], remoteDescSet: false };
         voiceReceivers.set(fromUid, rec);
 
@@ -367,7 +440,7 @@ export function initWebRtc({
       if (msg.type === 'offer' && msg.sdp && getRole?.() !== 'teacher') {
         closeScreenReceiver();
         activeRemoteScreenSender = fromUid;
-        const pc = new RTCPeerConnection(RTC_CONFIG);
+        const pc = new RTCPeerConnection(await getRtcConfig());
         const rec = { pc, pendingIce: [], remoteDescSet: false };
         screenReceiver = rec;
 
@@ -542,6 +615,193 @@ export function initWebRtc({
     return setMicEnabled(!micOn);
   }
 
+  async function closeSfuPush() {
+    if (sfuPushSessionId && sfuPushTrackNames.length && cleanWorkerUrl) {
+      try {
+        await sfuFetch(`/sfu/sessions/${encodeURIComponent(sfuPushSessionId)}/tracks/close`, {
+          method: 'PUT',
+          body: {
+            tracks: sfuPushTrackNames.map((trackName) => ({ mid: undefined, trackName })),
+            force: true
+          }
+        });
+      } catch {
+        // ігноруємо
+      }
+    }
+    if (sfuPushPc) {
+      try {
+        sfuPushPc.close();
+      } catch {
+        // ігноруємо
+      }
+      sfuPushPc = null;
+    }
+    sfuPushSessionId = null;
+    sfuPushTrackNames = [];
+  }
+
+  async function closeSfuPull() {
+    if (sfuPullPc) {
+      try {
+        sfuPullPc.close();
+      } catch {
+        // ігноруємо
+      }
+      sfuPullPc = null;
+    }
+    sfuPullSessionId = null;
+  }
+
+  async function startSfuScreenShare(stream, title) {
+    const health = await checkSfuHealth();
+    if (!health?.ok || !health?.sfuConfigured) return false;
+
+    const videoTrack = stream.getVideoTracks()[0];
+    if (videoTrack && typeof videoTrack.applyConstraints === 'function') {
+      await videoTrack
+        .applyConstraints({
+          width: { max: 1280 },
+          height: { max: 720 },
+          frameRate: { max: 20 }
+        })
+        .catch(() => {});
+    }
+
+    const iceCfg = await getRtcConfig();
+    const newSessRes = await sfuFetch('/sfu/sessions/new', { method: 'POST', body: {} });
+    if (!newSessRes.ok) {
+      throw new Error(`SFU session/new failed: ${newSessRes.status}`);
+    }
+    const newSessData = await newSessRes.json();
+    const sessionId = newSessData?.sessionId;
+    if (!sessionId) throw new Error('SFU missing sessionId');
+
+    const pc = new RTCPeerConnection(iceCfg);
+    sfuPushPc = pc;
+    sfuPushSessionId = sessionId;
+
+    const stamp = Date.now().toString(36);
+    const trackDefs = [];
+    stream.getTracks().forEach((track, idx) => {
+      const transceiver = pc.addTransceiver(track, { direction: 'sendonly' });
+      const trackName = `screen_${track.kind}_${stamp}_${idx}`;
+      trackDefs.push({
+        location: 'local',
+        mid: transceiver.mid,
+        trackName
+      });
+    });
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+
+    // Оновлюємо mid після setLocalDescription
+    const transceivers = pc.getTransceivers();
+    const tracksPayload = trackDefs.map((td, idx) => ({
+      location: 'local',
+      mid: transceivers[idx]?.mid ?? td.mid,
+      trackName: td.trackName
+    }));
+
+    const pushRes = await sfuFetch(`/sfu/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+      method: 'POST',
+      body: {
+        sessionDescription: {
+          type: pc.localDescription.type,
+          sdp: pc.localDescription.sdp
+        },
+        tracks: tracksPayload
+      }
+    });
+    if (!pushRes.ok) {
+      await closeSfuPush();
+      throw new Error(`SFU push tracks failed: ${pushRes.status}`);
+    }
+    const pushData = await pushRes.json();
+    if (!pushData?.sessionDescription?.sdp) {
+      await closeSfuPush();
+      throw new Error('SFU push missing SDP answer');
+    }
+    await pc.setRemoteDescription(pushData.sessionDescription);
+
+    sfuPushTrackNames = tracksPayload.map((t) => t.trackName);
+    await publishScreenShareMeta({
+      active: true,
+      mode: 'sfu',
+      sfuSessionId: sessionId,
+      trackNames: sfuPushTrackNames,
+      title
+    });
+    return true;
+  }
+
+  async function pullSfuScreenShare(meta) {
+    if (!meta?.sfuSessionId || !Array.isArray(meta.trackNames) || !meta.trackNames.length) return;
+    if (sfuPullSessionId === meta.sfuSessionId && sfuPullPc) return;
+    await closeSfuPull();
+
+    const health = await checkSfuHealth();
+    if (!health?.ok || !health?.sfuConfigured) return;
+
+    try {
+      const iceCfg = await getRtcConfig();
+      const newSessRes = await sfuFetch('/sfu/sessions/new', { method: 'POST', body: {} });
+      if (!newSessRes.ok) return;
+      const newSessData = await newSessRes.json();
+      const pullSessId = newSessData?.sessionId;
+      if (!pullSessId) return;
+
+      const pc = new RTCPeerConnection(iceCfg);
+      sfuPullPc = pc;
+      sfuPullSessionId = meta.sfuSessionId;
+      activeRemoteScreenSender = meta.senderUid || 'sfu';
+
+      const combinedStream = new MediaStream();
+      pc.ontrack = (ev) => {
+        if (ev.track) {
+          combinedStream.addTrack(ev.track);
+          onRemoteScreenStream?.(combinedStream, { title: meta.title || 'Екран викладача' });
+        }
+      };
+
+      const pullRes = await sfuFetch(`/sfu/sessions/${encodeURIComponent(pullSessId)}/tracks/new`, {
+        method: 'POST',
+        body: {
+          tracks: meta.trackNames.map((trackName) => ({
+            location: 'remote',
+            sessionId: meta.sfuSessionId,
+            trackName
+          }))
+        }
+      });
+      if (!pullRes.ok) {
+        await closeSfuPull();
+        return;
+      }
+      const pullData = await pullRes.json();
+      if (!pullData?.sessionDescription?.sdp) {
+        await closeSfuPull();
+        return;
+      }
+      await pc.setRemoteDescription(pullData.sessionDescription);
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await sfuFetch(`/sfu/sessions/${encodeURIComponent(pullSessId)}/renegotiate`, {
+        method: 'PUT',
+        body: {
+          sessionDescription: {
+            type: pc.localDescription.type,
+            sdp: pc.localDescription.sdp
+          }
+        }
+      });
+    } catch (err) {
+      console.warn('SFU screen pull error:', err?.message || err);
+      await closeSfuPull();
+    }
+  }
+
   async function startScreenShare(stream, title = 'Екран викладача') {
     if (!stream || getRole?.() !== 'teacher') return;
     localScreenStream = stream;
@@ -550,11 +810,29 @@ export function initWebRtc({
       onStateChange(getSnapshot());
       return;
     }
-    await publishScreenShareMeta({ active: true, title: localScreenTitle });
-    const myUid = getMyUid?.();
-    for (const uid of onlineUids) {
-      if (uid !== myUid) {
-        createAndSendScreenOffer(uid);
+
+    // Спочатку пробуємо Cloudflare Realtime SFU (1 потік -> до 30+ учнів без лагів)
+    let usedSfu = false;
+    if (cleanWorkerUrl) {
+      try {
+        usedSfu = await startSfuScreenShare(stream, localScreenTitle);
+        if (usedSfu) {
+          showToast('📺 Трансляцію запущено через SFU (до 30+ учнів)');
+        }
+      } catch (err) {
+        console.warn('SFU screen share failed, falling back to P2P:', err?.message || err);
+        await closeSfuPush();
+        usedSfu = false;
+      }
+    }
+
+    if (!usedSfu) {
+      await publishScreenShareMeta({ active: true, mode: 'p2p', title: localScreenTitle });
+      const myUid = getMyUid?.();
+      for (const uid of onlineUids) {
+        if (uid !== myUid) {
+          createAndSendScreenOffer(uid);
+        }
       }
     }
     onStateChange(getSnapshot());
@@ -563,6 +841,7 @@ export function initWebRtc({
   async function stopScreenShare() {
     const hadLocal = Boolean(localScreenStream);
     localScreenStream = null;
+    await closeSfuPush();
     for (const [uid, rec] of screenSenders.entries()) {
       closePeerRecord(rec);
       if (isConnected?.()) {
@@ -571,7 +850,7 @@ export function initWebRtc({
     }
     screenSenders.clear();
     if (hadLocal && isConnected?.() && getRole?.() === 'teacher') {
-      await publishScreenShareMeta({ active: false, title: '' });
+      await publishScreenShareMeta({ active: false, mode: 'p2p', title: '' });
     }
     onStateChange(getSnapshot());
   }
@@ -579,6 +858,10 @@ export function initWebRtc({
   function requestRemoteScreenIfActive() {
     if (!isConnected?.() || getRole?.() === 'teacher') return;
     const myUid = getMyUid?.();
+    if (screenShareMeta?.active && screenShareMeta.mode === 'sfu') {
+      pullSfuScreenShare(screenShareMeta);
+      return;
+    }
     if (screenShareMeta?.active && screenShareMeta.senderUid && screenShareMeta.senderUid !== myUid) {
       sendSignal(screenShareMeta.senderUid, { kind: 'screen', type: 'viewer-ready' });
     }
@@ -588,11 +871,14 @@ export function initWebRtc({
     screenShareMeta = meta || null;
     const myUid = getMyUid?.();
     if (getRole?.() !== 'teacher') {
-      if (meta?.active && meta.senderUid && meta.senderUid !== myUid) {
+      if (meta?.active && meta.mode === 'sfu' && meta.sfuSessionId) {
+        pullSfuScreenShare(meta);
+      } else if (meta?.active && meta.senderUid && meta.senderUid !== myUid) {
         if (activeRemoteScreenSender !== meta.senderUid) {
           sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
         }
-      } else if (!meta?.active && activeRemoteScreenSender) {
+      } else if (!meta?.active && (activeRemoteScreenSender || sfuPullPc)) {
+        closeSfuPull();
         closeScreenReceiver();
         onRemoteScreenClear?.();
       }
@@ -662,6 +948,7 @@ export function initWebRtc({
   function dispose() {
     setMicEnabled(false, { silent: true });
     stopScreenShare();
+    closeSfuPull();
     closeScreenReceiver();
     for (const rec of voiceReceivers.values()) closePeerRecord(rec);
     voiceReceivers.clear();

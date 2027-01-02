@@ -9,7 +9,7 @@ import {
   FIREBASE_CONFIG,
   hasValidFirebaseConfig,
   isTeacherEmail
-} from './firebase-config.js?v=60';
+} from './firebase-config.js?v=61';
 
 const FIREBASE_SDK_VERSION = '11.6.0';
 const APP_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`;
@@ -63,6 +63,15 @@ export function isFirebaseEnabled() {
 
 export function getCurrentAuthUser() {
   return currentAuthUser;
+}
+
+export async function getAuthIdToken() {
+  try {
+    if (!authInstance?.currentUser) return null;
+    return await authInstance.currentUser.getIdToken();
+  } catch {
+    return null;
+  }
 }
 
 export async function initCloudServices() {
@@ -906,18 +915,30 @@ export function initNetwork() {
     }
   }
 
-  async function publishScreenShareMeta({ active = false, title = 'Екран викладача' } = {}) {
+  async function publishScreenShareMeta({
+    active = false,
+    title = 'Екран викладача',
+    mode = 'p2p',
+    sfuSessionId = null,
+    trackNames = null
+  } = {}) {
     if (!dbInstance || !dbModCache || !activeRoomKey || !activeUid || !currentAuthUser?.isTeacher) {
       return false;
     }
     try {
-      await dbModCache.set(dbModCache.ref(dbInstance, `webrtc/${activeRoomKey}/screenShare`), {
-        active: Boolean(active),
-        senderUid: activeUid,
-        title: String(title || 'Екран викладача').slice(0, 100),
-        startedAt: active ? Date.now() : null,
-        updatedAt: Date.now()
-      });
+      await dbModCache.set(
+        dbModCache.ref(dbInstance, `webrtc/${activeRoomKey}/screenShare`),
+        stripUndefined({
+          active: Boolean(active),
+          senderUid: activeUid,
+          title: String(title || 'Екран викладача').slice(0, 100),
+          mode: mode === 'sfu' ? 'sfu' : 'p2p',
+          sfuSessionId: sfuSessionId || null,
+          trackNames: Array.isArray(trackNames) ? trackNames : null,
+          startedAt: active ? Date.now() : null,
+          updatedAt: Date.now()
+        })
+      );
       return true;
     } catch {
       return false;
