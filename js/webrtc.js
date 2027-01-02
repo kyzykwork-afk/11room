@@ -657,6 +657,25 @@ export function initWebRtc({
     sfuPullSessionId = null;
   }
 
+  function waitForIceGathering(pc, timeoutMs = 2500) {
+    if (!pc || pc.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        pc.removeEventListener('icegatheringstatechange', onState);
+        resolve();
+      };
+      const onState = () => {
+        if (pc.iceGatheringState === 'complete') finish();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      pc.addEventListener('icegatheringstatechange', onState);
+    });
+  }
+
   async function startSfuScreenShare(stream, title) {
     const health = await checkSfuHealth();
     if (!health?.ok || !health?.sfuConfigured) return false;
@@ -686,7 +705,9 @@ export function initWebRtc({
     sfuPushSessionId = sessionId;
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      if (pc.connectionState === 'connected') {
+        showToast('🟢 Трансляція SFU підключена');
+      } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
         console.warn('SFU push connection state:', pc.connectionState);
       }
     };
@@ -705,6 +726,7 @@ export function initWebRtc({
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    await waitForIceGathering(pc, 2500);
 
     // Оновлюємо mid після setLocalDescription
     const transceivers = pc.getTransceivers();
@@ -823,6 +845,7 @@ export function initWebRtc({
       await pc.setRemoteDescription(pullData.sessionDescription);
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
+      await waitForIceGathering(pc, 2500);
       if (pullData.requiresImmediateRenegotiation !== false) {
         const renegRes = await sfuFetch(`/sfu/sessions/${encodeURIComponent(pullSessId)}/renegotiate`, {
           method: 'PUT',
