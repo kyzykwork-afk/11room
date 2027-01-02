@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=71">
+  <link rel="stylesheet" href="./css/style.css?v=72">
   <script type="importmap">
     {
       "imports": {
@@ -35,6 +35,10 @@
           <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути</button>
         </div>
         <button id="btn-unlock-audio" class="hud-audio-unlock" type="button" hidden>🔊 Увімкнути звук класу</button>
+        <div id="raised-hands-panel" class="raised-hands-panel" hidden>
+          <div class="raised-hands-title">✋ Підняті руки</div>
+          <div id="raised-hands-list" class="raised-hands-list"></div>
+        </div>
       </div>
       <div class="hud-top-actions">
         <div class="session-mode-wrap">
@@ -67,11 +71,6 @@
       </div>
     </div>
 
-    <div id="raised-hands-panel" class="raised-hands-panel" hidden>
-      <div class="raised-hands-title">✋ Підняті руки</div>
-      <div id="raised-hands-list" class="raised-hands-list"></div>
-    </div>
-
     <div id="hud-toast" class="hud-toast" hidden></div>
     <div id="hud-hover-tip" class="hud-hover-tip" hidden></div>
 
@@ -95,6 +94,8 @@
           <button class="hud-btn hud-react-btn" type="button" data-react="😂" title="Смішно">😂 Смішно</button>
           <button class="hud-btn hud-react-btn" type="button" data-react="😮" title="Здивування">😮 Здивовано</button>
           <button class="hud-btn hud-react-btn" type="button" data-react="👏" title="Оплески">👏 Оплески</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="😡" title="Злий">😡 Злий</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="🥱" title="Нудно">🥱 Нудно</button>
           <button class="hud-btn hud-react-btn" type="button" data-react="❓" title="Є питання">❓ Є питання</button>
         </div>
       </div>
@@ -423,6 +424,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=71"></script>
+  <script type="module" src="./js/main.js?v=72"></script>
 </body>
 </html>
