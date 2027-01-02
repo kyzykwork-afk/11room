@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=66';
+} from './sessions.js?v=67';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1180,9 +1180,13 @@ export function initProjector({
     tryPlayVideo();
     screenVideoEl = video;
 
-    screenVideoTex = new THREE.VideoTexture(video);
-    screenVideoTex.colorSpace = THREE.SRGBColorSpace;
-    applyScreenTexture(screenVideoTex);
+    // Не прив'язуємо той самий віддалений WebRTC <video> одночасно до WebGL VideoTexture і CSS3D DOM —
+    // на смартфонах це спричиняє чорний кадр у апаратному декодері.
+    if (!isRemote) {
+      screenVideoTex = new THREE.VideoTexture(video);
+      screenVideoTex.colorSpace = THREE.SRGBColorSpace;
+      applyScreenTexture(screenVideoTex);
+    }
 
     const isTeacher = getRole?.() === 'teacher';
     cssActiveResource = {

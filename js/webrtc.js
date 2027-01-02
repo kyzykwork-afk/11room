@@ -448,9 +448,15 @@ export function initWebRtc({
         const rec = { pc, pendingIce: [], remoteDescSet: false };
         screenReceiver = rec;
 
+        const p2pVideoStream = new MediaStream();
         pc.ontrack = (ev) => {
-          const remoteStream = ev.streams?.[0] || new MediaStream([ev.track]);
-          onRemoteScreenStream?.(remoteStream, { title: msg.title || 'Екран викладача' });
+          if (!ev.track) return;
+          if (ev.track.kind === 'video') {
+            p2pVideoStream.addTrack(ev.track);
+            onRemoteScreenStream?.(p2pVideoStream, { title: msg.title || 'Екран викладача' });
+          } else if (ev.track.kind === 'audio') {
+            attachRemoteAudio('__screenshare_audio__', new MediaStream([ev.track]));
+          }
         };
 
         pc.onicecandidate = (ev) => {
@@ -517,6 +523,7 @@ export function initWebRtc({
       screenReceiver = null;
     }
     activeRemoteScreenSender = null;
+    removeRemoteAudio('__screenshare_audio__');
   }
 
   async function setMicEnabled(nextOn, { silent = false } = {}) {
