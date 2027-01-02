@@ -107,7 +107,7 @@ export function initControls(
 
   let activeSeat = null;
   let activePreset = 'overview';
-  let viewMode = 'first'; // 'first' | 'third'
+  let viewMode = 'third'; // 'first' | 'third'
   let seatScreenFocused = false;
   let lastFocusedMesh = null;
   let transition = null;

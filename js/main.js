@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=70';
-import { initControls } from './controls.js?v=70';
-import { initBoard } from './board.js?v=70';
-import { initJournal } from './journal.js?v=70';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=70';
+import { buildRoom } from './room.js?v=71';
+import { initControls } from './controls.js?v=71';
+import { initBoard } from './board.js?v=71';
+import { initJournal } from './journal.js?v=71';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=71';
 import {
   deleteCloudSession,
   getAuthIdToken,
@@ -15,11 +15,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=70';
-import { initProjector } from './projector.js?v=70';
-import { initTextbooks } from './books.js?v=70';
-import { initWebRtc } from './webrtc.js?v=70';
-import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=70';
+} from './network.js?v=71';
+import { initProjector } from './projector.js?v=71';
+import { initTextbooks } from './books.js?v=71';
+import { initWebRtc } from './webrtc.js?v=71';
+import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=71';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -38,7 +38,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=70';
+} from './sessions.js?v=71';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -1785,9 +1785,7 @@ try {
       const savedWalk = runtime?.walkPosByUid?.[userProfile.uid] || null;
 
       if (userProfile.role === 'teacher') {
-        if (!tabView?.controls?.viewMode) {
-          controlsState.setViewMode('third');
-        }
+        controlsState.setViewMode('third');
         if (isStealthTeacher()) {
           applyTeacherStealthState();
         } else if (savedSeatId === '__walking__' || (!savedSeatId && userProfile.teacherEntryMode === 'stand')) {
@@ -1857,15 +1855,18 @@ try {
         projectorState?.syncFromSession(activeSession, { isInitial: true });
       }
       if (tabView?.controls && userProfile.role === 'teacher') {
-        controlsState?.restoreViewSnapshot?.(tabView.controls);
-      } else if (userProfile.role !== 'teacher') {
+        controlsState?.restoreViewSnapshot?.({
+          ...tabView.controls,
+          viewMode: 'third'
+        });
+      } else {
         controlsState?.setViewMode?.('third');
       }
       if (tabView?.projector) {
         projectorState?.restorePersistenceSnapshot?.(tabView.projector);
       }
       const isStudent = userProfile.role !== 'teacher';
-      const vm = isStudent ? 'third' : controlsState?.getViewMode?.() || 'first';
+      const vm = isStudent ? 'third' : controlsState?.getViewMode?.() || 'third';
       const isBoardFocus = controlsState?.getActivePreset?.() === 'board';
       avatar.setVisible(!awaitingSeatSelection && !isStealthTeacher() && !isBoardFocus && (isStudent || vm !== 'first'));
     } finally {

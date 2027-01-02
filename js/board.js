@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RESOURCE_TYPE_MAP } from './sessions.js?v=70';
+import { RESOURCE_TYPE_MAP } from './sessions.js?v=71';
 
 function wrapLines(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/);
