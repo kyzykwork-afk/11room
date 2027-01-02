@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=72';
+} from './sessions.js?v=73';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1136,17 +1136,34 @@ export function initProjector({
       screenVideoTex.dispose();
       screenVideoTex = null;
     }
-    if (screenVideoEl) {
-      screenVideoEl.srcObject = null;
-      screenVideoEl = null;
-    }
+    disposeScreenVideoEl();
     isRemoteScreenShare = false;
+  }
+
+  function disposeScreenVideoEl() {
+    if (!screenVideoEl) return;
+    const prevEl = screenVideoEl;
+    screenVideoEl = null;
+    try {
+      prevEl.pause();
+    } catch {
+      // ігноруємо
+    }
+    try {
+      prevEl.srcObject = null;
+      prevEl.load();
+    } catch {
+      // ігноруємо
+    }
+    if (prevEl.parentNode) {
+      prevEl.parentNode.removeChild(prevEl);
+    }
   }
 
   function mountScreenShareStream(stream, { isRemote = false, title = 'Екран викладача' } = {}) {
     if (!stream) return;
     if (screenVideoEl && screenVideoEl.srcObject === stream) {
-      if (isRemote && screenVideoEl.muted) {
+      if (screenVideoEl.paused) {
         screenVideoEl.play().catch(() => {});
       }
       return;
@@ -1155,10 +1172,7 @@ export function initProjector({
       screenVideoTex.dispose();
       screenVideoTex = null;
     }
-    if (screenVideoEl) {
-      screenVideoEl.srcObject = null;
-      screenVideoEl = null;
-    }
+    disposeScreenVideoEl();
 
     screenStream = stream;
     isRemoteScreenShare = Boolean(isRemote);
@@ -1169,15 +1183,23 @@ export function initProjector({
     video.muted = true;
     video.volume = 1;
     video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.setAttribute('muted', '');
     video.srcObject = stream;
     const tryPlayVideo = () => {
+      if (screenVideoEl !== video) return;
       const p = video.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {});
       }
     };
     video.addEventListener('loadedmetadata', tryPlayVideo, { once: true });
-    tryPlayVideo();
+    video.addEventListener('canplay', tryPlayVideo, { once: true });
+    const vTrack = stream.getVideoTracks?.()[0];
+    if (vTrack && typeof vTrack.addEventListener === 'function') {
+      vTrack.addEventListener('unmute', tryPlayVideo);
+    }
     screenVideoEl = video;
 
     // Не прив'язуємо той самий віддалений WebRTC <video> одночасно до WebGL VideoTexture і CSS3D DOM —
@@ -1240,6 +1262,7 @@ export function initProjector({
 
     cssBody.innerHTML = '';
     cssBody.appendChild(video);
+    tryPlayVideo();
 
     if (overlay) overlay.hidden = true;
     overlayMinimized = true;

@@ -656,7 +656,15 @@ export function initWebRtc({
     }
   }
 
+  let sfuPullGen = 0;
+  let sfuPullWatchdogTimer = null;
+
   async function closeSfuPull() {
+    sfuPullGen += 1;
+    if (sfuPullWatchdogTimer) {
+      clearTimeout(sfuPullWatchdogTimer);
+      sfuPullWatchdogTimer = null;
+    }
     if (sfuPullPc) {
       try {
         sfuPullPc.close();
@@ -666,6 +674,9 @@ export function initWebRtc({
       sfuPullPc = null;
     }
     sfuPullSessionId = null;
+    if (!screenReceiver) {
+      activeRemoteScreenSender = null;
+    }
     removeRemoteAudio('__screenshare_audio__');
   }
 
@@ -787,33 +798,47 @@ export function initWebRtc({
 
   async function pullSfuScreenShare(meta) {
     if (!meta?.sfuSessionId || !Array.isArray(meta.trackNames) || !meta.trackNames.length) return;
-    if (sfuPullSessionId === meta.sfuSessionId && sfuPullPc) return;
+    if (
+      sfuPullSessionId === meta.sfuSessionId &&
+      sfuPullPc &&
+      sfuPullPc.connectionState !== 'failed' &&
+      sfuPullPc.connectionState !== 'closed'
+    ) {
+      return;
+    }
     await closeSfuPull();
+    const myGen = sfuPullGen;
+    if (screenReceiver) {
+      closeScreenReceiver();
+    }
 
     const health = await checkSfuHealth();
-    if (!health?.ok || !health?.sfuConfigured) return;
+    if (myGen !== sfuPullGen || !health?.ok || !health?.sfuConfigured) return;
 
+    let pc = null;
     try {
       const iceCfg = { ...(await getRtcConfig()), bundlePolicy: 'max-bundle' };
+      if (myGen !== sfuPullGen) return;
       const newSessRes = await sfuFetch('/sfu/sessions/new', { method: 'POST', body: {} });
+      if (myGen !== sfuPullGen) return;
       if (!newSessRes.ok) {
         console.warn('SFU pull session/new failed:', newSessRes.status);
         return;
       }
       const newSessData = await newSessRes.json();
+      if (myGen !== sfuPullGen) return;
       const pullSessId = newSessData?.sessionId;
       if (!pullSessId) return;
 
-      const pc = new RTCPeerConnection(iceCfg);
+      pc = new RTCPeerConnection(iceCfg);
       sfuPullPc = pc;
       sfuPullSessionId = meta.sfuSessionId;
       activeRemoteScreenSender = meta.senderUid || 'sfu';
 
       const videoStream = new MediaStream();
       let receivedCount = 0;
-      let watchdogTimer = null;
       pc.ontrack = (ev) => {
-        if (!ev.track) return;
+        if (myGen !== sfuPullGen || sfuPullPc !== pc || !ev.track) return;
         receivedCount += 1;
         if (ev.track.kind === 'video') {
           videoStream.addTrack(ev.track);
@@ -823,8 +848,8 @@ export function initWebRtc({
         }
       };
 
-      watchdogTimer = setTimeout(() => {
-        if (sfuPullPc !== pc) return;
+      sfuPullWatchdogTimer = setTimeout(() => {
+        if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
         if (pc.connectionState !== 'connected' || receivedCount === 0) {
           console.warn('SFU pull timeout:', pc.connectionState, 'tracks:', receivedCount);
           showToast(`⚠️ SFU pull: ${pc.connectionState}, ${receivedCount} трек. — пробую P2P`);
@@ -836,10 +861,17 @@ export function initWebRtc({
       }, 6000);
 
       pc.onconnectionstatechange = () => {
+        if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
         if (pc.connectionState === 'connected' && receivedCount > 0) {
-          clearTimeout(watchdogTimer);
+          if (sfuPullWatchdogTimer) {
+            clearTimeout(sfuPullWatchdogTimer);
+            sfuPullWatchdogTimer = null;
+          }
         } else if (pc.connectionState === 'failed') {
-          clearTimeout(watchdogTimer);
+          if (sfuPullWatchdogTimer) {
+            clearTimeout(sfuPullWatchdogTimer);
+            sfuPullWatchdogTimer = null;
+          }
           console.warn('SFU pull connection failed, requesting P2P fallback');
           showToast('⚠️ SFU pull failed — пробую P2P');
           closeSfuPull();
@@ -859,6 +891,14 @@ export function initWebRtc({
           }))
         }
       });
+      if (myGen !== sfuPullGen || sfuPullPc !== pc) {
+        try {
+          pc.close();
+        } catch {
+          // ігноруємо
+        }
+        return;
+      }
       if (!pullRes.ok) {
         const errText = await pullRes.text().catch(() => '');
         console.warn('SFU pull tracks HTTP error:', pullRes.status, errText);
@@ -870,6 +910,7 @@ export function initWebRtc({
         return;
       }
       const pullData = await pullRes.json();
+      if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
       if (Array.isArray(pullData?.tracks) && pullData.tracks.some((t) => t?.errorCode)) {
         console.warn('SFU pull track errors:', pullData.tracks);
         const firstErr = pullData.tracks.find((t) => t?.errorCode);
@@ -880,9 +921,12 @@ export function initWebRtc({
         return;
       }
       await pc.setRemoteDescription(pullData.sessionDescription);
+      if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
       const ans = await pc.createAnswer();
+      if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
       await pc.setLocalDescription(ans);
       await waitForIceGathering(pc, 2500);
+      if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
       if (pullData.requiresImmediateRenegotiation !== false) {
         const renegRes = await sfuFetch(`/sfu/sessions/${encodeURIComponent(pullSessId)}/renegotiate`, {
           method: 'PUT',
@@ -893,6 +937,7 @@ export function initWebRtc({
             }
           }
         });
+        if (myGen !== sfuPullGen || sfuPullPc !== pc) return;
         if (!renegRes.ok) {
           const errText = await renegRes.text().catch(() => '');
           console.warn('SFU pull renegotiate HTTP error:', renegRes.status, errText);
@@ -900,6 +945,16 @@ export function initWebRtc({
         }
       }
     } catch (err) {
+      if (myGen !== sfuPullGen) {
+        if (pc) {
+          try {
+            pc.close();
+          } catch {
+            // ігноруємо
+          }
+        }
+        return;
+      }
       console.warn('SFU screen pull error:', err?.message || err);
       showToast(`⚠️ SFU pull: ${err?.message || 'помилка'} — пробую P2P`);
       await closeSfuPull();
