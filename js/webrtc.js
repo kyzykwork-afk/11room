@@ -657,10 +657,14 @@ export function initWebRtc({
   }
 
   let sfuPullGen = 0;
+  let sfuPullPendingSessionId = null;
   let sfuPullWatchdogTimer = null;
 
-  async function closeSfuPull() {
-    sfuPullGen += 1;
+  async function closeSfuPull({ bumpGen = true } = {}) {
+    if (bumpGen) {
+      sfuPullGen += 1;
+      sfuPullPendingSessionId = null;
+    }
     if (sfuPullWatchdogTimer) {
       clearTimeout(sfuPullWatchdogTimer);
       sfuPullWatchdogTimer = null;
@@ -798,6 +802,9 @@ export function initWebRtc({
 
   async function pullSfuScreenShare(meta) {
     if (!meta?.sfuSessionId || !Array.isArray(meta.trackNames) || !meta.trackNames.length) return;
+    if (sfuPullPendingSessionId === meta.sfuSessionId) {
+      return;
+    }
     if (
       sfuPullSessionId === meta.sfuSessionId &&
       sfuPullPc &&
@@ -806,14 +813,19 @@ export function initWebRtc({
     ) {
       return;
     }
-    await closeSfuPull();
-    const myGen = sfuPullGen;
+    const myGen = ++sfuPullGen;
+    sfuPullPendingSessionId = meta.sfuSessionId;
+    await closeSfuPull({ bumpGen: false });
+    if (myGen !== sfuPullGen) return;
     if (screenReceiver) {
       closeScreenReceiver();
     }
 
     const health = await checkSfuHealth();
-    if (myGen !== sfuPullGen || !health?.ok || !health?.sfuConfigured) return;
+    if (myGen !== sfuPullGen || !health?.ok || !health?.sfuConfigured) {
+      if (sfuPullPendingSessionId === meta.sfuSessionId) sfuPullPendingSessionId = null;
+      return;
+    }
 
     let pc = null;
     try {
@@ -960,6 +972,10 @@ export function initWebRtc({
       await closeSfuPull();
       if (meta.senderUid) {
         sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
+      }
+    } finally {
+      if (sfuPullPendingSessionId === meta.sfuSessionId) {
+        sfuPullPendingSessionId = null;
       }
     }
   }
