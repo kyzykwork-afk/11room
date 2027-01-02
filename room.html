@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=68">
+  <link rel="stylesheet" href="./css/style.css?v=69">
   <script type="importmap">
     {
       "imports": {
@@ -47,21 +47,22 @@
             <button id="btn-end-lesson-hud" class="hud-btn mode-opt-btn mode-end-btn" type="button" hidden>⏹️ Завершити урок</button>
           </div>
         </div>
-        <button id="btn-teacher-stealth" class="hud-toggle" type="button" aria-pressed="false" title="Приховати або показати свого аватара в режимі самостійної роботи/перерви" hidden>👁️ Сховати аватар</button>
-        <div class="spectate-menu-wrap">
-          <button id="btn-spectate-menu" class="hud-toggle" type="button" aria-expanded="false" title="Секретне спостереження за обраним учнем у самостійній роботі" hidden>🕵️ Слідкувати</button>
-          <div id="spectate-popover" class="session-mode-popover spectate-popover" hidden role="menu" aria-label="Секретне спостереження за учнем"></div>
+        <button id="btn-projector" class="hud-toggle" type="button" hidden title="Показати матеріал або демонструвати екран">📽️ Проєктор</button>
+        <div id="teacher-class-menu-wrap" class="class-menu-wrap" hidden>
+          <button id="btn-class-menu" class="hud-toggle" type="button" aria-expanded="false" aria-controls="class-popover" title="Інструменти класу та сервіси вчителя">⚙️ Клас ▾</button>
+          <div id="class-popover" class="session-mode-popover class-popover" hidden role="menu" aria-label="Інструменти класу">
+            <button id="btn-teacher-stealth" class="hud-btn mode-opt-btn" type="button" aria-pressed="false" hidden>👁️ Сховати аватар</button>
+            <button id="btn-spectate-menu" class="hud-btn mode-opt-btn" type="button" aria-expanded="false" hidden>🕵️ Слідкувати за учнем</button>
+            <div id="spectate-popover" class="spectate-inline-list" hidden role="menu" aria-label="Оберіть учня"></div>
+            <a id="btn-classroom-link" class="hud-btn mode-opt-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Google Класрум ↗</a>
+            <button id="btn-demo-students" class="hud-btn mode-opt-btn" type="button" aria-pressed="false" hidden>👥 Демо-учні</button>
+            <div class="session-mode-divider"></div>
+            <a id="btn-teacher-console" class="hud-btn mode-opt-btn" href="./teacher.html?open=1" hidden>🛠️ Консоль вчителя</a>
+          </div>
         </div>
-        <button id="btn-projector" class="hud-toggle" type="button" hidden>📽️ Проєктор</button>
-        <div id="hud-secondary-actions" class="hud-secondary-actions">
-          <a id="btn-classroom-link" class="hud-toggle hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
-          <a id="btn-teacher-console" class="hud-toggle hud-console-link" href="./teacher.html?open=1" title="Повернутися до консолі вчителя" hidden>🛠️ Консоль</a>
-          <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
-        </div>
-        <button id="btn-student-console" class="hud-toggle hud-leave-btn" type="button" title="Вийти з уроку до консолі учня (можна повернутися)" hidden>🚪 Вийти з уроку</button>
-        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false" hidden>Демо</button>
-        <button id="btn-more-menu" class="hud-toggle hud-more-btn" type="button" title="Ще дії (Консоль, Демо, Довідка)" aria-expanded="false" aria-controls="hud-secondary-actions">⋯</button>
-        <button id="btn-fullscreen" class="hud-toggle" type="button" title="Розгорнути на весь екран (сховати панелі браузера)" aria-pressed="false"><svg class="hud-fs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span class="hud-fs-text"> Весь екран</span></button>
+        <button id="btn-student-console" class="hud-toggle hud-leave-btn" type="button" title="Вийти з уроку до консолі учня (можна повернутися)" hidden>🚪 Вийти</button>
+        <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
+        <button id="btn-fullscreen" class="hud-toggle" type="button" title="На весь екран" aria-pressed="false"><svg class="hud-fs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span class="hud-fs-text"> Екран</span></button>
         <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
       </div>
     </div>
@@ -79,33 +80,50 @@
     </div>
 
     <div class="hud-bottom-wrap">
-      <div id="camera-popover" class="camera-popover" hidden role="menu" aria-label="Параметри камери та дій">
-        <button class="hud-btn camera-pop-btn" type="button" data-preset="teacher">🪑 Робоче місце вчителя</button>
-        <button id="btn-camera-view" class="hud-btn camera-pop-btn" type="button" hidden>👁️ Від 1-ї особи</button>
-        <button id="btn-teacher-walk" class="hud-btn camera-pop-btn" type="button" hidden>🚶 Ходити по кабінету</button>
+      <div id="camera-popover" class="camera-popover" hidden role="menu" aria-label="Налаштування вигляду">
+        <button id="btn-camera-view" class="hud-btn camera-pop-btn" type="button" hidden>🎥 Від 3-ї особи</button>
         <label class="camera-pop-check">
           <input id="chk-show-names" type="checkbox" checked>
           <span>Показувати імена</span>
         </label>
+      </div>
+
+      <div id="reactions-popover" class="camera-popover reactions-popover" hidden role="menu" aria-label="Швидкі реакції">
         <div id="hud-reactions" class="hud-reactions" hidden role="group" aria-label="Швидкі реакції">
-          <span class="hud-reactions-label">Реакція:</span>
-          <button class="hud-btn hud-react-btn" type="button" data-react="👍" title="Зрозуміло">👍</button>
-          <button class="hud-btn hud-react-btn" type="button" data-react="❓" title="Є питання">❓</button>
-          <button class="hud-btn hud-react-btn" type="button" data-react="👏" title="Оплески">👏</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="👍" title="Зрозуміло">👍 Зрозуміло</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="❓" title="Є питання">❓ Питання</button>
+          <button class="hud-btn hud-react-btn" type="button" data-react="👏" title="Оплески">👏 Оплески</button>
         </div>
       </div>
 
       <div class="hud-bottom-row">
-        <div class="hud-bottom" role="toolbar" aria-label="Швидкі ракурси та дії">
-          <button class="hud-btn is-active" type="button" data-preset="overview">Огляд</button>
-          <button class="hud-btn" type="button" data-preset="board" title="Навести камеру на екран для взаємодії">Екран</button>
-          <button id="btn-chalkboard-modal" class="hud-btn" type="button" aria-expanded="false" aria-controls="board-links-modal" title="Відкрити класну дошку (тема, нотатки, посилання)">Дошка</button>
-          <button id="btn-textbooks-modal" class="hud-btn" type="button" aria-expanded="false" aria-controls="textbooks-modal" title="Бібліотека підручників біології (доступна в усіх режимах)">Підручники</button>
-          <button id="btn-desk-preset" class="hud-btn" type="button" data-preset="desk">Від парти</button>
-          <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">Моє місце</button>
-          <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Гаряча клавіша: H">✋ Рука</button>
-          <button id="btn-mic-toggle" class="hud-btn" type="button" hidden aria-pressed="false" title="Голосовий зв'язок у кабінеті">🎤 Мікрофон</button>
-          <button id="btn-camera-menu" class="hud-btn" type="button" aria-expanded="false" aria-controls="camera-popover">Камера ▾</button>
+        <div class="hud-bottom" role="toolbar" aria-label="Панель керування кабінетом">
+          <!-- Група 1: Матеріали -->
+          <div class="hud-btn-group" role="group" aria-label="Матеріали">
+            <button class="hud-btn" type="button" data-preset="board" title="Фокус на екрані проєктора">Екран</button>
+            <button id="btn-chalkboard-modal" class="hud-btn" type="button" aria-expanded="false" aria-controls="board-links-modal" title="Класна дошка (тема, нотатки, посилання)">Дошка</button>
+            <button id="btn-textbooks-modal" class="hud-btn" type="button" aria-expanded="false" aria-controls="textbooks-modal" title="Бібліотека підручників (доступна в усіх режимах)">Підручники</button>
+          </div>
+
+          <span class="hud-group-sep" aria-hidden="true"></span>
+
+          <!-- Група 2: Позиція та огляд -->
+          <div class="hud-btn-group" role="group" aria-label="Огляд і позиція">
+            <button id="btn-my-seat" class="hud-btn" type="button" hidden title="Повернутися на своє місце (M)">Моє місце</button>
+            <button id="btn-desk-preset" class="hud-btn" type="button" data-preset="teacher" title="Робоче місце за столом учителя">Стіл</button>
+            <button class="hud-btn is-active" type="button" data-preset="overview" title="Загальний огляд кабінету">Огляд</button>
+            <button id="btn-teacher-walk" class="hud-btn" type="button" hidden title="Ходити по кабінету">🚶 Ходити</button>
+            <button id="btn-camera-menu" class="hud-btn" type="button" aria-expanded="false" aria-controls="camera-popover" title="Налаштування вигляду й імен">Вигляд ▾</button>
+          </div>
+
+          <span class="hud-group-sep" aria-hidden="true"></span>
+
+          <!-- Група 3: Спілкування -->
+          <div class="hud-btn-group" role="group" aria-label="Спілкування">
+            <button id="btn-mic-toggle" class="hud-btn" type="button" hidden aria-pressed="false" title="Голосовий зв'язок (V)">🎤 Мікрофон</button>
+            <button id="btn-raise-hand" class="hud-btn" type="button" hidden title="Підняти руку (H)">✋ Рука</button>
+            <button id="btn-reactions-menu" class="hud-btn" type="button" hidden aria-expanded="false" aria-controls="reactions-popover" title="Швидкі реакції">🙂</button>
+          </div>
         </div>
 
         <div class="hud-zoom" role="group" aria-label="Масштабування">
@@ -402,6 +420,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=68"></script>
+  <script type="module" src="./js/main.js?v=69"></script>
 </body>
 </html>

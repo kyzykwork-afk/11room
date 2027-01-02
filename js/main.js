@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=68';
-import { initControls } from './controls.js?v=68';
-import { initBoard } from './board.js?v=68';
-import { initJournal } from './journal.js?v=68';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=68';
+import { buildRoom } from './room.js?v=69';
+import { initControls } from './controls.js?v=69';
+import { initBoard } from './board.js?v=69';
+import { initJournal } from './journal.js?v=69';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=69';
 import {
   deleteCloudSession,
   getAuthIdToken,
@@ -15,11 +15,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=68';
-import { initProjector } from './projector.js?v=68';
-import { initTextbooks } from './books.js?v=68';
-import { initWebRtc } from './webrtc.js?v=68';
-import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=68';
+} from './network.js?v=69';
+import { initProjector } from './projector.js?v=69';
+import { initTextbooks } from './books.js?v=69';
+import { initWebRtc } from './webrtc.js?v=69';
+import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=69';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -38,7 +38,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=68';
+} from './sessions.js?v=69';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -320,6 +320,11 @@ const btnDemoStudents = document.getElementById('btn-demo-students');
 const hudTeacherPresence = document.getElementById('hud-teacher-presence');
 const stealthBadge = document.getElementById('stealth-badge');
 const btnTeacherStealth = document.getElementById('btn-teacher-stealth');
+const teacherClassMenuWrap = document.getElementById('teacher-class-menu-wrap');
+const btnClassMenu = document.getElementById('btn-class-menu');
+const classPopover = document.getElementById('class-popover');
+const btnReactionsMenu = document.getElementById('btn-reactions-menu');
+const reactionsPopover = document.getElementById('reactions-popover');
 const btnSpectateMenu = document.getElementById('btn-spectate-menu');
 const spectatePopover = document.getElementById('spectate-popover');
 const spectateBanner = document.getElementById('spectate-banner');
@@ -827,6 +832,9 @@ function updateHudControls() {
     btnProjector.hidden = !isTeacher || isBreak;
   }
 
+  if (teacherClassMenuWrap) {
+    teacherClassMenuWrap.hidden = !isTeacher;
+  }
   if (btnTeacherConsole) {
     btnTeacherConsole.hidden = !isTeacher;
   }
@@ -859,7 +867,7 @@ function updateHudControls() {
   }
 
   if (btnDeskPreset) {
-    btnDeskPreset.hidden = showMySeat;
+    btnDeskPreset.hidden = !isTeacher;
   }
 
   if (btnRaiseHand) {
@@ -882,7 +890,7 @@ function updateHudControls() {
       btnMicToggle.classList.toggle('is-invited', invited);
       btnMicToggle.setAttribute('aria-pressed', String(micOn));
       btnMicToggle.textContent = micOn
-        ? '🎙️ Ефір (V)'
+        ? '🎙️ Ефір'
         : invited
           ? '🎤 Вам слово!'
           : canSpeak
@@ -910,13 +918,16 @@ function updateHudControls() {
     btnUnlockAudio.hidden = !(Boolean(rtcSnap?.audioBlocked) || screenAudioBlocked);
   }
 
+  if (btnReactionsMenu) {
+    btnReactionsMenu.hidden = !hasAvatar || stealth;
+  }
   if (hudReactions) {
     hudReactions.hidden = !hasAvatar || stealth;
   }
 
   if (btnCameraView) {
     btnCameraView.hidden = !isTeacher || !hasAvatar || stealth;
-    const mode = controlsState?.getViewMode?.() || 'first';
+    const mode = controlsState?.getViewMode?.() || 'third';
     btnCameraView.textContent = mode === 'first' ? '👁️ Від 1-ї особи' : '🎥 Від 3-ї особи';
     btnCameraView.classList.toggle('is-active', mode === 'third');
   }
@@ -924,9 +935,7 @@ function updateHudControls() {
   if (btnTeacherWalk) {
     btnTeacherWalk.hidden = !canWalk || stealth;
     btnTeacherWalk.classList.toggle('is-active', isWalking);
-    btnTeacherWalk.textContent = isWalking
-      ? (isTeacher ? '🪑 Сісти за стіл' : '🪑 Сісти за парту')
-      : '🚶 Ходити по кабінету';
+    btnTeacherWalk.textContent = isWalking ? '🪑 Сісти' : '🚶 Ходити';
   }
 
   const isBoardMode = controlsState?.getActivePreset?.() === 'board';
@@ -1776,6 +1785,9 @@ try {
       const savedWalk = runtime?.walkPosByUid?.[userProfile.uid] || null;
 
       if (userProfile.role === 'teacher') {
+        if (!tabView?.controls?.viewMode) {
+          controlsState.setViewMode('third');
+        }
         if (isStealthTeacher()) {
           applyTeacherStealthState();
         } else if (savedSeatId === '__walking__' || (!savedSeatId && userProfile.teacherEntryMode === 'stand')) {
@@ -1918,6 +1930,22 @@ try {
     ) {
       spectatePopover.hidden = true;
       btnSpectateMenu?.setAttribute('aria-expanded', 'false');
+    }
+    if (
+      classPopover &&
+      !classPopover.hidden &&
+      !e.target.closest('#class-popover, #btn-class-menu')
+    ) {
+      classPopover.hidden = true;
+      btnClassMenu?.setAttribute('aria-expanded', 'false');
+    }
+    if (
+      reactionsPopover &&
+      !reactionsPopover.hidden &&
+      !e.target.closest('#reactions-popover, #btn-reactions-menu')
+    ) {
+      reactionsPopover.hidden = true;
+      btnReactionsMenu?.setAttribute('aria-expanded', 'false');
     }
     if (
       hudSecondaryActions?.classList.contains('is-open') &&
@@ -2456,6 +2484,8 @@ try {
         spectatingUid = uid;
         spectatePopover.hidden = true;
         btnSpectateMenu?.setAttribute('aria-expanded', 'false');
+        if (classPopover) classPopover.hidden = true;
+        btnClassMenu?.setAttribute('aria-expanded', 'false');
         updateSpectateBanner();
         updateHudControls();
         controlsState?.showToast?.(`🕵️ Секретне спостереження: ${entry.displayName || 'Учень'} (учень не знає)`);
@@ -2514,6 +2544,35 @@ try {
         ? '👁️ Ваш аватар приховано від учнів'
         : '🟢 Ваш аватар знову видно учням'
     );
+  });
+
+  btnClassMenu?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!classPopover) return;
+    closeSessionModePopover();
+    const willOpen = classPopover.hidden;
+    classPopover.hidden = !willOpen;
+    btnClassMenu.setAttribute('aria-expanded', String(willOpen));
+    if (!willOpen && spectatePopover) {
+      spectatePopover.hidden = true;
+      btnSpectateMenu?.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  btnReactionsMenu?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!reactionsPopover) return;
+    closeCameraPopover();
+    const willOpen = reactionsPopover.hidden;
+    reactionsPopover.hidden = !willOpen;
+    btnReactionsMenu.setAttribute('aria-expanded', String(willOpen));
+  });
+
+  reactionsPopover?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-react]')) {
+      reactionsPopover.hidden = true;
+      btnReactionsMenu?.setAttribute('aria-expanded', 'false');
+    }
   });
 
   btnSpectateMenu?.addEventListener('click', (e) => {
