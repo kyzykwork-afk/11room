@@ -627,12 +627,26 @@ export function initWebRtc({
   }
 
   async function closeSfuPush() {
-    if (sfuPushSessionId && sfuPushTrackNames.length && cleanWorkerUrl) {
+    const prevPc = sfuPushPc;
+    const prevSessionId = sfuPushSessionId;
+    const prevTrackNames = sfuPushTrackNames;
+    sfuPushPc = null;
+    sfuPushSessionId = null;
+    sfuPushTrackNames = [];
+
+    if (prevPc) {
       try {
-        await sfuFetch(`/sfu/sessions/${encodeURIComponent(sfuPushSessionId)}/tracks/close`, {
+        prevPc.close();
+      } catch {
+        // ігноруємо
+      }
+    }
+    if (prevSessionId && prevTrackNames.length && cleanWorkerUrl) {
+      try {
+        await sfuFetch(`/sfu/sessions/${encodeURIComponent(prevSessionId)}/tracks/close`, {
           method: 'PUT',
           body: {
-            tracks: sfuPushTrackNames.map((trackName) => ({ mid: undefined, trackName })),
+            tracks: prevTrackNames.map((trackName) => ({ mid: undefined, trackName })),
             force: true
           }
         });
@@ -640,16 +654,6 @@ export function initWebRtc({
         // ігноруємо
       }
     }
-    if (sfuPushPc) {
-      try {
-        sfuPushPc.close();
-      } catch {
-        // ігноруємо
-      }
-      sfuPushPc = null;
-    }
-    sfuPushSessionId = null;
-    sfuPushTrackNames = [];
   }
 
   async function closeSfuPull() {
@@ -723,7 +727,7 @@ export function initWebRtc({
     const stamp = Date.now().toString(36);
     const trackDefs = [];
     stream.getTracks().forEach((track, idx) => {
-      const transceiver = pc.addTransceiver(track, { direction: 'sendonly' });
+      const transceiver = pc.addTransceiver(track, { direction: 'sendonly', streams: [stream] });
       const trackName = `screen_${track.kind}_${stamp}_${idx}`;
       trackDefs.push({
         location: 'local',
@@ -905,8 +909,12 @@ export function initWebRtc({
     }
   }
 
+  let screenShareGen = 0;
+
   async function startScreenShare(stream, title = 'Екран викладача') {
     if (!stream || getRole?.() !== 'teacher') return;
+    screenShareGen += 1;
+    const myGen = screenShareGen;
     localScreenStream = stream;
     localScreenTitle = String(title || 'Екран викладача');
     if (stream.getAudioTracks().length === 0) {
@@ -917,11 +925,19 @@ export function initWebRtc({
       return;
     }
 
+    // Спочатку чисто закриваємо попередню SFU-сесію, перш ніж стартувати нову
+    await closeSfuPush();
+    if (myGen !== screenShareGen) return;
+
     // Спочатку пробуємо Cloudflare Realtime SFU (1 потік -> до 30+ учнів без лагів)
     let usedSfu = false;
     if (cleanWorkerUrl) {
       try {
         usedSfu = await startSfuScreenShare(stream, localScreenTitle);
+        if (myGen !== screenShareGen) {
+          await closeSfuPush();
+          return;
+        }
         if (usedSfu) {
           showToast(`📺 SFU трансляція (${stream.getTracks().length} трек.)`);
         }
@@ -933,7 +949,7 @@ export function initWebRtc({
       }
     }
 
-    if (!usedSfu) {
+    if (!usedSfu && myGen === screenShareGen) {
       await publishScreenShareMeta({ active: true, mode: 'p2p', title: localScreenTitle });
       const myUid = getMyUid?.();
       for (const uid of onlineUids) {
@@ -946,6 +962,8 @@ export function initWebRtc({
   }
 
   async function stopScreenShare() {
+    screenShareGen += 1;
+    const myGen = screenShareGen;
     const hadLocal = Boolean(localScreenStream);
     localScreenStream = null;
     await closeSfuPush();
@@ -956,7 +974,7 @@ export function initWebRtc({
       }
     }
     screenSenders.clear();
-    if (hadLocal && isConnected?.() && getRole?.() === 'teacher') {
+    if (hadLocal && myGen === screenShareGen && isConnected?.() && getRole?.() === 'teacher') {
       await publishScreenShareMeta({ active: false, mode: 'p2p', title: '' });
     }
     onStateChange(getSnapshot());

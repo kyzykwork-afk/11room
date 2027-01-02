@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=67';
+} from './sessions.js?v=68';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1205,6 +1205,24 @@ export function initProjector({
     cssBadgeEl.textContent = '🖥️ Демонстрація екрана';
     cssTitleEl.textContent = title;
     floatTitle.textContent = `🖥️ ${title}`;
+    if (isRemote) {
+      const clearDiag = () => {
+        if (cssActiveResource?.id === '__screenshare__' && video.videoWidth > 0) {
+          cssTitleEl.textContent = title;
+          floatTitle.textContent = `🖥️ ${title}`;
+        }
+      };
+      video.addEventListener('playing', clearDiag);
+      video.addEventListener('resize', clearDiag);
+      setTimeout(() => {
+        if (screenVideoEl === video && video.videoWidth === 0) {
+          const trackState = video.srcObject?.getVideoTracks?.()[0]?.readyState || 'none';
+          const tag = `${title} [0x0·${video.readyState}·${trackState}]`;
+          cssTitleEl.textContent = tag;
+          floatTitle.textContent = `🖥️ ${tag}`;
+        }
+      }, 3000);
+    }
     cssNewTabLink.hidden = true;
     floatNewTabLink.hidden = true;
 
