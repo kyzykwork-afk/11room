@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=58';
+} from './sessions.js?v=59';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -155,6 +155,7 @@ export function initProjector({
   canInteractWithScreen = () => true,
   onSessionChange,
   onStudentFocusScreen,
+  onPlaybackSync,
   cloudRtc = null,
   showToast
 } = {}) {
@@ -418,18 +419,64 @@ export function initProjector({
     const now = Date.now();
     if (!force && now - lastSavedPlaybackAt < 1800) return;
     lastSavedPlaybackAt = now;
+    const entry = {
+      currentTime: Math.max(0, Number(currentTime) || 0),
+      playing: Boolean(playing),
+      updatedAt: now
+    };
     const prevRt = getSessionRuntime(sessionId) || {};
     const prevMap = prevRt.playback && typeof prevRt.playback === 'object' ? prevRt.playback : {};
     saveSessionRuntime(sessionId, {
       playback: {
         ...prevMap,
-        [resourceId]: {
-          currentTime: Math.max(0, Number(currentTime) || 0),
-          playing: Boolean(playing),
-          updatedAt: now
-        }
+        [resourceId]: entry
       }
     });
+    if (getRole?.() === 'teacher') {
+      onPlaybackSync?.(resourceId, entry);
+    }
+  }
+
+  let lastRemoteSeekAt = 0;
+  function applyRemotePlayback(resourceId, entry) {
+    if (!entry || typeof entry !== 'object' || getRole?.() === 'teacher') return;
+    const sessionId = getSession?.()?.id;
+    if (!sessionId || !resourceId) return;
+    const prevRt = getSessionRuntime(sessionId) || {};
+    const prevMap = prevRt.playback && typeof prevRt.playback === 'object' ? prevRt.playback : {};
+    saveSessionRuntime(sessionId, {
+      playback: {
+        ...prevMap,
+        [resourceId]: entry
+      }
+    });
+    if (!cssIframeEl || !cssActiveResource || cssActiveResource.id !== resourceId) return;
+    if (!/youtube\.com\/embed\//i.test(cssIframeEl.src || '')) return;
+    const elapsed = entry.playing && entry.updatedAt ? Math.max(0, (Date.now() - entry.updatedAt) / 1000) : 0;
+    const expectedSec = Math.max(0, (Number(entry.currentTime) || 0) + elapsed);
+    const now = Date.now();
+    try {
+      if (entry.playing) {
+        if (now - lastRemoteSeekAt > 3500) {
+          lastRemoteSeekAt = now;
+          cssIframeEl.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func: 'seekTo', args: [expectedSec, true] }),
+            '*'
+          );
+        }
+        cssIframeEl.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          '*'
+        );
+      } else {
+        cssIframeEl.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          '*'
+        );
+      }
+    } catch {
+      // ігноруємо postMessage помилки
+    }
   }
 
   function clearSavedPlayback(resourceId = null) {
@@ -1419,6 +1466,10 @@ export function initProjector({
     } else {
       closeOverlayOnly(true);
       mountCss3dResource(nextRes, { isLocalOnly: false, startExpanded: false });
+      const remotePlay = session?.playback?.[nextRes.id];
+      if (remotePlay && session?.mode === 'lesson') {
+        applyRemotePlayback(nextRes.id, remotePlay);
+      }
       if (!isInitial && !isSame) {
         onStudentFocusScreen?.(nextRes);
       }
@@ -1977,6 +2028,8 @@ export function initProjector({
     closeModal: closeProjectorModal,
     showSessionResource,
     openLocalResource,
+    applyRemotePlayback,
+    getLocalOpenResource: () => (localOpenResource ? { ...localOpenResource } : null),
     syncFromSession,
     toggleOverlayFrom3DScreen,
     stopLocalProjection,

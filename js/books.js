@@ -7,7 +7,7 @@ export const TEXTBOOKS = [
     authors: 'К. М. Задорожний',
     publisher: 'Видавництво «Ранок», 2018',
     driveId: '1bc_7HWxfVE4qLda-bwRn2Lr9_WIU0zvx',
-    coverUrl: './assets/books/bio-10-zadorozhnij.webp?v=58',
+    coverUrl: './assets/books/bio-10-zadorozhnij.webp?v=59',
     spineColor: '#007cc2'
   },
   {
@@ -18,7 +18,7 @@ export const TEXTBOOKS = [
     authors: 'Л. І. Остапченко, П. Г. Балан, Т. А. Компанець, С. Р. Рушковський',
     publisher: 'Видавництво «Генеза», 2018',
     driveId: '1QVuYBXraXJ5mVZQt0PyNvKrT_GSj-0ik',
-    coverUrl: './assets/books/bio-10-ostapchenko.webp?v=58',
+    coverUrl: './assets/books/bio-10-ostapchenko.webp?v=59',
     spineColor: '#1f8a3b'
   },
   {
@@ -29,7 +29,7 @@ export const TEXTBOOKS = [
     authors: 'В. І. Соболь',
     publisher: 'Видавництво «Абетка», 2018',
     driveId: '1rQ1WjNSgRhebjawQuE6hn-wHbY3GDEKv',
-    coverUrl: './assets/books/bio-10-sobol.webp?v=58',
+    coverUrl: './assets/books/bio-10-sobol.webp?v=59',
     spineColor: '#008ed4'
   },
   {
@@ -40,7 +40,7 @@ export const TEXTBOOKS = [
     authors: 'К. М. Задорожний',
     publisher: 'Видавництво «Ранок», 2019',
     driveId: '1-_oAr1W2GoKPanbtHCnWcJ2JxdnWdBBc',
-    coverUrl: './assets/books/bio-11-zadorozhnij.webp?v=58',
+    coverUrl: './assets/books/bio-11-zadorozhnij.webp?v=59',
     spineColor: '#d65a28'
   },
   {
@@ -51,7 +51,7 @@ export const TEXTBOOKS = [
     authors: 'Л. І. Остапченко, П. Г. Балан, Т. А. Компанець, С. Р. Рушковський',
     publisher: 'Видавництво «Генеза», 2019',
     driveId: '1DM5nGY1Dd1X2WTtc6D3EeciBEXg8arVg',
-    coverUrl: './assets/books/bio-11-ostapchenko.webp?v=58',
+    coverUrl: './assets/books/bio-11-ostapchenko.webp?v=59',
     spineColor: '#5ea832'
   },
   {
@@ -62,7 +62,7 @@ export const TEXTBOOKS = [
     authors: 'В. І. Соболь',
     publisher: 'Видавництво «Абетка», 2019',
     driveId: '1UBTNQwj_ySjeQeq4Nd_JpZPZcBotR9Ke',
-    coverUrl: './assets/books/bio-11-sobol.webp?v=58',
+    coverUrl: './assets/books/bio-11-sobol.webp?v=59',
     spineColor: '#00877a'
   }
 ].map((book) => ({

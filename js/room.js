@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createMaterials, createStandMaterial } from './materials.js?v=58';
-import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=58';
+import { createMaterials, createStandMaterial } from './materials.js?v=59';
+import { buildBiologyDecor, createMicroscope, createWindowPlant } from './decor.js?v=59';
 
 /**
  * Додає м'яку контактну тінь на підлогу (Y = 0.002) під меблями.

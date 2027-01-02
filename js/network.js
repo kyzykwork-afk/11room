@@ -9,7 +9,7 @@ import {
   FIREBASE_CONFIG,
   hasValidFirebaseConfig,
   isTeacherEmail
-} from './firebase-config.js?v=58';
+} from './firebase-config.js?v=59';
 
 const FIREBASE_SDK_VERSION = '11.6.0';
 const APP_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`;
@@ -1025,12 +1025,30 @@ export function initNetwork() {
     }
   }
 
+  async function publishViewState(viewState) {
+    if (!dbInstance || !dbModCache || !activeRoomKey || !activeUid || !viewState) return false;
+    try {
+      const clean = stripUndefined({
+        ...viewState,
+        ts: Date.now()
+      });
+      await dbModCache.set(
+        dbModCache.ref(dbInstance, `presence/${activeRoomKey}/${activeUid}/viewState`),
+        clean
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     connectRoom,
     disconnectRoom,
     publishPresence,
     publishWalkPosition,
     publishReaction,
+    publishViewState,
     claimSeat,
     releaseSeat,
     publishHandRaised,

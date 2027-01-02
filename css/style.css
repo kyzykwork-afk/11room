@@ -2509,3 +2509,166 @@ body > canvas {
   }
 }
 
+/* ==================== ВИБІР МІСЦЯ, СТЕЖЕННЯ, ГОЛОС, ВИХІД ==================== */
+.hud-leave-btn {
+  border-color: rgba(240, 120, 100, 0.45);
+  color: #ffd7d0;
+}
+
+.hud-leave-btn:hover {
+  background: rgba(220, 76, 62, 0.25);
+  border-color: rgba(240, 120, 100, 0.75);
+}
+
+.hud-voice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.24);
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  color: #dcfce7;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hud-spectate-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(56, 36, 92, 0.9);
+  border: 1px solid rgba(192, 132, 252, 0.65);
+  color: #f3e8ff;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: min(72vw, 480px);
+}
+
+.hud-spectate-banner span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spectate-menu-wrap {
+  position: relative;
+}
+
+.spectate-popover {
+  min-width: 240px;
+  max-width: 300px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.spectate-student-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+}
+
+.spectate-student-btn small {
+  font-size: 11px;
+  opacity: 0.75;
+  font-weight: 400;
+}
+
+#btn-mic-toggle.is-invited {
+  background: rgba(234, 179, 8, 0.35);
+  border-color: rgba(250, 204, 21, 0.9);
+  color: #fef9c3;
+  animation: micInvitePulse 1.2s ease-in-out infinite;
+}
+
+@keyframes micInvitePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55); }
+  50% { box-shadow: 0 0 0 7px rgba(250, 204, 21, 0); }
+}
+
+.seat-picker-card {
+  width: min(740px, 95vw);
+  max-height: 90dvh;
+  overflow: auto;
+}
+
+.seat-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.seat-picker-board {
+  text-align: center;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(22, 66, 48, 0.9), rgba(14, 42, 31, 0.95));
+  border: 1px solid rgba(110, 231, 183, 0.35);
+  color: #d1fae5;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.seat-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+}
+
+.seat-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(110, 231, 183, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #ecfdf5;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.seat-pick-btn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: rgba(110, 231, 183, 0.9);
+  transform: translateY(-1px);
+}
+
+.seat-pick-btn.is-occupied,
+.seat-pick-btn:disabled {
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: rgba(226, 232, 240, 0.55);
+  cursor: not-allowed;
+}
+
+.seat-pick-btn small {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.85;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat-picker-legend {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.8);
+}
+
+

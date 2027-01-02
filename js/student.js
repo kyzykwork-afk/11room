@@ -1,4 +1,4 @@
-import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=58';
+import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=59';
 import {
   SESSION_MODE_META,
   applyRemoteSessions,
@@ -7,7 +7,7 @@ import {
   getTeacherRoomPresence,
   normalizeSessionMode,
   subscribeSync
-} from './sessions.js?v=58';
+} from './sessions.js?v=59';
 import {
   getCurrentAuthUser,
   isFirebaseEnabled,
@@ -17,7 +17,7 @@ import {
   signInWithGoogle,
   signOutGoogle,
   subscribeCloudSessions
-} from './network.js?v=58';
+} from './network.js?v=59';
 
 const userNameEl = document.getElementById('sc-user-name');
 const userGroupEl = document.getElementById('sc-user-group');
@@ -373,6 +373,23 @@ btnGoogleSignOut?.addEventListener('click', async () => {
   showToast('Ви вийшли з Google-акаунта');
 });
 
+let authProfileResolved = false;
+
+function maybeOpenStudentSetup(forceCheck = false) {
+  const saved = loadSavedProfile('student');
+  const hasValid = hasValidStudentProfile(saved);
+  if (hasValid && urlParams.get('setup') !== '1') {
+    studentEditor.close?.();
+    return;
+  }
+  if (!forceCheck && isFirebaseEnabled() && !authProfileResolved) {
+    return;
+  }
+  if (!hasValid || urlParams.get('setup') === '1') {
+    studentEditor.open({ allowClose: hasValid });
+  }
+}
+
 onAuthChange(async (authUser) => {
   const fbReady = isFirebaseEnabled();
   if (authBanner) {
@@ -417,12 +434,19 @@ onAuthChange(async (authUser) => {
       await saveCloudUserProfile(bound);
     }
 
+    authProfileResolved = true;
     renderProfileHeader();
+    maybeOpenStudentSetup(true);
+
     unsubCloudSessions = subscribeCloudSessions((list, rawMap) => {
       applyRemoteSessions(list, rawMap);
       updatePresence();
       renderSessions();
     });
+  } else {
+    authProfileResolved = true;
+    renderProfileHeader();
+    maybeOpenStudentSetup(true);
   }
 });
 
@@ -439,7 +463,14 @@ renderProfileHeader();
 updatePresence();
 renderSessions();
 
-const savedProfile = loadSavedProfile('student');
-if (!hasValidStudentProfile(savedProfile) || urlParams.get('setup') === '1') {
-  studentEditor.open({ allowClose: hasValidStudentProfile(savedProfile) });
+if (!isFirebaseEnabled()) {
+  authProfileResolved = true;
+  maybeOpenStudentSetup(true);
+} else {
+  setTimeout(() => {
+    if (!authProfileResolved) {
+      authProfileResolved = true;
+      maybeOpenStudentSetup(true);
+    }
+  }, 2200);
 }

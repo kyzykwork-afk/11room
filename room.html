@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>11room — Кабінет біології та екології №11</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./css/style.css?v=58">
+  <link rel="stylesheet" href="./css/style.css?v=59">
   <script type="importmap">
     {
       "imports": {
@@ -23,7 +23,13 @@
         <div class="hud-badge">11room · Кабінет №11</div>
         <div id="hud-lesson-timer" class="hud-timer-pill" hidden title="Тривалість активного уроку">🟢 00:00</div>
         <div id="hud-teacher-presence" class="hud-presence-pill" hidden>⚪ Вчителя зараз немає</div>
-        <div id="stealth-badge" class="hud-stealth-pill" hidden>👁️ Спостереження (учні не бачать вашого аватара)</div>
+        <div id="stealth-badge" class="hud-stealth-pill" hidden>👁️ Ваш аватар приховано від учнів</div>
+        <div id="spectate-banner" class="hud-spectate-banner" hidden>
+          <span id="spectate-banner-text">👁️ Секретне спостереження</span>
+          <button id="spectate-open-res" class="speaking-mute-btn" type="button" hidden>Відкрити матеріал</button>
+          <button id="spectate-exit-btn" class="speaking-mute-btn" type="button">Вийти</button>
+        </div>
+        <div id="voice-active-pill" class="hud-voice-pill" hidden>🎙️ <span id="voice-active-names"></span></div>
         <div id="speaking-badge" class="speaking-badge" hidden>
           <span>🎤 <strong id="speaking-name"></strong></span>
           <button id="speaking-mute-btn" class="speaking-mute-btn" type="button">Вимкнути</button>
@@ -41,14 +47,19 @@
             <button id="btn-end-lesson-hud" class="hud-btn mode-opt-btn mode-end-btn" type="button" hidden>⏹️ Завершити урок</button>
           </div>
         </div>
+        <button id="btn-teacher-stealth" class="hud-toggle" type="button" aria-pressed="false" title="Приховати або показати свого аватара в режимі самостійної роботи/перерви" hidden>👁️ Сховати аватар</button>
+        <div class="spectate-menu-wrap">
+          <button id="btn-spectate-menu" class="hud-toggle" type="button" aria-expanded="false" title="Секретне спостереження за обраним учнем у самостійній роботі" hidden>🕵️ Слідкувати</button>
+          <div id="spectate-popover" class="session-mode-popover spectate-popover" hidden role="menu" aria-label="Секретне спостереження за учнем"></div>
+        </div>
         <button id="btn-projector" class="hud-toggle" type="button" hidden>📽️ Проєктор</button>
         <div id="hud-secondary-actions" class="hud-secondary-actions">
           <a id="btn-classroom-link" class="hud-toggle hud-classroom-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>📘 Класрум</a>
           <a id="btn-teacher-console" class="hud-toggle hud-console-link" href="./teacher.html?open=1" title="Повернутися до консолі вчителя" hidden>🛠️ Консоль</a>
-          <a id="btn-student-console" class="hud-toggle hud-console-link" href="./index.html" title="Повернутися до консолі учня" hidden>📋 Консоль</a>
-          <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false" hidden>Демо</button>
           <button id="btn-help" class="hud-toggle" type="button" title="Підказка керування">?</button>
         </div>
+        <button id="btn-student-console" class="hud-toggle hud-leave-btn" type="button" title="Вийти з уроку до консолі учня (можна повернутися)" hidden>🚪 Вийти з уроку</button>
+        <button id="btn-demo-students" class="hud-toggle" type="button" aria-pressed="false" hidden>Демо</button>
         <button id="btn-more-menu" class="hud-toggle hud-more-btn" type="button" title="Ще дії (Консоль, Демо, Довідка)" aria-expanded="false" aria-controls="hud-secondary-actions">⋯</button>
         <button id="btn-fullscreen" class="hud-toggle" type="button" title="Розгорнути на весь екран (сховати панелі браузера)" aria-pressed="false"><svg class="hud-fs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg><span class="hud-fs-text"> Весь екран</span></button>
         <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Сховати</button>
@@ -374,6 +385,23 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=58"></script>
+  <!-- Вибір вільного місця учнем перед входом у кабінет -->
+  <div id="seat-picker-modal" class="stand-modal" hidden role="dialog" aria-modal="true" aria-labelledby="seat-picker-title">
+    <div class="stand-modal-card seat-picker-card">
+      <div class="stand-modal-header">
+        <h2 id="seat-picker-title" class="stand-modal-title">🪑 Оберіть вільне місце у кабінеті №11</h2>
+      </div>
+      <div class="seat-picker-body">
+        <div class="seat-picker-board">📽️ Екран проєктора · Класна дошка</div>
+        <div id="seat-picker-grid" class="seat-picker-grid"></div>
+        <div class="seat-picker-legend">
+          <span>🟢 Вільне місце</span>
+          <span>⚪ Зайняте іншим учнем</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=59"></script>
 </body>
 </html>
