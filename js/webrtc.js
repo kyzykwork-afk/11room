@@ -132,7 +132,7 @@ export function initWebRtc({
     audioBin.id = 'webrtc-audio-bin';
     audioBin.setAttribute('aria-hidden', 'true');
     audioBin.style.cssText =
-      'position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:0;';
+      'position:fixed;width:1px;height:1px;bottom:0;right:0;overflow:hidden;pointer-events:none;z-index:-1;';
     document.body.appendChild(audioBin);
   }
 
@@ -655,6 +655,7 @@ export function initWebRtc({
       sfuPullPc = null;
     }
     sfuPullSessionId = null;
+    removeRemoteAudio('__screenshare_audio__');
   }
 
   function waitForIceGathering(pc, timeoutMs = 2500) {
@@ -807,11 +808,14 @@ export function initWebRtc({
         }
       };
 
-      const combinedStream = new MediaStream();
+      const videoStream = new MediaStream();
       pc.ontrack = (ev) => {
-        if (ev.track) {
-          combinedStream.addTrack(ev.track);
-          onRemoteScreenStream?.(combinedStream, { title: meta.title || 'Екран викладача' });
+        if (!ev.track) return;
+        if (ev.track.kind === 'video') {
+          videoStream.addTrack(ev.track);
+          onRemoteScreenStream?.(videoStream, { title: meta.title || 'Екран викладача' });
+        } else if (ev.track.kind === 'audio') {
+          attachRemoteAudio('__screenshare_audio__', new MediaStream([ev.track]));
         }
       };
 
@@ -828,6 +832,7 @@ export function initWebRtc({
       if (!pullRes.ok) {
         const errText = await pullRes.text().catch(() => '');
         console.warn('SFU pull tracks HTTP error:', pullRes.status, errText);
+        showToast(`⚠️ SFU pull помилка (${pullRes.status}) — пробую P2P`);
         await closeSfuPull();
         if (meta.senderUid) {
           sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
@@ -837,6 +842,8 @@ export function initWebRtc({
       const pullData = await pullRes.json();
       if (Array.isArray(pullData?.tracks) && pullData.tracks.some((t) => t?.errorCode)) {
         console.warn('SFU pull track errors:', pullData.tracks);
+        const firstErr = pullData.tracks.find((t) => t?.errorCode);
+        showToast(`⚠️ SFU трек: ${firstErr?.errorCode || 'помилка'}`);
       }
       if (!pullData?.sessionDescription?.sdp) {
         await closeSfuPull();
@@ -859,10 +866,12 @@ export function initWebRtc({
         if (!renegRes.ok) {
           const errText = await renegRes.text().catch(() => '');
           console.warn('SFU pull renegotiate HTTP error:', renegRes.status, errText);
+          showToast(`⚠️ SFU renegotiate (${renegRes.status})`);
         }
       }
     } catch (err) {
       console.warn('SFU screen pull error:', err?.message || err);
+      showToast(`⚠️ SFU pull: ${err?.message || 'помилка'} — пробую P2P`);
       await closeSfuPull();
       if (meta.senderUid) {
         sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
@@ -874,6 +883,9 @@ export function initWebRtc({
     if (!stream || getRole?.() !== 'teacher') return;
     localScreenStream = stream;
     localScreenTitle = String(title || 'Екран викладача');
+    if (stream.getAudioTracks().length === 0) {
+      showToast('ℹ️ Екран запущено БЕЗ звуку (не обрано «Ділитися звуком вкладки»)');
+    }
     if (!isConnected?.()) {
       onStateChange(getSnapshot());
       return;
@@ -885,10 +897,11 @@ export function initWebRtc({
       try {
         usedSfu = await startSfuScreenShare(stream, localScreenTitle);
         if (usedSfu) {
-          showToast('📺 Трансляцію запущено через SFU (до 30+ учнів)');
+          showToast(`📺 SFU трансляція (${stream.getTracks().length} трек.)`);
         }
       } catch (err) {
         console.warn('SFU screen share failed, falling back to P2P:', err?.message || err);
+        showToast(`⚠️ SFU push: ${err?.message || 'помилка'} — fallback P2P`);
         await closeSfuPush();
         usedSfu = false;
       }

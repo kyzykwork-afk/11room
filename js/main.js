@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=64';
-import { initControls } from './controls.js?v=64';
-import { initBoard } from './board.js?v=64';
-import { initJournal } from './journal.js?v=64';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=64';
+import { buildRoom } from './room.js?v=65';
+import { initControls } from './controls.js?v=65';
+import { initBoard } from './board.js?v=65';
+import { initJournal } from './journal.js?v=65';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=65';
 import {
   deleteCloudSession,
   getAuthIdToken,
@@ -15,11 +15,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=64';
-import { initProjector } from './projector.js?v=64';
-import { initTextbooks } from './books.js?v=64';
-import { initWebRtc } from './webrtc.js?v=64';
-import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=64';
+} from './network.js?v=65';
+import { initProjector } from './projector.js?v=65';
+import { initTextbooks } from './books.js?v=65';
+import { initWebRtc } from './webrtc.js?v=65';
+import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=65';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -38,7 +38,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=64';
+} from './sessions.js?v=65';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -2935,8 +2935,14 @@ try {
   window.addEventListener('beforeunload', handlePageLeaveSave);
 
   const tryAutoUnlockAudio = () => {
-    if (webrtcState?.getSnapshot?.().audioBlocked) {
+    const rtcBlocked = Boolean(webrtcState?.getSnapshot?.().audioBlocked);
+    if (rtcBlocked) {
       webrtcState.unlockAudio?.({ silent: true });
+    }
+    if (screenAudioBlocked) {
+      projectorState?.unmuteRemoteScreen?.();
+      screenAudioBlocked = false;
+      updateHudControls();
     }
   };
   window.addEventListener('pointerdown', tryAutoUnlockAudio, { passive: true });

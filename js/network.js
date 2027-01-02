@@ -9,7 +9,7 @@ import {
   FIREBASE_CONFIG,
   hasValidFirebaseConfig,
   isTeacherEmail
-} from './firebase-config.js?v=64';
+} from './firebase-config.js?v=65';
 
 const FIREBASE_SDK_VERSION = '11.6.0';
 const APP_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`;

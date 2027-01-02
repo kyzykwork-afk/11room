@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEXTBOOKS } from './books.js?v=64';
+import { TEXTBOOKS } from './books.js?v=65';
 
 function tagDecor(root, id, label, list) {
   root.traverse((obj) => {

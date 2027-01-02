@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=64';
+} from './sessions.js?v=65';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1163,20 +1163,14 @@ export function initProjector({
     const video = document.createElement('video');
     video.className = 'css3d-video';
     video.autoplay = true;
-    video.muted = !isRemote;
+    video.muted = true;
     video.volume = 1;
     video.playsInline = true;
     video.srcObject = stream;
     const tryPlayVideo = () => {
       const p = video.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => {
-          video.muted = true;
-          video.play().catch(() => {});
-          if (isRemote) {
-            onScreenAudioBlocked?.(true);
-          }
-        });
+        p.catch(() => {});
       }
     };
     video.addEventListener('loadedmetadata', tryPlayVideo, { once: true });
