@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=59';
+} from './sessions.js?v=60';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -716,7 +716,7 @@ export function initProjector({
     cssBody.innerHTML = '';
   }
 
-  function mountCss3dResource(resource, { isLocalOnly = false, startExpanded = false } = {}) {
+  function mountCss3dResource(resource, { isLocalOnly = false, startExpanded = false, remotePlayback = null } = {}) {
     if (!resource) return;
     const isSameMounted =
       cssActiveResource &&
@@ -732,7 +732,7 @@ export function initProjector({
     }
 
     const typeMeta = RESOURCE_TYPE_MAP[resource.type] || RESOURCE_TYPE_MAP.link;
-    const savedPlay = getSavedPlayback(resource.id);
+    const savedPlay = remotePlayback || getSavedPlayback(resource.id);
     const elapsedPlaySec =
       savedPlay?.playing && savedPlay?.updatedAt
         ? Math.max(0, (Date.now() - savedPlay.updatedAt) / 1000)
@@ -740,7 +740,8 @@ export function initProjector({
     const resumeSec = savedPlay
       ? Math.max(0, Math.floor((savedPlay.currentTime || 0) + elapsedPlaySec))
       : 0;
-    const shouldAutoplay = Boolean(savedPlay?.playing);
+    const isStudentLesson = getRole?.() !== 'teacher' && getSession?.()?.mode === 'lesson';
+    const shouldAutoplay = Boolean(savedPlay?.playing || (isStudentLesson && resource.type === 'youtube'));
 
     const embed = resource.isLocalPdfBlob
       ? {
@@ -1465,8 +1466,8 @@ export function initProjector({
       }
     } else {
       closeOverlayOnly(true);
-      mountCss3dResource(nextRes, { isLocalOnly: false, startExpanded: false });
-      const remotePlay = session?.playback?.[nextRes.id];
+      const remotePlay = session?.playback?.[nextRes.id] || null;
+      mountCss3dResource(nextRes, { isLocalOnly: false, startExpanded: false, remotePlayback: remotePlay });
       if (remotePlay && session?.mode === 'lesson') {
         applyRemotePlayback(nextRes.id, remotePlay);
       }

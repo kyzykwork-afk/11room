@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=59';
-import { initControls } from './controls.js?v=59';
-import { initBoard } from './board.js?v=59';
-import { initJournal } from './journal.js?v=59';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=59';
+import { buildRoom } from './room.js?v=60';
+import { initControls } from './controls.js?v=60';
+import { initBoard } from './board.js?v=60';
+import { initJournal } from './journal.js?v=60';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=60';
 import {
   deleteCloudSession,
   initNetwork,
@@ -14,11 +14,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=59';
-import { initProjector } from './projector.js?v=59';
-import { initTextbooks } from './books.js?v=59';
-import { initWebRtc } from './webrtc.js?v=59';
-import { isTeacherEmail } from './firebase-config.js?v=59';
+} from './network.js?v=60';
+import { initProjector } from './projector.js?v=60';
+import { initTextbooks } from './books.js?v=60';
+import { initWebRtc } from './webrtc.js?v=60';
+import { isTeacherEmail } from './firebase-config.js?v=60';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -37,7 +37,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=59';
+} from './sessions.js?v=60';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -1316,11 +1316,18 @@ try {
     onSessionChange: (updated) => {
       activeSession = updated;
       if ((userProfile?.role || requestedRole) === 'teacher' && networkState?.isConnected?.()) {
-        pendingLocalResId = updated?.activeResourceId || null;
+        const resId = updated?.activeResourceId || null;
+        pendingLocalResId = resId;
         pendingLocalResAt = Date.now();
-        networkState.publishSessionRuntimePatch?.({
-          activeResourceId: updated?.activeResourceId || null
-        });
+        const patch = { activeResourceId: resId };
+        const resObj = resId ? (updated?.resources || []).find((r) => r.id === resId) : null;
+        if (resObj && resObj.type === 'youtube') {
+          patch.playback = {
+            ...(updated?.playback && typeof updated.playback === 'object' ? updated.playback : {}),
+            [resId]: { currentTime: 0, playing: true, updatedAt: Date.now() }
+          };
+        }
+        networkState.publishSessionRuntimePatch?.(patch);
       }
       syncBoardAndMonitor();
     },
@@ -1787,11 +1794,12 @@ try {
         if (savedSeatId === '__walking__' && canWalkStudent) {
           enterTeacherWalking(savedWalk, { notify: false });
         } else {
+          const mustPickSeat = isCloudMode && !alreadyJoinedInTab;
           let targetSeat =
-            savedSeatId && savedSeatId !== '__walking__'
+            !mustPickSeat && savedSeatId && savedSeatId !== '__walking__'
               ? (roomData.seats || []).find((s) => s.id === savedSeatId && s.role === 'student' && !occupiedSeats.has(s.id))
               : null;
-          if (!targetSeat && userSeat && userSeat.role === 'student' && !occupiedSeats.has(userSeat.id)) {
+          if (!mustPickSeat && !targetSeat && userSeat && userSeat.role === 'student' && !occupiedSeats.has(userSeat.id)) {
             targetSeat = userSeat;
           }
           if (targetSeat) {
@@ -1804,6 +1812,7 @@ try {
             }
           } else {
             awaitingSeatSelection = true;
+            if (userSeat) applyUserSeat(null);
             avatar.setVisible(false);
             controlsState.setPreset('overview');
           }
@@ -2502,13 +2511,18 @@ try {
     btnSpectateMenu.setAttribute('aria-expanded', String(willOpen));
   });
 
-  spectateExitBtn?.addEventListener('click', () => {
+  spectateExitBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     spectatingUid = null;
     updateSpectateBanner();
     updateHudControls();
+    controlsState?.showToast?.('Вихід із режиму спостереження');
   });
 
-  spectateOpenResBtn?.addEventListener('click', () => {
+  spectateOpenResBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     const entry = spectatingUid ? remotePresenceMap?.[spectatingUid] : null;
     const resId = entry?.viewState?.activeResId;
     if (!resId || !activeSession) return;
@@ -2524,6 +2538,17 @@ try {
     if (userSeat?.id && networkState?.isConnected?.()) {
       await networkState.releaseSeat?.(userSeat.id);
     }
+    if (roomKey && userProfile?.uid) {
+      try {
+        sessionStorage.removeItem(getTabJoinedKey(roomKey, userProfile.uid));
+      } catch {
+        // ігноруємо
+      }
+      const prevRt = getSessionRuntime(roomKey) || {};
+      const nextSeats = { ...(prevRt.seatsByUid || {}) };
+      delete nextSeats[userProfile.uid];
+      saveSessionRuntime(roomKey, { seatsByUid: nextSeats });
+    }
     if (roomKey) {
       clearTabPersistence(roomKey);
     }
@@ -2535,6 +2560,13 @@ try {
 
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Escape' && spectatingUid) {
+      spectatingUid = null;
+      updateSpectateBanner();
+      updateHudControls();
+      controlsState?.showToast?.('Вихід із режиму спостереження');
+      return;
+    }
     if (e.code === 'KeyV' && userProfile && !isStealthTeacher()) {
       webrtcState?.toggleMic?.();
     }
@@ -2660,6 +2692,10 @@ try {
       onScreenShareMeta: (meta) => webrtcState?.handleScreenShareMeta?.(meta),
       onWebRtcSignal: (msg) => webrtcState?.handleIncomingSignal?.(msg)
     });
+
+    if (userProfile?.role === 'student' && awaitingSeatSelection) {
+      openSeatPicker();
+    }
 
     if (userSeat?.id) {
       const res = await networkState.claimSeat?.(userSeat.id);

@@ -2521,6 +2521,7 @@ body > canvas {
 }
 
 .hud-voice-pill {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2535,6 +2536,9 @@ body > canvas {
 }
 
 .hud-spectate-banner {
+  pointer-events: auto;
+  position: relative;
+  z-index: 20;
   display: inline-flex;
   align-items: center;
   gap: 8px;

@@ -250,6 +250,7 @@ export function buildResourceEmbed(resource, { startSec = 0, autoplay = false } 
       }
       if (autoplay) {
         params.set('autoplay', '1');
+        params.set('mute', '1');
       }
       if (typeof window !== 'undefined' && /^https?:/i.test(window.location?.origin || '')) {
         params.set('origin', window.location.origin);
