@@ -5,7 +5,16 @@
 
 const RTC_CONFIG = {
   iceServers: [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    {
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp'
+      ],
+      username: 'openrelayproject',
+      credential: 'openrelayproject'
+    }
   ]
 };
 
@@ -48,7 +57,9 @@ export function initWebRtc({
   if (!audioBin) {
     audioBin = document.createElement('div');
     audioBin.id = 'webrtc-audio-bin';
-    audioBin.hidden = true;
+    audioBin.setAttribute('aria-hidden', 'true');
+    audioBin.style.cssText =
+      'position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:0;';
     document.body.appendChild(audioBin);
   }
 
@@ -109,12 +120,14 @@ export function initWebRtc({
         if (err?.name === 'NotAllowedError') {
           audioBlocked = true;
           onStateChange(getSnapshot());
+        } else {
+          console.warn('WebRTC audio play error:', err?.message || err);
         }
       });
     }
   }
 
-  async function unlockAudio() {
+  async function unlockAudio({ silent = false } = {}) {
     let stillBlocked = false;
     for (const el of remoteAudioEls.values()) {
       try {
@@ -125,7 +138,7 @@ export function initWebRtc({
     }
     audioBlocked = stillBlocked;
     onStateChange(getSnapshot());
-    if (!stillBlocked) {
+    if (!stillBlocked && !silent) {
       showToast('🔊 Звук увімкнено');
     }
   }
@@ -158,6 +171,9 @@ export function initWebRtc({
 
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (pc.connectionState === 'failed') {
+          console.warn('WebRTC voice sender failed for peer:', toUid);
+        }
         if (voiceSenders.get(toUid) === rec) {
           closePeerRecord(rec);
           voiceSenders.delete(toUid);
@@ -173,7 +189,8 @@ export function initWebRtc({
         type: 'offer',
         sdp: pc.localDescription.toJSON()
       });
-    } catch {
+    } catch (err) {
+      console.warn('WebRTC voice offer error:', err?.message || err);
       if (voiceSenders.get(toUid) === rec) {
         closePeerRecord(rec);
         voiceSenders.delete(toUid);

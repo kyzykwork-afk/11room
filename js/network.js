@@ -9,7 +9,7 @@ import {
   FIREBASE_CONFIG,
   hasValidFirebaseConfig,
   isTeacherEmail
-} from './firebase-config.js?v=57';
+} from './firebase-config.js?v=58';
 
 const FIREBASE_SDK_VERSION = '11.6.0';
 const APP_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`;
@@ -421,6 +421,7 @@ export function initNetwork() {
   let activeUid = null;
   let activeProfile = null;
   let currentSeatId = null;
+  let lastWalkPos = null;
   let unsubscribers = [];
   let onDisconnectHandles = [];
   let lastWalkPushAt = 0;
@@ -645,7 +646,7 @@ export function initNetwork() {
     return { connected: true, uid: activeUid };
   }
 
-  async function publishPresence({ seatId = currentSeatId, walkPos = null, stealth = false, avatar = activeProfile, reaction = null } = {}) {
+  async function publishPresence({ seatId = currentSeatId, walkPos = undefined, stealth = false, avatar = activeProfile, reaction = null } = {}) {
     if (!dbInstance || !dbModCache || !activeRoomKey || !activeUid || !activeProfile) return false;
     const { ref, set, remove } = dbModCache;
     const myPresenceRef = ref(dbInstance, `presence/${activeRoomKey}/${activeUid}`);
@@ -653,6 +654,23 @@ export function initNetwork() {
     if (stealth && activeProfile.role === 'teacher') {
       await remove(myPresenceRef).catch(() => {});
       return true;
+    }
+
+    if (seatId && seatId !== '__walking__') {
+      lastWalkPos = null;
+    }
+    const effectiveWalkPos =
+      walkPos && typeof walkPos === 'object' && Number.isFinite(walkPos.x) && Number.isFinite(walkPos.z)
+        ? {
+            x: Number(walkPos.x),
+            z: Number(walkPos.z),
+            yaw: Number.isFinite(walkPos.yaw) ? Number(walkPos.yaw) : 0
+          }
+        : walkPos === undefined && seatId === '__walking__'
+          ? lastWalkPos
+          : null;
+    if (effectiveWalkPos) {
+      lastWalkPos = effectiveWalkPos;
     }
 
     const cleanName = String(activeProfile.displayName || 'Користувач').trim();
@@ -667,7 +685,7 @@ export function initNetwork() {
       online: true,
       stealth: false,
       seatId: seatId || null,
-      walkPos: walkPos || null,
+      walkPos: effectiveWalkPos,
       reaction: reaction || null,
       avatar: avatar ? stripUndefined(avatar) : null,
       lastSeen: Date.now()
@@ -684,16 +702,32 @@ export function initNetwork() {
 
   function publishWalkPosition(x, z, yaw, seatId = '__walking__') {
     if (!activeRoomKey || !activeUid) return;
+    let px = x;
+    let pz = z;
+    let pyaw = yaw;
+    let pSeat = seatId;
+    if (x && typeof x === 'object') {
+      px = x.x;
+      pz = x.z;
+      pyaw = x.yaw;
+      pSeat = x.seatId || '__walking__';
+    }
+    if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
+    const cleanYaw = Number.isFinite(pyaw) ? pyaw : 0;
+    const walkPos = {
+      x: Number(px.toFixed(3)),
+      z: Number(pz.toFixed(3)),
+      yaw: Number(cleanYaw.toFixed(3))
+    };
+    currentSeatId = pSeat;
+    lastWalkPos = walkPos;
+
     const now = performance.now();
     const send = () => {
       lastWalkPushAt = performance.now();
       publishPresence({
-        seatId,
-        walkPos: {
-          x: Number(x.toFixed(3)),
-          z: Number(z.toFixed(3)),
-          yaw: Number(yaw.toFixed(3))
-        },
+        seatId: pSeat,
+        walkPos: lastWalkPos,
         stealth: false,
         avatar: activeProfile
       });
@@ -712,6 +746,7 @@ export function initNetwork() {
     if (!activeRoomKey || !activeUid) return;
     await publishPresence({
       seatId: currentSeatId,
+      walkPos: undefined,
       stealth: false,
       avatar: activeProfile,
       reaction: { emoji: String(emoji || ''), ts: Date.now() }
@@ -945,6 +980,7 @@ export function initNetwork() {
     activeUid = null;
     activeProfile = null;
     currentSeatId = null;
+    lastWalkPos = null;
     remoteAvatarsInterpolated.clear();
   }
 

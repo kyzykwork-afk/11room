@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=57';
-import { initControls } from './controls.js?v=57';
-import { initBoard } from './board.js?v=57';
-import { initJournal } from './journal.js?v=57';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=57';
+import { buildRoom } from './room.js?v=58';
+import { initControls } from './controls.js?v=58';
+import { initBoard } from './board.js?v=58';
+import { initJournal } from './journal.js?v=58';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=58';
 import {
   deleteCloudSession,
   initNetwork,
@@ -14,11 +14,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=57';
-import { initProjector } from './projector.js?v=57';
-import { initTextbooks } from './books.js?v=57';
-import { initWebRtc } from './webrtc.js?v=57';
-import { isTeacherEmail } from './firebase-config.js?v=57';
+} from './network.js?v=58';
+import { initProjector } from './projector.js?v=58';
+import { initTextbooks } from './books.js?v=58';
+import { initWebRtc } from './webrtc.js?v=58';
+import { isTeacherEmail } from './firebase-config.js?v=58';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -37,7 +37,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=57';
+} from './sessions.js?v=58';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -149,6 +149,10 @@ let remoteTeacherPresence = null;
 const remoteAvatarUids = new Set();
 const lastReactionTsByUid = new Map();
 let lastWalkPublishAt = 0;
+let pendingLocalMode = null;
+let pendingLocalModeAt = 0;
+let pendingLocalResId;
+let pendingLocalResAt = 0;
 
 const DEMO_STUDENT_PRESETS = [
   {
@@ -1256,6 +1260,13 @@ try {
       ((userProfile?.role || requestedRole) === 'teacher' || sessionMode === 'independent'),
     onSessionChange: (updated) => {
       activeSession = updated;
+      if ((userProfile?.role || requestedRole) === 'teacher' && networkState?.isConnected?.()) {
+        pendingLocalResId = updated?.activeResourceId || null;
+        pendingLocalResAt = Date.now();
+        networkState.publishSessionRuntimePatch?.({
+          activeResourceId: updated?.activeResourceId || null
+        });
+      }
       syncBoardAndMonitor();
     },
     onStudentFocusScreen: (res) => {
@@ -1432,12 +1443,7 @@ try {
         const now = Date.now();
         if (!isMoving || now - lastWalkPublishAt >= 100) {
           lastWalkPublishAt = now;
-          networkState.publishWalkPosition?.({
-            x: Number(x.toFixed(3)),
-            z: Number(z.toFixed(3)),
-            yaw: Number(yaw.toFixed(3)),
-            isMoving: Boolean(isMoving)
-          });
+          networkState.publishWalkPosition?.(x, z, yaw, '__walking__');
         }
       }
     },
@@ -1829,8 +1835,19 @@ try {
     sessionMode = normalizeSessionMode(nextMode);
 
     if (persistToSession && activeSession) {
+      pendingLocalMode = sessionMode;
+      pendingLocalModeAt = Date.now();
       const updated = setSessionMode(activeSession.id, sessionMode);
       if (updated) activeSession = updated;
+      if ((userProfile?.role || requestedRole) === 'teacher' && networkState?.isConnected?.()) {
+        const modePatch = { mode: sessionMode };
+        if (sessionMode === 'break') {
+          modePatch.activeResourceId = null;
+          pendingLocalResId = null;
+          pendingLocalResAt = Date.now();
+        }
+        networkState.publishSessionRuntimePatch?.(modePatch);
+      }
     }
 
     if (sessionMode === 'break') {
@@ -1902,14 +1919,38 @@ try {
         notes: session.boardNotes || ''
       });
 
-      const targetMode = normalizeSessionMode(session.mode);
+      let effectiveSession = session;
+      let targetMode = normalizeSessionMode(session.mode);
+      if (pendingLocalMode && Date.now() - pendingLocalModeAt < 3500) {
+        if (targetMode === pendingLocalMode) {
+          pendingLocalMode = null;
+        } else {
+          targetMode = pendingLocalMode;
+          effectiveSession = { ...effectiveSession, mode: targetMode };
+        }
+      } else {
+        pendingLocalMode = null;
+      }
+
+      if (pendingLocalResId !== undefined && Date.now() - pendingLocalResAt < 3500) {
+        const remoteResId = session.activeResourceId || null;
+        if (remoteResId === pendingLocalResId) {
+          pendingLocalResId = undefined;
+        } else {
+          effectiveSession = { ...effectiveSession, activeResourceId: pendingLocalResId };
+        }
+      } else {
+        pendingLocalResId = undefined;
+      }
+
+      activeSession = effectiveSession;
       if (!isInitial && targetMode !== sessionMode) {
         setClassroomMode(targetMode, { persistToSession: false, notify: true });
       } else {
         sessionMode = targetMode;
       }
 
-      projectorState?.syncFromSession(session, { isInitial });
+      projectorState?.syncFromSession(effectiveSession, { isInitial });
     }
 
     const wasGateOpen = sessionGateModal && !sessionGateModal.hidden;
@@ -2354,8 +2395,8 @@ try {
 
     cloudAuthUser = authUser;
     setCloudSyncHandlers({
-      onUpsertSession: (session) => upsertCloudSession(session),
-      onDeleteSession: (id) => deleteCloudSession(id)
+      onSessionUpsert: (session) => upsertCloudSession(session),
+      onSessionDelete: (id) => deleteCloudSession(id)
     });
 
     await new Promise((resolve) => {
@@ -2367,8 +2408,8 @@ try {
         }
       }, 3000);
 
-      unsubCloudSessions = subscribeCloudSessions((remoteMap) => {
-        const merged = applyRemoteSessions(remoteMap);
+      unsubCloudSessions = subscribeCloudSessions((remoteList, rawMap) => {
+        const merged = applyRemoteSessions(remoteList, rawMap);
         const targetId = requestedSessionId || activeSession?.id;
         const fresh = targetId
           ? merged.find((s) => s.id === targetId) || null
@@ -2407,6 +2448,7 @@ try {
           role: requestedRole,
           accountName: cloudProf.accountName || authUser.displayName || cloudProf.displayName
         });
+        finalProfile.role = requestedRole;
         saveProfile(requestedRole, finalProfile);
       }
     } catch {
@@ -2422,8 +2464,9 @@ try {
           role: requestedRole,
           accountName: localProf.accountName || authUser.displayName || localProf.displayName
         });
+        finalProfile.role = requestedRole;
         saveProfile(requestedRole, finalProfile);
-        saveCloudUserProfile(authUser.uid, finalProfile).catch(() => {});
+        saveCloudUserProfile(finalProfile).catch(() => {});
       }
     }
 
@@ -2490,6 +2533,14 @@ try {
   };
   window.addEventListener('pagehide', handlePageLeaveSave);
   window.addEventListener('beforeunload', handlePageLeaveSave);
+
+  const tryAutoUnlockAudio = () => {
+    if (webrtcState?.getSnapshot?.().audioBlocked) {
+      webrtcState.unlockAudio?.({ silent: true });
+    }
+  };
+  window.addEventListener('pointerdown', tryAutoUnlockAudio, { passive: true });
+  window.addEventListener('keydown', tryAutoUnlockAudio, { passive: true });
 
   // Пульс присутності вчителя (для підказки учням у «Самостійній роботі» та на «Перерві»)
   if (requestedRole === 'teacher') {
