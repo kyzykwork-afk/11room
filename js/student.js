@@ -1,4 +1,4 @@
-import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=69';
+import { initAvatarEditor, loadSavedProfile, saveProfile } from './avatars.js?v=70';
 import {
   SESSION_MODE_META,
   applyRemoteSessions,
@@ -7,7 +7,7 @@ import {
   getTeacherRoomPresence,
   normalizeSessionMode,
   subscribeSync
-} from './sessions.js?v=69';
+} from './sessions.js?v=70';
 import {
   getCurrentAuthUser,
   isFirebaseEnabled,
@@ -17,7 +17,7 @@ import {
   signInWithGoogle,
   signOutGoogle,
   subscribeCloudSessions
-} from './network.js?v=69';
+} from './network.js?v=70';
 
 const userNameEl = document.getElementById('sc-user-name');
 const userGroupEl = document.getElementById('sc-user-group');

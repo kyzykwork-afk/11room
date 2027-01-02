@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=69';
-import { initControls } from './controls.js?v=69';
-import { initBoard } from './board.js?v=69';
-import { initJournal } from './journal.js?v=69';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=69';
+import { buildRoom } from './room.js?v=70';
+import { initControls } from './controls.js?v=70';
+import { initBoard } from './board.js?v=70';
+import { initJournal } from './journal.js?v=70';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=70';
 import {
   deleteCloudSession,
   getAuthIdToken,
@@ -15,11 +15,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=69';
-import { initProjector } from './projector.js?v=69';
-import { initTextbooks } from './books.js?v=69';
-import { initWebRtc } from './webrtc.js?v=69';
-import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=69';
+} from './network.js?v=70';
+import { initProjector } from './projector.js?v=70';
+import { initTextbooks } from './books.js?v=70';
+import { initWebRtc } from './webrtc.js?v=70';
+import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=70';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -38,7 +38,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=69';
+} from './sessions.js?v=70';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);

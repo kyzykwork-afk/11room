@@ -2925,7 +2925,7 @@ export function createAvatar(profile) {
     clearTimeout(reactionTimer);
     reactionTimer = setTimeout(() => {
       activeReaction = '';
-    }, 2500);
+    }, 5000);
   }
 
   function setSeated(seated, seatObject = null) {
@@ -3260,7 +3260,8 @@ export function initAvatars(scene, { onLabelClick, isTeacherViewer } = {}) {
       if (!entry) continue;
 
       const st = av.getLabelState();
-      const canShowBase = showNameplates && av.isNameplateVisible() && av.group.visible && Boolean(camera);
+      const hasActiveSignal = st.handRaised || st.speaking || Boolean(st.reaction);
+      const canShowBase = ((showNameplates && av.isNameplateVisible()) || hasActiveSignal) && av.group.visible && Boolean(camera);
 
       if (!canShowBase) {
         if (entry.lastDisplay !== 'none') {
@@ -3270,7 +3271,6 @@ export function initAvatars(scene, { onLabelClick, isTeacherViewer } = {}) {
         continue;
       }
 
-      const hasActiveSignal = st.handRaised || st.speaking || Boolean(st.reaction);
       let targetOpacity = '1';
       if (isBoardFocus) {
         if (!hasActiveSignal) {
@@ -3317,6 +3317,7 @@ export function initAvatars(scene, { onLabelClick, isTeacherViewer } = {}) {
       if (st.role === 'teacher') cls += ' is-teacher';
       if (st.handRaised) cls += ' is-hand';
       if (st.speaking) cls += ' is-speaking';
+      if (st.reaction) cls += ' is-reaction';
       if (clickable) cls += ' is-clickable';
 
       if (entry.lastClass !== cls) {
