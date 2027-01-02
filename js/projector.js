@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=62';
+} from './sessions.js?v=63';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -1164,15 +1164,23 @@ export function initProjector({
     video.className = 'css3d-video';
     video.autoplay = true;
     video.muted = !isRemote;
+    video.volume = 1;
     video.playsInline = true;
     video.srcObject = stream;
-    video.play().catch(() => {
-      video.muted = true;
-      video.play().catch(() => {});
-      if (isRemote) {
-        onScreenAudioBlocked?.(true);
+    const tryPlayVideo = () => {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+          if (isRemote) {
+            onScreenAudioBlocked?.(true);
+          }
+        });
       }
-    });
+    };
+    video.addEventListener('loadedmetadata', tryPlayVideo, { once: true });
+    tryPlayVideo();
     screenVideoEl = video;
 
     screenVideoTex = new THREE.VideoTexture(video);

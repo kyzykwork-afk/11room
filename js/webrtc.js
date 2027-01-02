@@ -672,7 +672,7 @@ export function initWebRtc({
         .catch(() => {});
     }
 
-    const iceCfg = await getRtcConfig();
+    const iceCfg = { ...(await getRtcConfig()), bundlePolicy: 'max-bundle' };
     const newSessRes = await sfuFetch('/sfu/sessions/new', { method: 'POST', body: {} });
     if (!newSessRes.ok) {
       throw new Error(`SFU session/new failed: ${newSessRes.status}`);
@@ -684,6 +684,12 @@ export function initWebRtc({
     const pc = new RTCPeerConnection(iceCfg);
     sfuPushPc = pc;
     sfuPushSessionId = sessionId;
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        console.warn('SFU push connection state:', pc.connectionState);
+      }
+    };
 
     const stamp = Date.now().toString(36);
     const trackDefs = [];
@@ -719,10 +725,15 @@ export function initWebRtc({
       }
     });
     if (!pushRes.ok) {
+      const errText = await pushRes.text().catch(() => '');
+      console.warn('SFU push tracks HTTP error:', pushRes.status, errText);
       await closeSfuPush();
       throw new Error(`SFU push tracks failed: ${pushRes.status}`);
     }
     const pushData = await pushRes.json();
+    if (Array.isArray(pushData?.tracks) && pushData.tracks.some((t) => t?.errorCode)) {
+      console.warn('SFU push track errors:', pushData.tracks);
+    }
     if (!pushData?.sessionDescription?.sdp) {
       await closeSfuPush();
       throw new Error('SFU push missing SDP answer');
@@ -749,9 +760,12 @@ export function initWebRtc({
     if (!health?.ok || !health?.sfuConfigured) return;
 
     try {
-      const iceCfg = await getRtcConfig();
+      const iceCfg = { ...(await getRtcConfig()), bundlePolicy: 'max-bundle' };
       const newSessRes = await sfuFetch('/sfu/sessions/new', { method: 'POST', body: {} });
-      if (!newSessRes.ok) return;
+      if (!newSessRes.ok) {
+        console.warn('SFU pull session/new failed:', newSessRes.status);
+        return;
+      }
       const newSessData = await newSessRes.json();
       const pullSessId = newSessData?.sessionId;
       if (!pullSessId) return;
@@ -760,6 +774,16 @@ export function initWebRtc({
       sfuPullPc = pc;
       sfuPullSessionId = meta.sfuSessionId;
       activeRemoteScreenSender = meta.senderUid || 'sfu';
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed') {
+          console.warn('SFU pull connection failed, requesting P2P fallback');
+          closeSfuPull();
+          if (meta.senderUid) {
+            sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
+          }
+        }
+      };
 
       const combinedStream = new MediaStream();
       pc.ontrack = (ev) => {
@@ -780,10 +804,18 @@ export function initWebRtc({
         }
       });
       if (!pullRes.ok) {
+        const errText = await pullRes.text().catch(() => '');
+        console.warn('SFU pull tracks HTTP error:', pullRes.status, errText);
         await closeSfuPull();
+        if (meta.senderUid) {
+          sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
+        }
         return;
       }
       const pullData = await pullRes.json();
+      if (Array.isArray(pullData?.tracks) && pullData.tracks.some((t) => t?.errorCode)) {
+        console.warn('SFU pull track errors:', pullData.tracks);
+      }
       if (!pullData?.sessionDescription?.sdp) {
         await closeSfuPull();
         return;
@@ -791,18 +823,27 @@ export function initWebRtc({
       await pc.setRemoteDescription(pullData.sessionDescription);
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
-      await sfuFetch(`/sfu/sessions/${encodeURIComponent(pullSessId)}/renegotiate`, {
-        method: 'PUT',
-        body: {
-          sessionDescription: {
-            type: pc.localDescription.type,
-            sdp: pc.localDescription.sdp
+      if (pullData.requiresImmediateRenegotiation !== false) {
+        const renegRes = await sfuFetch(`/sfu/sessions/${encodeURIComponent(pullSessId)}/renegotiate`, {
+          method: 'PUT',
+          body: {
+            sessionDescription: {
+              type: pc.localDescription.type,
+              sdp: pc.localDescription.sdp
+            }
           }
+        });
+        if (!renegRes.ok) {
+          const errText = await renegRes.text().catch(() => '');
+          console.warn('SFU pull renegotiate HTTP error:', renegRes.status, errText);
         }
-      });
+      }
     } catch (err) {
       console.warn('SFU screen pull error:', err?.message || err);
       await closeSfuPull();
+      if (meta.senderUid) {
+        sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
+      }
     }
   }
 
