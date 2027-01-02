@@ -798,24 +798,43 @@ export function initWebRtc({
       sfuPullSessionId = meta.sfuSessionId;
       activeRemoteScreenSender = meta.senderUid || 'sfu';
 
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed') {
-          console.warn('SFU pull connection failed, requesting P2P fallback');
-          closeSfuPull();
-          if (meta.senderUid) {
-            sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
-          }
-        }
-      };
-
       const videoStream = new MediaStream();
+      let receivedCount = 0;
+      let watchdogTimer = null;
       pc.ontrack = (ev) => {
         if (!ev.track) return;
+        receivedCount += 1;
         if (ev.track.kind === 'video') {
           videoStream.addTrack(ev.track);
           onRemoteScreenStream?.(videoStream, { title: meta.title || 'Екран викладача' });
         } else if (ev.track.kind === 'audio') {
           attachRemoteAudio('__screenshare_audio__', new MediaStream([ev.track]));
+        }
+      };
+
+      watchdogTimer = setTimeout(() => {
+        if (sfuPullPc !== pc) return;
+        if (pc.connectionState !== 'connected' || receivedCount === 0) {
+          console.warn('SFU pull timeout:', pc.connectionState, 'tracks:', receivedCount);
+          showToast(`⚠️ SFU pull: ${pc.connectionState}, ${receivedCount} трек. — пробую P2P`);
+          closeSfuPull();
+          if (meta.senderUid) {
+            sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
+          }
+        }
+      }, 6000);
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected' && receivedCount > 0) {
+          clearTimeout(watchdogTimer);
+        } else if (pc.connectionState === 'failed') {
+          clearTimeout(watchdogTimer);
+          console.warn('SFU pull connection failed, requesting P2P fallback');
+          showToast('⚠️ SFU pull failed — пробую P2P');
+          closeSfuPull();
+          if (meta.senderUid) {
+            sendSignal(meta.senderUid, { kind: 'screen', type: 'viewer-ready' });
+          }
         }
       };
 

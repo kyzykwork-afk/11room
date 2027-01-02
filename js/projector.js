@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=65';
+} from './sessions.js?v=66';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -825,6 +825,9 @@ export function initProjector({
       );
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
       if (resource.type === 'youtube') {
+        if (isStudentLesson && shouldAutoplay) {
+          onScreenAudioBlocked?.(true);
+        }
         iframe.addEventListener('load', () => {
           try {
             iframe.contentWindow?.postMessage(
@@ -2063,13 +2066,30 @@ export function initProjector({
       mountScreenShareStream(stream, { ...opts, isRemote: true }),
     clearRemoteScreenStream: clearRemoteScreenShare,
     unmuteRemoteScreen: () => {
+      let didUnmute = false;
       if (screenVideoEl && isRemoteScreenShare) {
         screenVideoEl.muted = false;
+        screenVideoEl.volume = 1;
         screenVideoEl.play().catch(() => {});
         onScreenAudioBlocked?.(false);
-        return true;
+        didUnmute = true;
       }
-      return false;
+      if (cssIframeEl && /youtube\.com\/embed\//i.test(cssIframeEl.src || '')) {
+        try {
+          cssIframeEl.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func: 'unMute', args: [] }),
+            '*'
+          );
+          cssIframeEl.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }),
+            '*'
+          );
+          didUnmute = true;
+        } catch {
+          // ігноруємо
+        }
+      }
+      return didUnmute;
     },
     prepareRender,
     render3D,
