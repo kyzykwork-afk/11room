@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=61';
+} from './sessions.js?v=62';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -156,6 +156,7 @@ export function initProjector({
   onSessionChange,
   onStudentFocusScreen,
   onPlaybackSync,
+  onScreenAudioBlocked,
   cloudRtc = null,
   showToast
 } = {}) {
@@ -1141,6 +1142,12 @@ export function initProjector({
 
   function mountScreenShareStream(stream, { isRemote = false, title = 'Екран викладача' } = {}) {
     if (!stream) return;
+    if (screenVideoEl && screenVideoEl.srcObject === stream) {
+      if (isRemote && screenVideoEl.muted) {
+        screenVideoEl.play().catch(() => {});
+      }
+      return;
+    }
     if (screenVideoTex) {
       screenVideoTex.dispose();
       screenVideoTex = null;
@@ -1162,6 +1169,9 @@ export function initProjector({
     video.play().catch(() => {
       video.muted = true;
       video.play().catch(() => {});
+      if (isRemote) {
+        onScreenAudioBlocked?.(true);
+      }
     });
     screenVideoEl = video;
 
@@ -2050,6 +2060,15 @@ export function initProjector({
     setRemoteScreenStream: (stream, opts = {}) =>
       mountScreenShareStream(stream, { ...opts, isRemote: true }),
     clearRemoteScreenStream: clearRemoteScreenShare,
+    unmuteRemoteScreen: () => {
+      if (screenVideoEl && isRemoteScreenShare) {
+        screenVideoEl.muted = false;
+        screenVideoEl.play().catch(() => {});
+        onScreenAudioBlocked?.(false);
+        return true;
+      }
+      return false;
+    },
     prepareRender,
     render3D,
     resize,

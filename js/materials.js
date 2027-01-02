@@ -480,7 +480,7 @@ export const READY_STAND_TEXTURES = new Set([
 ]);
 
 export function getStandTextureUrl(id) {
-  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=61` : null;
+  return READY_STAND_TEXTURES.has(id) ? `./assets/textures/${id}.webp?v=62` : null;
 }
 
 const standTextureLoader = new THREE.TextureLoader();

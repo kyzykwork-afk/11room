@@ -189,7 +189,7 @@ export default {
           return jsonResponse(defaultServers, 200, request, env);
         }
         const turnRes = await fetch(
-          `${CF_TURN_API_BASE}/${encodeURIComponent(String(env.CF_TURN_KEY_ID).trim())}/credentials/generate`,
+          `${CF_TURN_API_BASE}/${encodeURIComponent(String(env.CF_TURN_KEY_ID).trim())}/credentials/generate-ice-servers`,
           {
             method: 'POST',
             headers: {

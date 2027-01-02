@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom } from './room.js?v=61';
-import { initControls } from './controls.js?v=61';
-import { initBoard } from './board.js?v=61';
-import { initJournal } from './journal.js?v=61';
-import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=61';
+import { buildRoom } from './room.js?v=62';
+import { initControls } from './controls.js?v=62';
+import { initBoard } from './board.js?v=62';
+import { initJournal } from './journal.js?v=62';
+import { initAvatars, loadSavedProfile, normalizeProfile, saveProfile } from './avatars.js?v=62';
 import {
   deleteCloudSession,
   getAuthIdToken,
@@ -15,11 +15,11 @@ import {
   subscribeCloudSessions,
   upsertCloudSession,
   waitForAuthReady
-} from './network.js?v=61';
-import { initProjector } from './projector.js?v=61';
-import { initTextbooks } from './books.js?v=61';
-import { initWebRtc } from './webrtc.js?v=61';
-import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=61';
+} from './network.js?v=62';
+import { initProjector } from './projector.js?v=62';
+import { initTextbooks } from './books.js?v=62';
+import { initWebRtc } from './webrtc.js?v=62';
+import { SFU_WORKER_URL, isTeacherEmail } from './firebase-config.js?v=62';
 import {
   RESOURCE_TYPE_MAP,
   SESSION_MODE_META,
@@ -38,7 +38,7 @@ import {
   setTeacherRoomPresence,
   subscribeSync,
   updateSession
-} from './sessions.js?v=61';
+} from './sessions.js?v=62';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbe7e4);
@@ -159,6 +159,7 @@ let spectatingUid = null;
 let lastViewPublishAt = 0;
 let lastKnownSpeakingUid = null;
 let awaitingSeatSelection = false;
+let screenAudioBlocked = false;
 
 const DEMO_STUDENT_PRESETS = [
   {
@@ -906,7 +907,7 @@ function updateHudControls() {
     voiceActiveNames.textContent = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
   }
   if (btnUnlockAudio) {
-    btnUnlockAudio.hidden = !Boolean(rtcSnap?.audioBlocked);
+    btnUnlockAudio.hidden = !(Boolean(rtcSnap?.audioBlocked) || screenAudioBlocked);
   }
 
   if (hudReactions) {
@@ -1348,6 +1349,13 @@ try {
             [resourceId]: entry
           }
         });
+      }
+    },
+    onScreenAudioBlocked: (blocked) => {
+      screenAudioBlocked = Boolean(blocked);
+      updateHudControls();
+      if (blocked) {
+        controlsState?.showToast?.('🔇 Натисніть «🔊 Увімкнути звук класу», щоб чути трансляцію');
       }
     },
     cloudRtc: {
@@ -2218,6 +2226,9 @@ try {
   });
   btnUnlockAudio?.addEventListener('click', () => {
     webrtcState?.unlockAudio?.();
+    projectorState?.unmuteRemoteScreen?.();
+    screenAudioBlocked = false;
+    updateHudControls();
   });
 
   window.addEventListener('keydown', (e) => {

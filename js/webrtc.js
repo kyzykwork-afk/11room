@@ -257,11 +257,15 @@ export function initWebRtc({
     try {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await sendSignal(toUid, {
+      const ok = await sendSignal(toUid, {
         kind: 'voice',
         type: 'offer',
         sdp: pc.localDescription.toJSON()
       });
+      if (ok === false) {
+        console.warn('WebRTC voice offer rejected by Firebase rules');
+        showToast('⚠️ Firebase заблокував сигнал голосу — перевір правила database.rules.json');
+      }
     } catch (err) {
       console.warn('WebRTC voice offer error:', err?.message || err);
       if (voiceSenders.get(toUid) === rec) {
