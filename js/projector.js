@@ -15,7 +15,7 @@ import {
   saveSessionRuntime,
   setSessionActiveResource,
   updateSession
-} from './sessions.js?v=74';
+} from './sessions.js?v=75';
 
 function wrapCanvasText(ctx, text, maxWidth) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -719,6 +719,9 @@ export function initProjector({
     cssAltIndex = 0;
     cssIframeEl = null;
     cssVideoEl = null;
+    lastAppliedResId = null;
+    lastAppliedPlayState = null;
+    lastAppliedTime = null;
     cssAltBtn.hidden = true;
     floatAltBtn.hidden = true;
     floatBar.hidden = true;
@@ -752,8 +755,7 @@ export function initProjector({
     const resumeSec = savedPlay
       ? Math.max(0, Math.floor((savedPlay.currentTime || 0) + elapsedPlaySec))
       : 0;
-    const isStudentLesson = getRole?.() !== 'teacher' && getSession?.()?.mode === 'lesson';
-    const shouldAutoplay = Boolean(savedPlay?.playing || (isStudentLesson && resource.type === 'youtube'));
+    const shouldAutoplay = Boolean(savedPlay?.playing);
 
     const embed = resource.isLocalPdfBlob
       ? {
